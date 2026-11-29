@@ -73,6 +73,7 @@ docs/
 │   ├── tools-and-skills.md          # 工具与技能
 │   ├── model-gateway.md             # 模型网关与路由
 │   ├── context-and-memory.md        # 上下文与记忆
+│   ├── dreaming.md                  # 梦整理（离线记忆巩固）与上下文压缩
 │   └── policy-and-approval.md       # 策略、权限、审批
 ├── 50-distributed/
 │   ├── local-first.md               # 本地优先的数据与状态
@@ -129,6 +130,7 @@ docs/
 | `40-runtime/tools-and-skills.md` | 🌿 | 工具/技能/MCP/沙箱 |
 | `40-runtime/model-gateway.md` | 🌿 | 路由/缓存/计量/密钥 |
 | `40-runtime/context-and-memory.md` | 🌿 | 上下文分层/记忆 MVP |
+| `40-runtime/dreaming.md` | 🌿 | 梦整理（离线记忆巩固）与上下文压缩（2026-11-29） |
 | `40-runtime/policy-and-approval.md` | 🌿 | 策略/审批/辅助模型 |
 | `50-distributed/local-first.md` | 🌿 | 本地事实源/离线/单写者 |
 | `50-distributed/topology-and-sync.md` | 🌿 | 对等节点/传输/attach |

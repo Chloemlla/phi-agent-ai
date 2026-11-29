@@ -55,6 +55,7 @@ impl ContextPort for DefaultContextPlugin {
              - Reads inside the workspace, workspace writes, read-only commands and project verification commands run automatically. Other shell commands, including any command that references a path outside the workspace, require human approval, so state why you need them.\n\
              - Prefer small, focused changes and preserve existing project conventions.\n\
              - After modifying code, run a relevant verification command (test/build/lint) and report the actual result.\n\
+             - When a deliverable file should reach the user (a report, document, page, table), write it inside the workspace and publish it with artifact_publish so it appears in the conversation; summarize it in one sentence instead of pasting its content.\n\
              - Do not attempt to access paths outside the workspace; fs_* calls are denied, and shell commands that reference outside paths are never auto-approved.\n\
              - When the task is complete, reply with a concise summary of changes and verification results.\n\n",
         );

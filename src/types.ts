@@ -14,6 +14,9 @@ import type {
 } from "./generated";
 
 export type {
+  ArtifactKind,
+  ArtifactPreview,
+  ArtifactSummary,
   Bootstrap,
   ContextUsageView,
   ForgetReport,
@@ -30,6 +33,7 @@ export type {
   SessionDetail,
   SessionSummary,
   SessionView,
+  UiPreferences,
 } from "./generated";
 
 /** Host platform reported by the node. */

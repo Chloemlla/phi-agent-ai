@@ -74,6 +74,12 @@ The answer can lay out its own page: columns, grids, panels, figures with captio
 
 Nothing model-written runs: in the normal answer, executable scripts, styles, iframes and event handlers are removed, and every visible element is rebuilt from a fixed allowlist. A rich visual block may use custom HTML/CSS, but it renders in a script-disabled sandbox with no network except https images. Links open in your browser; images must use https URLs from the conversation.
 
+## Files that come to you
+
+When a task produces a deliverable — a report, a document, a page, a data file — the agent can put the file itself into the conversation instead of pasting it into the reply. The file stays in your workspace, where you can keep working with it.
+
+Click a text, Markdown or HTML artifact to read it in a side panel: Markdown is formatted, HTML renders in the same script-disabled sandbox as visual blocks, and plain text stays plain. Other file types — images, archives, PDFs — show an **Open folder** action that reveals the file in your file manager. Preview content is read on your machine; the model only receives the file's metadata.
+
 ## Memory you can inspect
 
 The agent can save durable facts — preferences, project conventions, decisions — and recall them in later runs. Every fact records where it came from and how much that source is trusted; unverified sources carry lower confidence and are labelled.
@@ -81,6 +87,20 @@ The agent can save durable facts — preferences, project conventions, decisions
 Open **Settings → Memory** to search what the agent remembers, add a fact yourself, or delete one permanently. Deleting a fact also erases its stored source excerpt and search index from memory. Past conversation transcripts are a separate record and are not rewritten. Values that look like credentials are redacted before a fact is stored in memory, and a bare secret is refused.
 
 Memory is stored on your machine — there is no separate memory service. Recalled facts are shared with the model provider you configured, just like the rest of the conversation. If recall fails, the agent continues without it rather than blocking the task.
+
+## Make it yours
+
+Open **Settings** to shape how phi-agent looks and what it can do:
+
+- **Appearance** — follow your system, or pin light or dark.
+- **Chat input** — send with Enter or Ctrl/⌘+Enter; the other key adds a newline.
+- **Model providers** — endpoints, keys and the models used for chat.
+- **Image generation** — connect an image model, set its default size and format, and decide whether prompts may leave your machine. The agent chooses when to generate and the prompt; you choose the model.
+- **Decision model** — optionally connect a typed-judgment endpoint for approval triage and long tool output. It never writes prose, and anything uncertain comes back to you.
+- **Auxiliary models** — bind a model to session titles, memory maintenance or summaries. Unbound roles simply stay off.
+- **Memory** — inspect, search and delete what the agent remembers.
+
+Settings live with your data on this machine. The About card shows the node version and its data folder; the workspace is set just above it. Every optional service is opt-in, and each one receives only the content described on its page.
 
 ## Quick start
 

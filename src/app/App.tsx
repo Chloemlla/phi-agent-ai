@@ -2,6 +2,7 @@
 // No chat or settings business logic lives here.
 
 import { Show, Suspense, createEffect, createSignal, lazy, onCleanup, onMount } from "solid-js";
+import { Spinner } from "@rya-ui/solid";
 import { ChatPage } from "../pages/shared/ChatPage";
 import { ChatProvider, useChat } from "../core/chat/ChatProvider";
 import { NotificationContainer } from "../ui/notifications";
@@ -102,7 +103,7 @@ function AppFrame() {
     wasDrawer = drawer;
   });
 
-  // Mobile notifications need the taller app-bar offset.
+  // Mobile shells use a taller app bar; the title bar variable follows it.
   createEffect(() => {
     document.documentElement.dataset.shell = shellKind();
   });
@@ -112,7 +113,7 @@ function AppFrame() {
       <Suspense
         fallback={
           <div class="settings-route-loading" role="status">
-            <span class="ring" aria-hidden="true" />
+            <Spinner size="sm" />
             <span>{t("Loading…")}</span>
           </div>
         }

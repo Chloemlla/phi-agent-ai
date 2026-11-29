@@ -12,6 +12,8 @@ export type PhiStreamOptions = {
   currentRun: Accessor<Run | null>;
   refresh: () => Promise<void>;
   notifyError: (error: unknown) => void;
+  /** Post-turn auxiliary work for a session whose run succeeded. */
+  onRunSucceeded?: (sessionId: string) => void;
 };
 
 export function usePhiStream(options: PhiStreamOptions) {
@@ -77,6 +79,9 @@ export function usePhiStream(options: PhiStreamOptions) {
         // The failed attempt's partial text is dropped; a retry streams as a
         // fresh call and the durable message carries any kept text.
         setPendingCalls((calls) => calls.filter((call) => call.callId !== payload.callId));
+      }
+      if (type === "RunSucceeded" && payload?.sessionId) {
+        options.onRunSucceeded?.(payload.sessionId);
       }
       if (type && TERMINAL_EVENTS.has(type)) {
         // Ignore another session's run finishing while this one streams.

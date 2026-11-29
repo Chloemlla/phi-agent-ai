@@ -1,32 +1,105 @@
-/* responsive settings details (desktop-window adaptation only; end-specific
-   structure lives in the desktop and mobile settings views) */
+/* Responsive settings details. End-specific structure lives in the desktop
+   and mobile views; this file only adapts density. */
 
-@media (max-width: 900px) {
-  .connection-fields {
-    max-width: none;
+@media (max-width: 960px) {
+  .settings-rail {
+    width: 200px;
+    flex-basis: 200px;
   }
 
-  .settings-page-head {
-    flex-wrap: wrap;
+  .settings-content-inner {
+    padding: 32px 32px var(--rya-space-12);
   }
 }
 
-@media (max-width: 680px) {
-  .map-row {
-    grid-template-columns: minmax(0, 1fr) 36px;
+/* Narrow desktop windows keep the desktop architecture but collapse the
+   nav to icons before anything becomes cramped. */
+@media (max-width: 720px) {
+  .settings-rail {
+    width: 56px;
+    flex-basis: 56px;
+    align-items: center;
+    padding: var(--rya-space-3) var(--rya-space-2);
   }
 
-  .map-row input:first-child {
+  .settings-rail-title,
+  .settings-group-label,
+  .settings-nav-item span {
+    display: none;
+  }
+
+  .settings-nav-item {
+    width: 40px;
+    min-height: 36px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .settings-rail .settings-back {
+    margin-bottom: var(--rya-space-3);
+  }
+
+  .settings-content-inner {
+    padding: 24px 20px var(--rya-space-12);
+  }
+
+  .settings-page-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settings-page-head > .rya-button {
+    align-self: flex-start;
+  }
+}
+
+/* Rows stack their control under the copy once the pane gets narrow
+   (mobile pages and narrow desktop windows alike). */
+@media (max-width: 600px) {
+  .settings-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--rya-space-3);
+  }
+
+  .settings-row-control {
+    flex-wrap: wrap;
+  }
+
+  .settings-select {
+    flex: 1;
+    width: auto;
+    min-width: 160px;
+  }
+
+  .settings-fact {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .settings-fact dd {
+    text-align: left;
+  }
+
+  .switch-row {
+    align-items: flex-start;
+  }
+
+  .map-row {
+    grid-template-columns: minmax(0, 1fr) 32px;
+  }
+
+  .map-row .rya-input:first-child {
     grid-column: 1;
     grid-row: 1;
   }
 
-  .map-row input:nth-child(2) {
+  .map-row .rya-input:nth-child(2) {
     grid-column: 1;
     grid-row: 2;
   }
 
-  .map-row .icon-btn {
+  .map-row .rya-button {
     grid-column: 2;
     grid-row: 1 / span 2;
     align-self: center;
@@ -44,31 +117,61 @@
   .memory-scope {
     width: 130px;
   }
+
+  .editor-head,
+  .editor-section {
+    padding-inline: 16px;
+  }
+
+  .editor-danger {
+    margin: 16px;
+  }
+
+  .editor-foot {
+    padding-inline: 16px;
+  }
+}
+
+/* Mobile shell: full-bleed list rows at touch height. */
+:root[data-shell="mobile"] .mobile-settings-row {
+  min-height: 60px;
+}
+
+:root[data-shell="mobile"] .provider-card {
+  min-height: 64px;
 }
 
 @media (pointer: coarse) {
-  .settings-shell .link-button,
-  .mobile-settings .link-button {
-    display: inline-flex;
-    align-items: center;
+  .settings-nav-item {
     min-height: 44px;
   }
 
-  .settings-shell .memory-forget,
-  .mobile-settings .memory-forget {
+  .mobile-settings-row {
+    min-height: 64px;
+  }
+
+  .settings-panes .link-button {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .settings-panes .memory-forget {
     width: 44px;
     height: 44px;
+    opacity: 1;
   }
 
-  .settings-shell .provider-model-row,
-  .settings-shell .model-pick-row,
-  .mobile-settings .provider-model-row,
-  .mobile-settings .model-pick-row {
+  .settings-panes .provider-model-row,
+  .settings-panes .model-pick-row {
+    min-height: 48px;
+  }
+
+  .settings-panes .editor-section.collapsible > summary {
     min-height: 44px;
   }
 
-  .settings-shell .editor-section.collapsible > summary,
-  .mobile-settings .editor-section.collapsible > summary {
+  .settings-panes input:not([type="checkbox"]) {
     min-height: 44px;
   }
 }

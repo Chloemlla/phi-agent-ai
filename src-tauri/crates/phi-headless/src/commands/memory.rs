@@ -26,6 +26,43 @@ pub(super) async fn maintain(
     Ok(0)
 }
 
+pub(super) async fn dream(
+    global: &GlobalOptions,
+    project_id: Option<String>,
+    instructions: Option<String>,
+    apply: bool,
+    max_transcripts: usize,
+) -> Result<i32, String> {
+    let node = open_node(global, true)?;
+    let report = node
+        .dream_memory(
+            project_id.as_deref(),
+            instructions,
+            apply,
+            if apply { "cli" } else { "cli dry-run" },
+            max_transcripts,
+        )
+        .await?;
+    print_json(&report)?;
+    Ok(if report.status == "failed-partial" {
+        4
+    } else {
+        0
+    })
+}
+
+pub(super) fn dream_status(global: &GlobalOptions) -> Result<i32, String> {
+    let node = open_node(global, false)?;
+    let status = node
+        .dream_status()
+        .ok_or_else(|| i18n::t("Auxiliary models are not available"))?;
+    print_json(&serde_json::json!({
+        "type": "memory_dream_status",
+        "status": status,
+    }))?;
+    Ok(0)
+}
+
 pub(super) fn list(global: &GlobalOptions, filter: MemoryListFilter) -> Result<i32, String> {
     let node = open_node(global, false)?;
     let memories = node.memory_list(filter)?;

@@ -45,6 +45,13 @@ pub(crate) async fn execute(global: GlobalOptions, command: Command) -> Result<i
             project_id,
             dry_run,
         } => memory::maintain(&global, project_id, dry_run).await,
+        Command::MemoryDream {
+            project_id,
+            instructions,
+            apply,
+            max_transcripts,
+        } => memory::dream(&global, project_id, instructions, apply, max_transcripts).await,
+        Command::MemoryDreamStatus => memory::dream_status(&global),
         Command::Approve { id, approved, note } => status::approve(&global, id, approved, note),
         Command::Cancel(run_id) => status::cancel(&global, run_id),
         Command::Status(run_id) => status::status(&global, run_id),

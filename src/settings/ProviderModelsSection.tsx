@@ -2,6 +2,7 @@
 // editor owns the draft; this section only renders it and forwards edits.
 
 import { For, Index, Show } from "solid-js";
+import { Button, IconButton, Input } from "@rya-ui/solid";
 import { t } from "../i18n";
 import { IconClose, IconPlus, IconRefresh, IconTrash } from "../components/Icons";
 import type { ModelSpec } from "./types";
@@ -30,10 +31,14 @@ export function ProviderModelsSection(props: {
       <section class="editor-section">
         <div class="section-head">
           <h3>{t("Models")}</h3>
-          <button class="btn" disabled={props.busy || !props.canFetch} onClick={props.onFetch}>
+          <Button
+            variant="secondary"
+            disabled={props.busy || !props.canFetch}
+            onClick={props.onFetch}
+          >
             <IconRefresh size={14} />
             {t("Fetch models")}
-          </button>
+          </Button>
         </div>
 
         <Show
@@ -67,15 +72,14 @@ export function ProviderModelsSection(props: {
                   <span class="provider-model-ctx mono" title={formatWindow(model.contextWindow)}>
                     {formatWindow(model.contextWindow) || "—"}
                   </span>
-                  <button
-                    class="icon-btn"
+                  <IconButton
+                    variant="ghost"
+                    icon={<IconTrash size={14} />}
+                    label={t("Remove model")}
                     title={t("Remove model")}
-                    aria-label={t("Remove model")}
                     disabled={props.busy}
                     onClick={() => props.onRemove(index())}
-                  >
-                    <IconTrash size={14} />
-                  </button>
+                  />
                 </li>
               )}
             </For>
@@ -89,7 +93,7 @@ export function ProviderModelsSection(props: {
             props.onAddManual();
           }}
         >
-          <input
+          <Input
             value={props.manualModel}
             onInput={(event) => props.onManualModelChange(event.currentTarget.value)}
             placeholder={t("Add model by id")}
@@ -98,14 +102,14 @@ export function ProviderModelsSection(props: {
             autocorrect="off"
             spellcheck={false}
           />
-          <button
-            class="btn"
+          <Button
+            variant="secondary"
             type="submit"
             disabled={props.busy || props.addingModel || !props.manualModel.trim()}
           >
             <IconPlus size={14} />
             {t("Add model")}
-          </button>
+          </Button>
         </form>
       </section>
 
@@ -122,7 +126,7 @@ export function ProviderModelsSection(props: {
             <Index each={props.headers}>
               {(header, index) => (
                 <div class="map-row">
-                  <input
+                  <Input
                     value={header().key}
                     onInput={(event) => {
                       const next = props.headers.map((row, i) =>
@@ -134,7 +138,7 @@ export function ProviderModelsSection(props: {
                     autocomplete="off"
                     spellcheck={false}
                   />
-                  <input
+                  <Input
                     value={header().value}
                     onInput={(event) => {
                       const next = props.headers.map((row, i) =>
@@ -146,28 +150,26 @@ export function ProviderModelsSection(props: {
                     autocomplete="off"
                     spellcheck={false}
                   />
-                  <button
-                    type="button"
-                    class="icon-btn"
+                  <IconButton
+                    variant="ghost"
+                    icon={<IconClose size={14} />}
+                    label={t("Remove header")}
                     title={t("Remove header")}
-                    aria-label={t("Remove header")}
                     onClick={() =>
                       props.onCommitHeaders(props.headers.filter((_, i) => i !== index))
                     }
-                  >
-                    <IconClose size={14} />
-                  </button>
+                  />
                 </div>
               )}
             </Index>
-            <button type="button" class="btn" onClick={props.onAddHeader}>
+            <Button variant="secondary" type="button" onClick={props.onAddHeader}>
               <IconPlus size={14} />
               {t("Add header")}
-            </button>
+            </Button>
           </div>
           <Show when={props.keyHint || (props.apiKey ?? "") !== ""}>
             <div class="advanced-actions">
-              <button type="button" class="link-button" onClick={props.onClearKey}>
+              <button type="button" class="link-button" onClick={() => props.onClearKey()}>
                 {t("Clear key")}
               </button>
             </div>

@@ -3,6 +3,7 @@
 // danger edge, emphasized digest and a red countdown.
 
 import { Show, createSignal } from "solid-js";
+import { Button } from "@rya-ui/solid";
 import { formatCountdown } from "../format";
 import { t, tArgs } from "../i18n";
 import { riskLevel, riskTagText } from "../status";
@@ -80,26 +81,17 @@ export function ApprovalCard(props: {
       </Show>
 
       <div class="approval-actions">
-        <button
-          type="button"
-          classList={{
-            btn: true,
-            primary: true,
-            small: level() === "low",
-          }}
-          disabled={busy() || expired()}
-          onClick={() => void resolve(true)}
-        >
+        <Button variant="primary" disabled={busy() || expired()} onClick={() => void resolve(true)}>
           {level() === "high" ? t("Approve and run") : t("Approve")}
-        </button>
-        <button
-          type="button"
-          classList={{ btn: true, small: level() === "low", reject: true }}
+        </Button>
+        <Button
+          variant="secondary"
+          class="reject"
           disabled={busy() || expired()}
           onClick={() => void resolve(false)}
         >
           {t("Reject")}
-        </button>
+        </Button>
         <Show when={level() === "high"}>
           <span class="approval-note">
             {t("This approval applies only to this command and these arguments.")}

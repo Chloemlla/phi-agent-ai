@@ -65,6 +65,8 @@ Commands:
   memory forget <id>... | --id ID | --scope SCOPE | --project ID | --run ID | --all
       [--reason TEXT]
   memory maintain [--project ID] [--dry-run|--apply]
+  memory dream [--project ID] [--instructions TEXT] [--max-transcripts N]
+      [--dry-run|--apply] | --status
   memory stats
 
 Global options:

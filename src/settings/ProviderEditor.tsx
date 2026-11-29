@@ -4,6 +4,7 @@
 // page's callbacks; this component never writes files directly.
 
 import { Show, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { Button } from "@rya-ui/solid";
 import { describeModels } from "../bridge";
 import { t, tArgs, tPlural } from "../i18n";
 import { errorText } from "../errors";
@@ -344,10 +345,10 @@ export function ProviderEditor(props: {
             <Show
               when={confirmDelete()}
               fallback={
-                <button type="button" class="btn danger" disabled={props.busy} onClick={armDelete}>
+                <Button variant="destructive" disabled={props.busy} onClick={armDelete}>
                   <IconTrash size={14} />
                   {t("Delete provider")}
-                </button>
+                </Button>
               }
             >
               <p class="editor-danger-question">
@@ -356,17 +357,12 @@ export function ProviderEditor(props: {
                 })}
               </p>
               <div class="editor-foot-group">
-                <button
-                  type="button"
-                  class="btn danger"
-                  disabled={props.busy}
-                  onClick={handleDeleteConfirm}
-                >
+                <Button variant="destructive" disabled={props.busy} onClick={handleDeleteConfirm}>
                   {t("Confirm delete")}
-                </button>
-                <button type="button" class="btn" disabled={props.busy} onClick={disarmDelete}>
+                </Button>
+                <Button variant="secondary" disabled={props.busy} onClick={disarmDelete}>
                   {t("Cancel")}
-                </button>
+                </Button>
               </div>
             </Show>
           </section>
@@ -377,30 +373,36 @@ export function ProviderEditor(props: {
               when={props.isNew}
               fallback={
                 <>
-                  <button class="btn primary" disabled={props.busy} onClick={handleSave}>
-                    {props.busy ? t("Saving…") : t("Save")}
-                  </button>
-                  <button class="btn" disabled={props.busy} onClick={handleTestConnection}>
-                    {props.dirty ? t("Save & test") : t("Test connection")}
-                  </button>
                   <Show when={props.view && !props.view.active && primaryId()}>
-                    <button class="btn" disabled={props.busy} onClick={props.onActivate}>
+                    <Button variant="secondary" disabled={props.busy} onClick={props.onActivate}>
                       {t("Set as active")}
-                    </button>
+                    </Button>
                   </Show>
+                  <Button variant="secondary" disabled={props.busy} onClick={handleTestConnection}>
+                    {props.dirty ? t("Save & test") : t("Test connection")}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    loading={props.busy}
+                    loadingLabel={t("Saving…")}
+                    onClick={handleSave}
+                  >
+                    {t("Save")}
+                  </Button>
                 </>
               }
             >
-              <button class="btn" disabled={props.busy} onClick={props.onCancelNew}>
+              <Button variant="secondary" disabled={props.busy} onClick={props.onCancelNew}>
                 {t("Cancel")}
-              </button>
-              <button
-                class="btn primary"
-                disabled={props.busy}
+              </Button>
+              <Button
+                variant="primary"
+                loading={props.busy}
+                loadingLabel={t("Saving…")}
                 onClick={() => void handleContinue()}
               >
-                {props.busy ? t("Saving…") : t("Continue")}
-              </button>
+                {t("Continue")}
+              </Button>
             </Show>
           </div>
         </div>

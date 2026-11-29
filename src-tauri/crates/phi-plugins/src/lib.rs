@@ -1,6 +1,7 @@
 //! Built-in plugin implementations (the official distribution baseline).
 
 pub mod approver;
+pub mod artifact;
 pub mod assets;
 pub mod auxiliary;
 pub mod context;

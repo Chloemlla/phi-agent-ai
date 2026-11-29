@@ -6,9 +6,10 @@
 // disclosure, so failures are visible without keeping every successful step.
 
 import { For, Show, createEffect, createMemo, createSignal, type JSX } from "solid-js";
+import { Spinner } from "@rya-ui/solid";
 import { thoughtTitle } from "../format";
 import { t, tArgs } from "../i18n";
-import { IconChevron, IconSpinner } from "./Icons";
+import { IconChevron } from "./Icons";
 import { CopyButton, Markdown } from "./Markdown";
 
 export type ToolResultInfo = {
@@ -76,6 +77,8 @@ export function toolTitle(name: string): string {
       return t("Write memory");
     case "delegate":
       return t("Delegate task");
+    case "artifact_publish":
+      return t("Publish file");
     default:
       return tArgs("Call {name}", { name });
   }
@@ -185,7 +188,7 @@ export function ActivityRow(props: {
       <button type="button" class="activity-trigger" aria-expanded={open()} onClick={toggle}>
         <span class="activity-status" data-tone={props.tone} aria-hidden="true">
           <Show when={props.spinning} fallback={<span class="status-dot" data-tone={props.tone} />}>
-            <IconSpinner size={14} class="spin" />
+            <Spinner size="sm" tone="inherit" />
           </Show>
         </span>
         <span class="activity-label">{props.label}</span>

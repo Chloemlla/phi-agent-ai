@@ -79,7 +79,11 @@ export function deriveSelection(
   const storedModel = stored ? enabled.find((candidate) => candidate.id === stored.modelId) : null;
 
   const modelId = storedModel?.id ?? primary.id;
-  const thinking: ThinkingLevel = stored && stored.modelId === modelId ? stored.thinking : "off";
+  // High is the product default; the picker's effort range is low→max, so a
+  // legacy stored "off" coerces to the default instead of a value the UI can
+  // no longer express.
+  const thinking: ThinkingLevel =
+    stored && stored.modelId === modelId && stored.thinking !== "off" ? stored.thinking : "high";
   return { providerId: active.id, modelId, thinking };
 }
 

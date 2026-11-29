@@ -13,10 +13,11 @@ use phi_domain::view::RunState;
 use phi_i18n as i18n;
 
 use super::RunContext;
+use super::compaction;
 use super::context::{
     fallback_context, history_char_budget, images_for, inject_memory, last_user_text, role_prompt,
 };
-use super::support::{env_bool, env_u64, set_status, set_status_progress};
+use super::support::{env_bool, env_f64, env_u64, set_status, set_status_progress};
 use super::tool_pipeline::{execute_tool, invalid_tool_message, take_invalid_call};
 
 /// Appended to the normal system prompt so every reply can carry a small
@@ -356,6 +357,54 @@ pub(super) async fn run_inner(ctx: &RunContext) -> RunOutcome {
         }
 
         let step_id = ctx.ids.new_id("step");
+
+        // Layered compaction rewrites only this request's copy of the
+        // history; the durable transcript is never modified. It runs when the
+        // request approaches the history budget, so a small conversation is
+        // untouched.
+        let request_chars = serde_json::to_string(&assembled.messages)
+            .map(|raw| raw.chars().count())
+            .unwrap_or(0);
+        let threshold = env_f64("PHI_COMPACTION_THRESHOLD", 0.6);
+        if request_chars as f64 >= context_budget as f64 * threshold {
+            let keep_recent = env_u64("PHI_COMPACTION_KEEP_RECENT", 6) as usize;
+            let compacted =
+                compaction::compact(std::mem::take(&mut assembled.messages), keep_recent);
+            assembled.messages = compacted.messages;
+            if compacted.report.changed() {
+                if !compacted.resume.is_empty() {
+                    assembled.system.push_str("\n\n");
+                    assembled.system.push_str(&compacted.resume);
+                }
+                let report = &compacted.report;
+                if let Err(error) = ctx.bus.publish(
+                    &ctx.session_id,
+                    "plugin-loop",
+                    &DomainEvent::ContextCompacted {
+                        run_id: ctx.run_id.clone(),
+                        step_id: step_id.clone(),
+                        trigger: format!("threshold:{threshold:.2}"),
+                        budget_chars: context_budget as u64,
+                        before_chars: report.before_chars as u64,
+                        after_chars: report.after_chars as u64,
+                        duplicate_results: report.duplicate_results as u64,
+                        repeated_failures: report.repeated_failures as u64,
+                        truncated_errors: report.truncated_errors as u64,
+                        compressed_outputs: report.compressed_outputs as u64,
+                        dropped_thinking: report.dropped_thinking as u64,
+                        remember: report.remember as u64,
+                        fix: report.fix as u64,
+                        forget: report.forget as u64,
+                    },
+                ) {
+                    return RunOutcome::Failed(i18n::t_args(
+                        "Failed to record the context compaction: {error}",
+                        &[("error", error)],
+                    ));
+                }
+            }
+        }
+
         if let Err(error) = ctx.bus.publish(
             &ctx.session_id,
             "plugin-loop",

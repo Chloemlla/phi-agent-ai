@@ -98,8 +98,7 @@ export function SettingsRoute(props: { onBack: () => void }) {
             onBack={requestLeave}
             onDiscardLeave={props.onBack}
             onCancelLeave={() => setLeavePrompt(false)}
-            workspace={chat.boot()?.workspace ?? ""}
-            language={chat.boot()?.language ?? "en"}
+            bootstrap={chat.boot()}
             onRefresh={chat.refresh}
             onProvidersDirty={setProvidersDirty}
           />
@@ -115,8 +114,7 @@ export function SettingsRoute(props: { onBack: () => void }) {
           onBack={requestLeave}
           onDiscardLeave={props.onBack}
           onCancelLeave={() => setLeavePrompt(false)}
-          workspace={chat.boot()?.workspace ?? ""}
-          language={chat.boot()?.language ?? "en"}
+          bootstrap={chat.boot()}
           onRefresh={chat.refresh}
           onProvidersDirty={setProvidersDirty}
         />

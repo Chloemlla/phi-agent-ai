@@ -291,7 +291,26 @@ fn handle_model_request(
 
 static TOOL_CALL_SEQ: AtomicU64 = AtomicU64::new(1);
 
+fn request_system(request: &Value) -> String {
+    // Anthropic Messages sends the system prompt as content blocks; older
+    // shapes use a plain string.
+    match request["system"].as_str() {
+        Some(text) => text.to_string(),
+        None => request["system"]
+            .as_array()
+            .map(|blocks| {
+                blocks
+                    .iter()
+                    .filter_map(|block| block["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .unwrap_or_default(),
+    }
+}
+
 fn scripted_response(request: &Value) -> Value {
+    let system = request_system(request).to_lowercase();
     let mut last_user_text = String::new();
     let mut last_tool_result = None;
     let mut tool_use_count = 0usize;
@@ -310,6 +329,13 @@ fn scripted_response(request: &Value) -> Value {
                 _ => {}
             }
         }
+    }
+
+    // Dreaming auxiliary call: consolidate the first two facts and distill a
+    // recurring pattern, with the first transcript as evidence.
+    if system.contains("consolidate an agent's long-term memory") {
+        let value = dream_response(&last_user_text);
+        return message_response(vec![json!({ "type": "text", "text": value })], "end_turn");
     }
 
     let lower = last_user_text.to_lowercase();
@@ -481,6 +507,34 @@ fn scripted_response(request: &Value) -> Value {
         );
     }
 
+    if lower.contains("publish the report") && last_tool_result.is_none() {
+        return message_response(
+            vec![json!({
+                "type": "tool_use",
+                "id": next_id(),
+                "name": "artifact_publish",
+                "input": {
+                    "path": "REPORT.md",
+                    "title": "Quarterly report",
+                    "description": "Numbers for Q3."
+                }
+            })],
+            "tool_use",
+        );
+    }
+
+    if lower.contains("publish outside") && last_tool_result.is_none() {
+        return message_response(
+            vec![json!({
+                "type": "tool_use",
+                "id": next_id(),
+                "name": "artifact_publish",
+                "input": { "path": "../secret.md" }
+            })],
+            "tool_use",
+        );
+    }
+
     if lower.contains("many steps") || lower.contains("keep working") {
         if tool_use_count < 25 {
             return message_response(
@@ -602,6 +656,47 @@ fn maintenance_merge_response(user: &str) -> String {
             "fact": fact,
             "reason": "the two facts describe the same preference"
         }]
+    })
+    .to_string()
+}
+
+fn dream_response(user: &str) -> String {
+    let payload: Value = serde_json::from_str(user).unwrap_or(Value::Null);
+    let facts = payload["facts"].as_array().cloned().unwrap_or_default();
+    let ids: Vec<&str> = facts
+        .iter()
+        .filter_map(|fact| fact["id"].as_str())
+        .collect();
+    if ids.len() < 2 {
+        return json!({ "operations": [], "promote": [] }).to_string();
+    }
+    let session = payload["transcripts"]
+        .as_array()
+        .and_then(|transcripts| transcripts.first())
+        .and_then(|transcript| transcript["sessionId"].as_str())
+        .unwrap_or_default();
+    let merged = format!(
+        "Merged preference: {}; {}",
+        facts[0]["fact"].as_str().unwrap_or_default(),
+        facts[1]["fact"].as_str().unwrap_or_default()
+    );
+    json!({
+        "operations": [
+            {
+                "op": "merge",
+                "ids": [ids[0], ids[1]],
+                "fact": merged,
+                "reason": "the two facts describe the same preference"
+            },
+            {
+                "op": "add",
+                "fact": "Recurring pattern: the user prefers pnpm for JavaScript projects",
+                "scope": "project",
+                "reason": "recurring across sessions",
+                "evidence": [session]
+            }
+        ],
+        "promote": [ids[0]]
     })
     .to_string()
 }
@@ -770,6 +865,45 @@ fn workspace_writes_run_without_approval() {
     assert!(path.is_file(), "workspace write should create {path:?}");
     let content = std::fs::read_to_string(path).unwrap();
     assert!(content.contains("# phi-agent demo"));
+}
+
+#[test]
+fn artifact_publish_returns_workspace_metadata() {
+    let env = TestEnv::new("artifact-publish");
+    std::fs::write(env.workspace.join("REPORT.md"), "# Quarterly report\n").unwrap();
+    let _provider = env.with_scripted_provider();
+    let result = env.run("publish the report", &["--approval", "deny"]);
+    assert_eq!(result["run"]["state"], "Succeeded");
+
+    let session = env.show(result["sessionId"].as_str().unwrap());
+    let text = tool_result_text(&session);
+    let summary: Value = text
+        .lines()
+        .filter(|line| line.starts_with('{'))
+        .find_map(|line| serde_json::from_str(line).ok())
+        .expect("artifact_publish result should be JSON metadata");
+    assert_eq!(summary["kind"], "markdown");
+    assert_eq!(summary["path"], "REPORT.md");
+    assert_eq!(summary["name"], "REPORT.md");
+    assert_eq!(summary["mime"], "text/markdown");
+    assert_eq!(summary["title"], "Quarterly report");
+    assert_eq!(summary["description"], "Numbers for Q3.");
+    assert_eq!(summary["bytes"], json!(19));
+}
+
+#[test]
+fn artifact_publish_rejects_paths_outside_the_workspace() {
+    let env = TestEnv::new("artifact-escape");
+    let _provider = env.with_scripted_provider();
+    let result = env.run("publish outside", &["--approval", "deny"]);
+    assert_eq!(result["run"]["state"], "Succeeded");
+
+    let session = env.show(result["sessionId"].as_str().unwrap());
+    let text = tool_result_text(&session);
+    assert!(
+        text.contains("Access outside the workspace is denied"),
+        "escape attempt should be denied, got: {text}"
+    );
 }
 
 #[test]
@@ -1980,6 +2114,162 @@ fn memory_maintenance_merges_duplicates_and_keeps_dry_run_safe() {
     assert!(
         !hits["hits"].as_array().unwrap_or(&Vec::new()).is_empty(),
         "the merged fact should be searchable: {hits}"
+    );
+}
+
+#[test]
+fn dreaming_writes_a_copy_on_write_store_and_applies_safe_operations() {
+    let env = TestEnv::new("dream");
+    let _provider = env.with_scripted_provider();
+    let output = env.command(&[
+        "roles",
+        "set",
+        "memory_maintenance",
+        "--model",
+        "test-model",
+        "--grant-egress",
+    ]);
+    assert!(
+        output.status.success(),
+        "roles set failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    env.memory_add("The user prefers pnpm", "project");
+    env.memory_add("The user uses pnpm for JavaScript", "project");
+    // A real session gives the dream a transcript to validate against.
+    let run = env.run("inspect the workspace", &[]);
+    assert_eq!(run["run"]["state"], "Succeeded", "{run}");
+    let project = env.workspace.to_string_lossy().to_string();
+
+    let dry = env.command(&[
+        "memory",
+        "dream",
+        "--project",
+        project.as_str(),
+        "--dry-run",
+    ]);
+    assert!(
+        dry.status.success(),
+        "dry run failed: {}\n{}",
+        String::from_utf8_lossy(&dry.stdout),
+        String::from_utf8_lossy(&dry.stderr)
+    );
+    let report = last_json(&dry.stdout);
+    assert_eq!(report["status"], "ready", "{report}");
+    assert_eq!(report["applied"], false, "{report}");
+    assert_eq!(report["merged"], 1, "{report}");
+    assert_eq!(report["distilled"], 1, "{report}");
+    assert!(report["stubs"].as_u64().unwrap_or(0) >= 1, "{report}");
+    let store = PathBuf::from(report["storePath"].as_str().unwrap());
+    assert!(store.join("MEMORY.md").exists(), "{store:?}");
+    assert!(store.join("state.json").exists(), "{store:?}");
+    assert!(store.join("stubs").is_dir(), "{store:?}");
+    let index = std::fs::read_to_string(store.join("MEMORY.md")).unwrap();
+    assert!(index.contains("★"), "promoted entries are marked: {index}");
+
+    // The dry run never touches the input store.
+    let untouched = env.memory_search("Merged preference");
+    assert!(
+        untouched["hits"]
+            .as_array()
+            .unwrap_or(&Vec::new())
+            .is_empty(),
+        "the input store must not change on a dry run: {untouched}"
+    );
+
+    let applied = env.command(&["memory", "dream", "--project", project.as_str(), "--apply"]);
+    assert!(
+        applied.status.success(),
+        "apply failed: {}\n{}",
+        String::from_utf8_lossy(&applied.stdout),
+        String::from_utf8_lossy(&applied.stderr)
+    );
+    let report = last_json(&applied.stdout);
+    assert_eq!(report["status"], "ready", "{report}");
+    assert_eq!(report["applied"], true, "{report}");
+    assert!(
+        report["appliedOperations"].as_u64().unwrap_or(0) >= 2,
+        "{report}"
+    );
+    assert!(report["swept"].as_u64().unwrap_or(0) >= 1, "{report}");
+
+    let merged = env.memory_search("Merged preference");
+    assert!(
+        !merged["hits"].as_array().unwrap_or(&Vec::new()).is_empty(),
+        "the merged fact should be searchable after adoption: {merged}"
+    );
+    let distilled = env.memory_search("Recurring pattern pnpm");
+    assert!(
+        !distilled["hits"]
+            .as_array()
+            .unwrap_or(&Vec::new())
+            .is_empty(),
+        "the distilled fact should be searchable after adoption: {distilled}"
+    );
+
+    let status = env.command(&["memory", "dream-status"]);
+    assert!(
+        status.status.success(),
+        "dream status failed: {}",
+        String::from_utf8_lossy(&status.stderr)
+    );
+    let status = last_json(&status.stdout);
+    assert_eq!(status["status"]["lastStatus"], "ready", "{status}");
+    assert_eq!(
+        status["status"]["lastGeneration"], report["generation"],
+        "{status}"
+    );
+
+    // Forgetting memory is a full-chain delete: the dream generations are
+    // derived copies of fact text and must disappear with the facts.
+    let forget = env.command(&["memory", "forget", "--all", "--reason", "test cleanup"]);
+    assert!(
+        forget.status.success(),
+        "forget failed: {}",
+        String::from_utf8_lossy(&forget.stderr)
+    );
+    assert!(
+        !env.data_dir.join("memory").join("dreams").exists(),
+        "the dream store must be removed with the facts"
+    );
+}
+
+#[test]
+fn context_compaction_rewrites_only_the_request_and_records_a_resume_brief() {
+    let env = TestEnv::new("compaction");
+    let provider = env.with_scripted_provider();
+    let output = env
+        .base_command()
+        .args(["run", "--message", "keep working", "--no-stream"])
+        .env("PHI_COMPACTION_THRESHOLD", "0")
+        .output()
+        .expect("phi-headless should start");
+    assert!(
+        output.status.success(),
+        "run failed: status={:?}\nstdout={}\nstderr={}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let journal = std::fs::read_to_string(env.data_dir.join("journal").join("events.jsonl"))
+        .expect("journal");
+    assert!(
+        journal.contains("ContextCompacted"),
+        "the compaction must be journaled"
+    );
+
+    let requests = provider.requests();
+    assert!(requests.len() > 4, "the run should take many steps");
+    let last = requests.last().unwrap();
+    let system = request_system(last);
+    assert!(
+        system.contains("Resume state (compacted context)"),
+        "the compacted request needs a resume brief: {system}"
+    );
+    assert!(
+        last["messages"].to_string().contains("duplicate call"),
+        "repeated identical reads are collapsed in the request copy"
     );
 }
 

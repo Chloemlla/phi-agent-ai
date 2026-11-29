@@ -6,6 +6,14 @@
 > 状态语义、安全分级与动效语言。**所有人类可见文案仍走 i18n**
 > （见 `AGENT.md`），本文只规定"长什么样、怎么动"，不规定文案内容。
 
+> **2026-11-29 起：视觉基础迁移到 rya-ui。** 桌面 UI 的令牌、基础样式与
+> 交互组件来自 `@rya-ui/styles` / `@rya-ui/solid`（令牌与规则的权威文档是
+> rya-ui 仓库的 `docs/design-charter.md` 与 `packages/styles/tokens.css`）。
+> 下文的令牌表与组件尺寸是迁移前的记录；与 rya 冲突时以 rya 为准。本文继续
+> 约束 rya 未覆盖的产品语义：风险分级的审批视觉、会话流排版、壳层结构。
+> 色彩角色、字号、圆角、阴影与动效请直接引用 `--rya-*` 角色，不要在此新增
+> 平行令牌。
+
 ---
 
 ## 0. 设计原则（决策的仲裁尺）
@@ -92,11 +100,12 @@
 | medium | `--risk-medium: #CE911F` | 写入、可逆 → 琥珀 |
 | high | `--risk-high: #DA5B4E` | 执行/不可逆/出边界 → 红 |
 
-### 1.7 深色模式（v1 不做，但预留）
+### 1.7 深色模式
 
-- v1 **只交付浅色**，把通透做到极致。
-- 所有颜色必须走 token，**禁止硬编码 hex**，这样深色模式 = 替换 token 表。
-- 深色方向预留：底 `#15181D`、表面 `#1C2026`、强调色提亮到 `#7AB3FF`。
+- rya-ui 的语义令牌以 `light-dark()` 成对定义，深浅两套颜色是同一套角色，不是两套样式表。
+- 主题在 **设置 → 通用 → 外观** 选择：跟随系统 / 浅色 / 深色；解析后的模式写到 `<html data-theme="light" | "dark">`，由 rya 的 `[data-theme]` 规则切换 `color-scheme`。
+- 应用 CSS 只引用 `--rya-*` 角色；唯一例外是图表色板（`src/styles/theme.css`），深色版单独提亮并校验对比度（每个系列对深色图表底 ≥ 5:1）。
+- 首帧由本地缓存决定，随后以节点保存的偏好为准；原生窗口背景同步切换，避免启动闪白。禁止硬编码 hex 的规则仍然有效。
 
 ---
 
@@ -439,7 +448,8 @@ phi-agent 离线可用，**三个字体都必须作为 webfont 打包进应用�
 | 通知 | `src/toast.ts` + `src/components/Toasts.tsx`（去重、限流、自动消失） |
 | Markdown | `src/components/Markdown.tsx`（安全 JSX，不注入 HTML；`html` 围栏交给 `RichHtml`） |
 | 响应式 / 安全区 | `src/styles/app/responsive.css` 断点 1100/900/760/520 + `env(safe-area-inset-*)` |
-| 深色模式 | 未来替换 `:root` token 表为 `[data-theme="dark"]` |
+| 深色模式 | rya 的 `light-dark()` 令牌 + `<html data-theme>`；偏好由节点保存，`src/ui/theme.ts` 应用 |
+| 设置信息架构 | `src/core/settings/schema.ts`（偏好 / 模型 / 数据三组） |
 
 **实现顺序建议**：tokens → 布局骨架（titlebar/sidebar/main）→ 对话与活动行 → 上下文面板/composer → 内联界面块 → 微动画打磨。
 
@@ -449,7 +459,7 @@ phi-agent 离线可用，**三个字体都必须作为 webfont 打包进应用�
 
 - [ ] 获取并打包字体：Figtree、Noto Sans SC（子集化）、Cascadia Code 的 woff2 及 LICENSE，放入 `src/assets/fonts/`。
 - [ ] 浅色版配色需在真机上校验对比度（尤其 `--text-muted` 与 warn/danger soft 底）。
-- [ ] 深色模式 token 表（v2）。
+- [ ] 深色模式在真机上复核对比度与图表可读性（色板已按深色底校验）。
 - [ ] Chart / 数据可视化的专用色板（接 dataviz 规范）。
 - [ ] 空会话首屏、模型未配置、崩溃待复核等**异常态**的高保真设计。
 - [ ] 品牌 logo 的正式图形（当前为占位 `φ`）。

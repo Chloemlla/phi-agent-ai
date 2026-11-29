@@ -3,6 +3,7 @@
 // delegated to the page through `onSave`.
 
 import { For, Show, createSignal, onMount } from "solid-js";
+import { Button, Input, Spinner, Textarea } from "@rya-ui/solid";
 import { describeModels, previewModels } from "../bridge";
 import { t, tArgs, tPlural } from "../i18n";
 import { errorText } from "../errors";
@@ -219,7 +220,7 @@ export function ModelSelectionStep(props: {
 
         <Show when={loading()}>
           <div class="picker-loading">
-            <span class="ring" aria-hidden="true" />
+            <Spinner size="sm" />
             <span>{t("Fetching models…")}</span>
           </div>
         </Show>
@@ -228,7 +229,7 @@ export function ModelSelectionStep(props: {
           <p class="hint">{t("Models without a mapping use default settings.")}</p>
 
           <div class="picker-toolbar">
-            <input
+            <Input
               class="settings-input picker-search"
               value={query()}
               onInput={(event) => setQuery(event.currentTarget.value)}
@@ -271,10 +272,10 @@ export function ModelSelectionStep(props: {
                 <IconCircleAlert size={14} />
                 <span>{fetchError()}</span>
               </div>
-              <button class="btn" onClick={() => void load()}>
+              <Button variant="secondary" onClick={() => void load()}>
                 <IconRefresh size={14} />
                 {t("Retry")}
-              </button>
+              </Button>
             </div>
           </Show>
 
@@ -335,8 +336,9 @@ export function ModelSelectionStep(props: {
           <Show when={!loading() && (Boolean(fetchError()) || rows().length === 0)}>
             <div class="picker-manual">
               <p class="hint">{t("Add model IDs manually")}</p>
-              <textarea
-                rows={2}
+              <Textarea
+                size="sm"
+                maxRows={6}
                 value={manual()}
                 onInput={(event) => setManual(event.currentTarget.value)}
                 placeholder={t("Comma or newline separated")}
@@ -345,10 +347,14 @@ export function ModelSelectionStep(props: {
                 autocorrect="off"
                 spellcheck={false}
               />
-              <button class="btn" disabled={!manual().trim()} onClick={() => void addManual()}>
+              <Button
+                variant="secondary"
+                disabled={!manual().trim()}
+                onClick={() => void addManual()}
+              >
                 <IconPlus size={14} />
                 {t("Add manually")}
-              </button>
+              </Button>
             </div>
           </Show>
         </Show>
@@ -357,24 +363,24 @@ export function ModelSelectionStep(props: {
       <div class="editor-foot">
         <div class="editor-foot-group">
           <Show when={props.isWizard}>
-            <button class="btn" disabled={saving() || props.busy} onClick={props.onCancel}>
+            <Button variant="secondary" disabled={saving() || props.busy} onClick={props.onCancel}>
               {t("Cancel")}
-            </button>
+            </Button>
           </Show>
         </div>
         <div class="editor-foot-group">
-          <button class="btn" disabled={saving() || props.busy} onClick={props.onBack}>
+          <Button variant="secondary" disabled={saving() || props.busy} onClick={props.onBack}>
             {t("Back")}
-          </button>
-          <button
-            class="btn primary"
-            disabled={saving() || props.busy || selectedCount() === 0}
+          </Button>
+          <Button
+            variant="primary"
+            loading={saving() || props.busy}
+            loadingLabel={t("Saving…")}
+            disabled={selectedCount() === 0}
             onClick={() => void handleSave()}
           >
-            {saving() || props.busy
-              ? t("Saving…")
-              : tPlural("Add {n} model", "Add {n} models", selectedCount())}
-          </button>
+            {tPlural("Add {n} model", "Add {n} models", selectedCount())}
+          </Button>
         </div>
       </div>
     </>

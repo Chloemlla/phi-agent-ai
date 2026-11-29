@@ -16,6 +16,7 @@ use phi_kernel::lifecycle::{Plugin, PluginContext};
 use phi_kernel::ports::{BlobPort, IdPort, LogPort};
 use phi_kernel::registry::Contribution;
 
+mod compaction;
 mod context;
 mod run;
 mod support;

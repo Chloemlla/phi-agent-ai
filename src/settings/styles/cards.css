@@ -1,0 +1,440 @@
+/* Settings sections, cards and rows. A card is a bordered surface whose
+   direct children are rows separated by hairlines; a heading (h3 + hint)
+   at the top of a card reads as one block. Pages built from stacked forms
+   (image, decision, auxiliary) get the same rhythm without bespoke markup. */
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rya-space-4);
+}
+
+.general-page,
+.surface-page {
+  max-width: 720px;
+}
+
+.settings-section > .settings-page-head {
+  margin-bottom: var(--rya-space-4);
+}
+
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-group + .settings-group {
+  margin-top: var(--rya-space-6);
+}
+
+.settings-group-title,
+.settings-section > h3 {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--rya-color-text-primary);
+  font-size: 15px;
+  font-weight: var(--rya-font-weight-semibold);
+  line-height: 22px;
+}
+
+/* ─────────────────────────── card ─────────────────────────── */
+
+.settings-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border: 1px solid var(--rya-color-border);
+  border-radius: var(--rya-radius-container);
+  background: var(--rya-color-background-surface);
+}
+
+.settings-card + .settings-card {
+  margin-top: var(--rya-space-2);
+}
+
+.settings-card > * {
+  margin: 0;
+  padding: 14px 16px;
+}
+
+.settings-card > * + * {
+  border-top: 1px solid var(--rya-color-border);
+}
+
+.settings-card > h3 {
+  padding-bottom: 14px;
+  color: var(--rya-color-text-primary);
+  font-size: 15px;
+  font-weight: var(--rya-font-weight-semibold);
+  line-height: 22px;
+}
+
+.settings-card > h3:has(+ .hint) {
+  padding-bottom: 0;
+}
+
+.settings-card > h3 + .hint {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+/* A card that ends in actions treats them as its footer. */
+.settings-card > .settings-actions:last-child:not(:first-child) {
+  justify-content: flex-end;
+  padding-block: 12px;
+}
+
+.settings-card > .hint.danger-text {
+  padding-block: 10px;
+  border-top: 0;
+}
+
+/* ─────────────────────────── rows ─────────────────────────── */
+
+.settings-row,
+.switch-row {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rya-space-6);
+}
+
+.settings-row--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--rya-space-3);
+}
+
+.settings-row-copy,
+.switch-row-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-row-label,
+.switch-row-title {
+  color: var(--rya-color-text-primary);
+  font-size: 15px;
+  font-weight: var(--rya-font-weight-medium);
+  line-height: 22px;
+}
+
+.settings-row-help,
+.switch-row-copy .hint {
+  color: var(--rya-color-text-secondary);
+  font-size: var(--rya-text-supporting-size);
+  line-height: 19px;
+}
+
+.settings-row-control {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--rya-space-2);
+}
+
+/* A switch row nested inside a form keeps the row shape without padding. */
+.surface-form .switch-row {
+  min-height: 0;
+  padding-top: var(--rya-space-2);
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rya-space-2);
+}
+
+.settings-input {
+  flex: 1;
+  min-width: 200px;
+}
+
+.settings-select {
+  width: 200px;
+  flex: none;
+}
+
+.saved-note,
+.settings-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--rya-color-text-success);
+  font-size: var(--rya-text-supporting-size);
+  line-height: 19px;
+}
+
+.saved-note svg,
+.settings-note svg {
+  flex: none;
+}
+
+/* ─────────────────────────── facts ─────────────────────────── */
+
+.settings-card > .settings-facts {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.settings-fact {
+  display: grid;
+  min-height: 44px;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: var(--rya-space-4);
+  align-items: center;
+  padding: 10px 16px;
+}
+
+.settings-fact + .settings-fact {
+  border-top: 1px solid var(--rya-color-border);
+}
+
+.settings-fact dt {
+  color: var(--rya-color-text-secondary);
+  font-size: 14px;
+}
+
+.settings-fact dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--rya-color-text-primary);
+  font-size: 14px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* ─────────────────────────── surface forms ─────────────────────────── */
+
+.surface-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rya-space-4);
+}
+
+.settings-card > .surface-form {
+  padding-block: var(--rya-space-4);
+}
+
+.surface-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--rya-space-4);
+}
+
+.surface-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  padding: 0 9px;
+  border-radius: var(--rya-radius-full);
+  background: var(--rya-color-background-muted);
+  color: var(--rya-color-text-secondary);
+  font-size: 12px;
+  font-weight: var(--rya-font-weight-medium);
+  white-space: nowrap;
+}
+
+.surface-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--rya-radius-full);
+  background: currentColor;
+}
+
+.surface-status.ready {
+  background: var(--rya-color-success-muted);
+  color: var(--rya-color-text-success);
+}
+
+.surface-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--rya-space-3);
+}
+
+.surface-card-icon {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--rya-radius-element);
+  background: var(--rya-color-background-muted);
+  color: var(--rya-color-icon-primary);
+}
+
+.surface-card-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.surface-card-copy h3 {
+  margin: 0 0 1px;
+  color: var(--rya-color-text-primary);
+  font-size: 15px;
+  font-weight: var(--rya-font-weight-semibold);
+  line-height: 22px;
+}
+
+/* ─────────────────────────── form helpers ─────────────────────────── */
+
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: var(--rya-space-1);
+}
+
+.field-row > .rya-input {
+  min-width: 0;
+  flex: 1;
+}
+
+.field-hint {
+  margin-block-start: var(--rya-space-1);
+  color: var(--rya-color-text-secondary);
+  font-size: var(--rya-text-supporting-size);
+  line-height: 19px;
+}
+
+.danger-text,
+.settings-panes .hint.danger-text {
+  color: var(--rya-color-text-error);
+}
+
+.link-button {
+  align-self: flex-start;
+  justify-self: start;
+  margin-block-start: var(--rya-space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rya-color-text-primary);
+  font: inherit;
+  font-size: var(--rya-text-supporting-size);
+  text-decoration: underline;
+  text-decoration-color: var(--rya-color-border-emphasized);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  text-decoration-color: currentColor;
+}
+
+.link-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.inline-error,
+.inline-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--rya-text-supporting-size);
+  line-height: 19px;
+}
+
+.inline-error svg,
+.inline-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.inline-error,
+.inline-note.bad {
+  color: var(--rya-color-text-error);
+}
+
+.inline-note.ok {
+  color: var(--rya-color-text-success);
+}
+
+.page-error {
+  align-items: center;
+  margin-bottom: var(--rya-space-4);
+  padding: 10px 12px 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--rya-color-border-error) 35%, transparent);
+  border-radius: var(--rya-radius-element);
+  background: var(--rya-color-error-muted);
+}
+
+.page-error > span {
+  flex: 1;
+}
+
+/* Unsaved-draft guard: a calm warning strip with its actions inline. */
+.draft-guard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rya-space-2);
+  margin-bottom: var(--rya-space-4);
+  padding: 10px 12px 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--rya-color-border-warning) 45%, transparent);
+  border-radius: var(--rya-radius-container);
+  background: var(--rya-color-warning-muted);
+  color: var(--rya-color-text-primary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.draft-guard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rya-space-2);
+}
+
+.settings-leave-guard {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  box-shadow: var(--rya-shadow-low);
+}
+
+/* ─────────────────────────── control rhythm ───────────────────────────
+   Settings mixes fields and buttons on one line. Fields and selects are
+   32px, so buttons that share a row with them match that height instead of
+   rya's compact 28px default. */
+.settings-actions .rya-button,
+.settings-path .rya-button,
+.field-row .rya-button,
+.settings-row-control .rya-button,
+.memory-form .rya-button {
+  block-size: var(--rya-size-element-md);
+}
+
+.settings-path .rya-icon-button,
+.field-row .rya-icon-button {
+  inline-size: var(--rya-size-element-md);
+}
+
+/* Path field: the input takes the line, a folder picker and Save follow. */
+.settings-path {
+  display: flex;
+  align-items: center;
+  gap: var(--rya-space-2);
+}
+
+.settings-path .settings-input {
+  min-width: 0;
+}
+
+.settings-row-label .saved-note {
+  margin-inline-start: var(--rya-space-2);
+  font-weight: var(--rya-font-weight-regular, 400);
+  vertical-align: 1px;
+}

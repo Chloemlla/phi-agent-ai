@@ -3,6 +3,7 @@
 // here; the page inside never knows whether the rail is open or a drawer.
 
 import { Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { IconButton } from "@rya-ui/solid";
 import { Sidebar } from "../components/Sidebar";
 import {
   IconMenu,
@@ -172,15 +173,14 @@ export function DesktopShell(props: DesktopShellProps) {
           />
           <main class="main" inert={drawerOpen() ? true : undefined}>
             <Show when={showReveal()}>
-              <button
-                type="button"
+              <IconButton
+                variant="ghost"
                 class="shell-reveal"
+                icon={<IconMenu size={17} />}
+                label={t("Expand sidebar")}
                 title={t("Expand sidebar")}
-                aria-label={t("Expand sidebar")}
                 onClick={() => props.onToggleSidebar()}
-              >
-                <IconMenu size={17} />
-              </button>
+              />
             </Show>
             {props.children}
           </main>

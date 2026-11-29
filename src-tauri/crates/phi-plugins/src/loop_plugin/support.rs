@@ -46,3 +46,11 @@ pub(super) fn env_bool(key: &str, default: bool) -> bool {
         })
         .unwrap_or(default)
 }
+
+pub(super) fn env_f64(key: &str, default: f64) -> f64 {
+    std::env::var(key)
+        .ok()
+        .and_then(|value| value.parse::<f64>().ok())
+        .filter(|value| value.is_finite() && *value >= 0.0)
+        .unwrap_or(default)
+}

@@ -18,9 +18,23 @@ function woff2Only(): Plugin {
   };
 }
 
+// MiSans strokes read heavier than Latin at the same nominal weight. Its
+// "Normal" cut (350) is served as CSS weight 400 so mixed Chinese/Latin text
+// keeps an even color; Medium and Demibold keep their own weights.
+function misansNormalAsRegular(): Plugin {
+  return {
+    name: "misans-normal-as-regular",
+    enforce: "pre",
+    transform(code, id) {
+      if (!id.includes("MiSans-Normal.min.css")) return null;
+      return code.replace(/font-weight:\s*350/g, "font-weight:400");
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [woff2Only(), solid()],
+  plugins: [woff2Only(), misansNormalAsRegular(), solid()],
 
   // Tauri ships modern webviews (WebView2 / WKWebView / WebKitGTK), so we can
   // target ES2021 and skip legacy transpilation and modulepreload polyfills.

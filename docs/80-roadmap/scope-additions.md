@@ -1,6 +1,6 @@
 # 范围增补记录
 
-> 状态：🌿 · 最后更新：2026-11-22
+> 状态：🌿 · 最后更新：2026-11-29
 > 上游：原始设计文档集（2026-11-08 版，`00-overview/` 至 `80-roadmap/` 与 `adr/`）
 > 用途：记录**原设计文档里没有、后续实现阶段新增**的能力。设计文档描述目标，本文件记录两者之间的增量；被移除的增补也保留，不抹掉历史。
 
@@ -39,14 +39,17 @@
 | 18 | 动效与字体策略调整 | 界面 / 设计系统 | 已实现（2026-11-22） | `design/SPEC.md`、`src/App.css`、`src/index.tsx`、字体打包 |
 | 19 | Matter 事项（取代隐式 Task） | 领域 | 设计中（未实现） | `adr/0012`、`40-runtime/multi-agent.md` §2 |
 | 20 | Lead-Sidekick 线程化委派 | 运行时 + 界面 | 后端已实现（桌面 UI 待接） | `adr/0013`、`40-runtime/multi-agent.md` |
-| 21 | 文本辅助模型角色（标题/记忆整理） | 模型 + 运行时 + 界面 | 后端已实现（桌面 UI 待接） | `adr/0014`、`40-runtime/auxiliary-models.md` |
+| 21 | 文本辅助模型角色（标题/记忆整理） | 模型 + 运行时 + 界面 | 已实现（后端、CLI、桌面设置页） | `adr/0014`、`40-runtime/auxiliary-models.md` |
 | 22 | 结构化审批风险等级 | 安全 + 界面 | 已实现（2026-11-22） | `src-tauri/crates/phi-contracts`、`src/status.ts` |
-| 23 | 决策模型（Jev 类型化判断） | 模型 + 运行时 + 安全 | 后端已实现（桌面 UI 待接） | `adr/0015`、`40-runtime/decision-model.md` |
-| 24 | 生图独立配置（用户选模型） | 模型 + 界面 | 后端已实现（桌面 UI 待接） | `adr/0016`、`40-runtime/auxiliary-models.md` §6 |
+| 23 | 决策模型（Jev 类型化判断） | 模型 + 运行时 + 安全 | 已实现（后端、CLI、桌面设置页） | `adr/0015`、`40-runtime/decision-model.md` |
+| 24 | 生图独立配置（用户选模型） | 模型 + 界面 | 已实现（后端、CLI、桌面设置页） | `adr/0016`、`40-runtime/auxiliary-models.md` §6 |
 | 25 | 思考强度扩展（xhigh / max） | 模型 + 界面 | 已实现（2026-11-22） | `phi-contracts`、`model_protocol.rs`、`ModelPicker.tsx` |
 | 26 | Janus 风格界面对齐 | 界面 | 已实现（2026-11-22） | `src/components/`、`src/styles/app/` |
 | 27 | 上下文占用面板 | 运行时 + 界面 | 已实现（2026-11-22） | `ContextUsageView`、`src/components/ContextMeter.tsx`、`session.rs` |
 | 28 | 审批白名单与安全命令自动放行 | 安全 + 运行时 | 已实现（2026-11-22） | `policy.rs`、`tools.rs`、`context.rs` |
+| 29 | Agent 文件产物（artifact） | 运行时 + 界面 | 已实现（2026-11-28） | `phi-contracts/src/artifacts.rs`、`phi-plugins/src/artifact.rs`、`tools.rs`、`src/components/ArtifactCard.tsx`、`ArtifactPanel.tsx` |
+| 30 | 设置基础体验补全 | 界面 + 偏好 | 已实现（2026-11-29） | `src/core/settings/`、`src/settings/`、`src/ui/theme.ts`、`phi-adapters/src/config.rs`、`phi-node/src/node.rs` |
+| 31 | 梦整理（离线记忆巩固）与上下文压缩 | 运行时 + 记忆 | 已实现（后端、headless、测试；2026-11-29） | `phi-plugins/src/memory/dream.rs`、`phi-plugins/src/loop_plugin/compaction.rs`、`phi-contracts/src/auxiliary.rs`、`phi-node/src/node.rs` |
 | 22 | 结构化审批风险等级 | 协议 / 界面 | 已实现（2026-11-22） | `phi-contracts/src/ports.rs`、`phi-domain`、`phi-plugins`、`src/status.ts`、`src/types.ts` |
 
 ---
@@ -289,7 +292,7 @@
   - 未绑定、能力不匹配或缺少外发授权时功能明确禁用，不回退到其他模型。
   - 标题在首条助手回复后生成，只覆盖默认标题，用户改名后不再自动覆盖。
   - 记忆整理按写入阈值 / 空闲 / 显式命令触发，提案过后台准入屏障；安全操作可自动应用，纠正 / 失效待确认，`forget` 永不自动。
-- **当前状态**：后端已实现（`auxiliary.json`、`roles` CLI、标题生成、`memory maintain` 的 dry-run/apply 与安全操作）；桌面设置页与记忆整理历史待接。
+- **当前状态**：后端、CLI 与桌面设置页（设置 → 辅助模型）均已接通；记忆整理历史与待确认提案的审批界面待接。
 - **文档影响**：`40-runtime/auxiliary-models.md`、ADR-0014、`40-runtime/model-gateway.md` §8、`00-overview/glossary.md`；后续实现时更新 `AGENT.md` 与设置页文档。
 
 ### 2.22 结构化审批风险等级（2026-11-22）
@@ -312,7 +315,7 @@
   - 审批分流只在用户预授权的低风险类别内自动放行；高风险 / 不可逆 / 未知风险永远人工；失败 / 低置信度回到人。
   - 长工具输出由决策模型选择策略，真正的摘要由文本 `summarizer` 或确定性截断完成；完整输出保留在 Blob。
   - 事件、审计、撤销、外发授权与 headless 入口齐全。
-- **当前状态**：后端已实现（`decision.json`、审批分流、长输出压缩策略、失败安全与审计）；桌面配置页待接。
+- **当前状态**：后端、CLI 与桌面设置页（设置 → 决策模型）均已接通；判定的用量汇总待接。
 - **文档影响**：`40-runtime/decision-model.md`、ADR-0015、`40-runtime/policy-and-approval.md`、`40-runtime/model-gateway.md` §8、`00-overview/glossary.md`。
 
 ### 2.24 生图独立配置（用户选模型）
@@ -325,7 +328,7 @@
   - Agent 主动调用，不是后台任务；默认只给 Lead，是否给 Sidekick 由配置决定。
   - 本地内容寻址资产库；PNG / JPEG / WebP / GIF 可渲染，SVG 只下载不内联；校验 MIME / 尺寸 / 文件大小；提示词外发需 `EgressGrant`。
   - 独立图片模型目录记录能力（4K、蒙版编辑、参考图、GIF / SVG、速度档位），不硬编码未公开分辨率。
-- **当前状态**：后端已实现（`image.json`、`image.generate` 端口、`image_generate` 工具、本地资产库与 headless 命令）；桌面配置页与图片渲染待接。
+- **当前状态**：后端、CLI 与桌面设置页（设置 → 生图）均已接通；消息流内的图片渲染与资产库管理界面待接。
 - **文档影响**：`40-runtime/auxiliary-models.md` §6、ADR-0016、`00-overview/glossary.md`；后续实现时更新 `AGENT.md` 与设置页文档。
 
 ### 2.25 思考强度扩展（xhigh / max）
@@ -382,6 +385,47 @@
 - **安全边界**：白名单是保守的**展示前分类**之外的另一套实现（Rust 侧），不复用前端的展示分类；任意命令仍以人工审批卡为最终边界；审批仍绑定 action digest。
 - **测试**：`policy.rs` 单元测试覆盖只读/验证/未知/重定向/危险命令；headless 32 个集成测试覆盖自动写入、审批放行/拒绝、triage 自动放行、取消与崩溃恢复、会话删除。
 - **文档影响**：`docs/40-runtime/policy-and-approval.md` §5.2；README / README.zh-CN；`tools.rs`、`context.rs`、`loop_plugin.rs`。
+
+### 2.29 Agent 文件产物（artifact，2026-11-28）
+
+- **原状**：模型只能把内容写进回复正文；生成的文件（报告、网页、表格）需要用户自己到工作区里找，或者模型把整份内容粘进消息。
+- **为什么加**：用户要求模型可以主动把文件放进正文流，客户端能打开：文本 / Markdown / HTML 在侧栏预览，其他类型打开所在文件夹。
+- **设计**：
+  - 新增内建工具 `artifact_publish`（仅 Lead）：参数 `path`（工作区相对路径，经沙箱解析）、可选 `title` / `description`。工具只发布已存在的文件；新内容先用 `fs_write` 落盘再发布，发布本身不读取、不修改文件。
+  - 工具结果是 `ArtifactSummary` JSON（标题、路径、文件名、MIME、类型、字节数、描述），只含元数据；正文既不进入模型上下文，也不进入事件日志。类型按扩展名加 UTF-8 / NUL 嗅探判定为 `text` / `markdown` / `html` / `other`。
+  - 桌面端把该工具调用渲染为正文流里的文件卡片，而不是折叠的工具活动行。文本类打开右侧 `ArtifactPanel`：`read_artifact` 重新经沙箱解析路径并最多读取 1 MB；Markdown 走安全渲染器，HTML 复用富视觉块的禁用脚本沙盒，纯文本原样显示，超限给出截断提示。其他类型通过 `artifact_absolute_path` 与系统文件管理器的「在文件夹中显示」定位文件。
+  - 移动端不支持「打开文件夹」，会得到明确提示；预览面板是桌面外壳能力。
+  - 系统提示词新增一条：可交付文件应写入工作区并用 `artifact_publish` 发布，用一句话说明而不是粘贴全文。
+- **安全边界**：路径解析复用 `SandboxPort`，工作区外一律拒绝；HTML 预览沿用既有沙箱（无脚本、表单与网络，除 https 图片），模型生成的 HTML 不会进入宿主文档。
+- **测试**：`phi-plugins` 单元测试覆盖分类、工作区逃逸、BOM/换行归一、截断与二进制拒绝；headless 集成测试覆盖成功发布与越界拒绝；前端 `tests/artifact.test.ts` 覆盖结果解析与展示标签。
+- **文档影响**：`AGENT.md` 新增 Artifacts 一节；README / README.zh-CN 新增「文件会自己送到你面前」；`src/generated/ArtifactKind.ts`、`ArtifactSummary.ts`、`ArtifactPreview.ts` 由 `export-types` 生成。
+
+### 2.30 设置基础体验补全（2026-11-29）
+
+- **原状**：桌面设置只有「通用 / 模型供应商 / 记忆」三页；外观固定浅色；输入框固定 Enter 发送；生图、决策模型、辅助角色只有 CLI 配置入口；用户无法在界面上看到节点版本与数据目录。
+- **为什么加**：用户要求补全基础体验，设置缺少常用能力。
+- **当前实现**：
+  - 设置信息架构改为三组：偏好（通用）、模型（供应商、生图、决策模型、辅助模型）、数据（记忆）。
+  - **外观**：跟随系统 / 浅色 / 深色。偏好存入 `config.json` 并经 `Bootstrap.preferences` 同步到所有外壳；`src/ui/theme.ts` 把解析后的模式写到 `<html data-theme>`，rya 的 `light-dark()` 令牌随之为整个界面换色；深色图表色板单独校验对比度；首帧读取本地缓存并在原生窗口上同步背景色，避免闪白。
+  - **发送键**：Enter 发送（Shift+Enter 换行）或 Ctrl/⌘+Enter 发送；输入框占位符与键位判断读取同一偏好。
+  - **关于**：显示节点版本、节点 ID、数据目录与宿主平台；桌面外壳可一键在文件管理器中定位数据目录。
+  - **生图 / 决策模型 / 辅助模型**：三个独立设置页接通既有后端端口——生图（供应商、端点、密钥、用户选定模型、默认参数、每轮上限、外发授权），决策模型（端点、密钥、模型、超时、审批分流与输出压缩阈值、连接探测），辅助角色（`session_title` / `memory_maintenance` / `summarizer` 的供应商、模型、思考强度、外发授权、解绑）。状态徽标显示就绪 / 待完善 / 关闭及后端给出的原因。桌面外壳在观察到 `RunSucceeded` 后调用 `settle_auxiliary`，让标题生成与阈值触发的记忆整理在桌面端真正生效。
+  - 生态接口补充：`ImageStatus` / `DecisionStatus` 增加 `keyHint`（仅脱敏提示）与 `maxBytes`；相关配置 DTO 由 `export-types` 生成到 `src/generated/`。
+- **测试**：`phi-headless/tests/preferences.rs` 用同一个 `Node` 验证默认值、持久化与非法值拒绝；`tests/preferences.test.ts` 覆盖主题解析与发送键判断，`tests/theme.test.ts` 覆盖 `data-theme` 应用与缓存；`tests/settingsSchema.test.ts` 覆盖新的分组与顺序。
+- **文档影响**：`AGENT.md` 的 Shell 与设置说明；`docs/design/SPEC.md` §1.7 与 §10；README / README.zh-CN 增加外观与可选模型设置的用户说明。
+
+### 2.31 梦整理（离线记忆巩固）与上下文压缩（2026-11-29）
+
+- **原状**：记忆维护只基于活跃事实做合并/supersede 提案（`memory_maintenance` 角色，事实阈值 20）；上下文超过预算时由 `trim_history` 从最旧消息开始丢弃，只保证首个任务消息保留。
+- **为什么加**：用户要求学习 Claude 与 Codex 的 dreaming 机制，并落地为两个能力：一个整理记忆，一个压缩上下文。
+- **当前实现**：
+  - **梦整理**：`memory dream`（默认 dry-run）读取活跃事实 + 最近至多 100 个会话 transcript，经 `memory_maintenance` 角色产出 merge / supersede / correct / invalidate / add 提案，写出 `<data-dir>/memory/dreams/<dream_id>/` 新一代独立存储（`MEMORY.md` 索引 ≤ 200 行 / 25k 字符、条目文件、存根、报告、状态）。输入 SQLite 与旧快照不变；`--apply` 才把安全操作经记忆端口落地并移动 `dreams/current.json`。合并/取代只写 `MOVED TO [[slug]]` 存根；下一次梦整理仅在目标仍存在于新代时清理存根。纠正、失效与 user 作用域变更待确认，`forget` 永不自动。模型响应不可解析时保留 `failed-partial` 快照。
+  - **触发**：回合结束的 `settle_auxiliary` 在角色就绪、活跃事实较上次 +20、且距上次成功整理 ≥ 6 小时冷却时运行；dry-run 不消耗冷却。`memory dream-status` 暴露上次运行、代数与状态。
+  - **上下文压缩**：循环每步在历史达到预算 60%（`PHI_COMPACTION_THRESHOLD`）时对请求副本分层压缩——L1 相同工具调用只留最新结果、L2 重复失败留一条代表、L3 长错误留首行与栈尾、L4 丢弃过期签名思考块并压缩超长输出、L5 钉住任务与最近消息（`PHI_COMPACTION_KEEP_RECENT`，默认 6）。压缩后把 Remember / Fix / Forget 恢复简报追加到系统提示，并记录仅含计数的 `ContextCompacted` 事件。持久 transcript 不改写。
+  - **边界**：压缩是同一窗口机制，不写记忆库；梦整理是跨会话机制，不改写会话。两者共享「保留证据、只产出元数据」的原则。
+- **安全边界**：外发 transcript 先脱敏、跳过运行中会话；新增事实走既有准入屏障（trust `model`、secret 检测）；整理永不硬删记忆；存根清理需要独立的存在性校验且至少跨一代；`forget` 同时删除梦整理快照（派生副本），失败如实报错。
+- **测试**：`phi-plugins` 单元测试覆盖 slug/计划校验/快照与 sweep、压缩五层与恢复桶；headless 集成测试覆盖 dry-run 不动输入库、`--apply` 后事实可检索与 sweep、压缩触发与恢复简报；全 workspace 测试通过。
+- **文档影响**：新增 `docs/40-runtime/dreaming.md`；更新 `docs/40-runtime/context-and-memory.md` §12 / §12.1；`AGENT.md` 的 Runtime loop、辅助角色与 Memory 章节；`phi-i18n` 增补中文文案。
 
 ---
 

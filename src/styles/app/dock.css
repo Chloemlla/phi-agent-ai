@@ -1,88 +1,72 @@
 /* ─────────────────────────── dock: composer ─────────────────────────── */
 
 .dock-wrap {
+  position: relative;
   flex: none;
-  padding: 0 var(--sp-5) calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
+  padding: 0 32px calc(20px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Transcript text fades out under the composer instead of being cut. */
+.dock-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -28px 0 auto;
+  height: 28px;
+  background: linear-gradient(to bottom, transparent, var(--rya-color-background-surface));
+  pointer-events: none;
 }
 
 .dock {
-  max-width: 760px;
+  max-width: calc(var(--chat-w) + 16px);
   margin: 0 auto;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-xl);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-sm);
-  overflow: visible;
+  border: 1px solid var(--rya-color-border-emphasized);
+  border-radius: 18px;
+  background: var(--rya-color-background-surface);
+  box-shadow:
+    0 1px 2px var(--rya-color-shadow),
+    0 8px 24px -8px var(--rya-color-shadow);
   transition:
-    border-color var(--dur-med) var(--ease),
-    box-shadow var(--dur-med) var(--ease);
+    border-color var(--rya-motion-duration-feedback) var(--rya-ease-standard),
+    box-shadow var(--rya-motion-duration-enter) var(--rya-ease-standard);
 }
 
-/* Focus is communicated by elevation, not a colored outline. The textarea
-   itself keeps the global :focus-visible ring for keyboard users. */
 .dock:focus-within {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-composer);
-}
-
-/* Spinner used by settings and other async buttons. */
-.ring {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  border-radius: 99px;
-  border: 2px solid var(--accent-soft);
-  border-top-color: var(--accent);
-  animation: spin 0.9s linear infinite;
+  border-color: var(--rya-color-border-strong);
+  box-shadow:
+    0 1px 2px var(--rya-color-shadow),
+    0 12px 32px -8px var(--rya-color-shadow);
 }
 
 .composer {
   display: flex;
   flex-direction: column;
-  border-radius: 0 0 var(--r-xl) var(--r-xl);
 }
 
-.composer textarea {
-  width: 100%;
-  min-height: 62px;
-  max-height: 180px;
-  padding: 14px 16px 4px;
-  border: none;
+.composer > .rya-textarea,
+.composer > .rya-textarea:hover:not(:focus-within):not([data-disabled]),
+.composer > .rya-textarea:focus-within {
+  border-color: transparent;
   border-radius: 0;
-  background: transparent;
-  font-family: var(--font-ui);
-  font-size: var(--text-body);
-  line-height: 1.65;
-  color: var(--text-primary);
-  resize: none;
-}
-
-.composer textarea:hover,
-.composer textarea:focus,
-.composer textarea:focus-visible {
-  border: none;
+  background-color: transparent;
   box-shadow: none;
-  outline: none;
+  padding: 14px 18px 2px;
 }
 
-/* Keyboard focus stays visible on the composer shell: the textarea itself is
-   borderless, so the ring belongs to the surface that owns the corners. */
-.dock:has(.composer textarea:focus-visible) {
-  outline: 2px solid var(--text-primary);
-  outline-offset: 1px;
+.composer .rya-textarea__control {
+  font-size: 1rem;
+  line-height: 1.6;
 }
 
-.composer textarea:disabled {
-  color: var(--text-muted);
-  background: transparent;
+.composer .rya-textarea__control::placeholder {
+  color: var(--rya-color-text-disabled);
 }
 
 .composer-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-2);
-  padding: 6px 10px 10px 12px;
+  gap: 8px;
+  padding: 6px 10px 10px 10px;
   flex-wrap: wrap;
 }
 
@@ -91,47 +75,26 @@
   flex: 1 1 auto;
   min-width: 0;
   align-items: center;
-  gap: var(--sp-2);
+  gap: 4px;
 }
 
-.composer-attach {
-  display: inline-grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
+.composer-actions-left > .rya-icon-button {
+  color: var(--rya-color-icon-secondary);
+}
+
+.composer-actions-right {
+  display: flex;
   flex: none;
-  padding: 0;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-sm);
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  transition:
-    background var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
-}
-
-.composer-attach:hover:not(:disabled) {
-  background: var(--bg-subtle);
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.composer-attach:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 1px;
-}
-
-.composer-attach:disabled {
-  opacity: 0.45;
-  cursor: default;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
 }
 
 .composer-attachments {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-2);
-  padding: 2px 16px 8px;
+  gap: 10px;
+  padding: 6px 18px 8px;
 }
 
 .composer-attachment {
@@ -145,73 +108,56 @@
   right: -6px;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: 99px;
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  box-shadow: var(--shadow-xs);
-  transition:
-    background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+  width: 20px;
+  height: 20px;
+  border-radius: var(--rya-radius-full);
+  background: var(--rya-color-background-inverted);
+  color: var(--rya-color-on-accent);
+  box-shadow: 0 0 0 2px var(--rya-color-background-surface);
+  opacity: 0.9;
+  transition: opacity var(--rya-motion-duration-feedback) var(--rya-ease-standard);
 }
 
 .composer-attachment-remove:hover {
-  background: var(--bg-subtle);
-  color: var(--text-primary);
+  opacity: 1;
 }
 
 .composer-attachment-remove:focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: var(--rya-focus-outline-width) solid var(--rya-focus-outline-color);
   outline-offset: 1px;
-}
-
-.composer-actions-right {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-left: auto;
-}
-
-/* The context ring's Alt wrapper must not claim the action row. */
-.composer-actions-right > .alt-trigger {
-  width: auto;
-  flex: none;
 }
 
 .composer-hint {
   margin: 0;
-  padding: 0 16px 6px;
-  font-size: var(--text-sm);
-  line-height: 1.55;
-  color: var(--text-muted);
+  padding: 0 18px 4px;
+  font-size: 0.8125rem;
+  letter-spacing: 0.005em;
+  line-height: 1.5;
+  color: var(--rya-color-text-secondary);
 }
 
-.send {
-  height: 34px;
-  padding: 0 15px;
+.rya-button.send {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px 0 14px;
   gap: 6px;
-  border-radius: var(--r-sm);
+  border-radius: var(--rya-radius-full);
+  font-size: 0.875rem;
 }
 
-.btn.stop {
-  border-color: transparent;
-  background: var(--danger-soft);
-  color: var(--danger-ink);
-}
-
-.btn.stop:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--danger-soft-hover);
-  color: var(--danger-ink);
+.rya-button.stop {
+  padding: 0 14px 0 12px;
+  background-color: var(--rya-color-error-muted);
+  color: var(--rya-color-text-error);
 }
 
 @media (max-width: 760px) {
   .dock-wrap {
-    padding: 0 var(--sp-3) calc(var(--sp-3) + env(safe-area-inset-bottom, 0px));
+    padding: 0 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .dock {
+    border-radius: 16px;
   }
 
   .composer-actions {

@@ -26,6 +26,7 @@ const ZH: Record<string, string> = {
   // shell
   "New session": "新会话",
   Sessions: "会话",
+  "Search sessions…": "搜索对话…",
   Draft: "草稿",
   "Node {id}": "节点 {id}",
   "Mode {mode}": "模式 {mode}",
@@ -52,6 +53,15 @@ const ZH: Record<string, string> = {
   Preferences: "偏好",
   "Back to settings": "返回设置",
   "Thinking effort": "思考等级",
+  Effort: "思考强度",
+  Fusion: "融合",
+  "Lower effort": "降低思考强度",
+  "Higher effort": "提高思考强度",
+  low: "低",
+  medium: "中",
+  high: "高",
+  xhigh: "超高",
+  max: "最高",
   "Workspace boundary, language and interface preferences.": "工作区边界、语言与界面偏好。",
   "Endpoints, credentials and the models each provider offers.":
     "配置端点、凭据以及每个供应商提供的模型。",
@@ -124,9 +134,28 @@ const ZH: Record<string, string> = {
   "Search memory": "搜索记忆",
   "Write memory": "写入记忆",
   "Delegate task": "委派任务",
+  "Publish file": "发布文件",
   "Tool calls": "工具调用",
   "{label} ×{n}": "{label} ×{n}",
   "{n} failed": "{n} 个失败",
+
+  // artifacts
+  Artifact: "文件",
+  "Artifact viewer": "文件预览",
+  "Artifact publishing failed": "文件发布失败",
+  "The artifact result is unreadable.": "文件信息无法解析。",
+  "Text document": "文本文档",
+  "Markdown document": "Markdown 文档",
+  "HTML page": "HTML 页面",
+  File: "文件",
+  "Publishing…": "正在发布…",
+  Open: "打开",
+  "Open folder": "打开文件夹",
+  "Show in folder": "在文件夹中显示",
+  Close: "关闭",
+  "Preview truncated to 1 MB. Open the folder to view the whole file.":
+    "预览已截断为 1 MB。打开文件夹查看完整文件。",
+  "Opening the file folder is not supported on this device.": "此设备不支持打开文件所在的文件夹。",
 
   // context meter
   "Context window": "上下文窗口",
@@ -368,6 +397,117 @@ const ZH: Record<string, string> = {
   "Tool result: {name}": "工具结果：{name}",
   "Website must start with http:// or https://.": "官网必须以 http:// 或 https:// 开头。",
   "{selected} of {total} selected": "已选择 {selected} / {total}",
+
+  // settings: information architecture
+  Data: "数据",
+  "Workspace, appearance, language and chat input.": "工作区、外观、语言与输入偏好。",
+  "Let the agent generate images with a model you choose.": "让 Agent 用你选择的模型生成图片。",
+  "Typed judgments for approval triage and long tool output.":
+    "用于审批分流与长工具输出的类型化判断。",
+  "Small model calls for titles, memory upkeep and summaries.":
+    "用于标题、记忆整理与摘要的小模型调用。",
+
+  // settings: general
+  "Workspace boundary, appearance, language and the node this window is connected to.":
+    "工作区边界、外观、语言以及本窗口连接的节点。",
+  Appearance: "外观",
+  "Follow the system, or always use the light or dark appearance.":
+    "跟随系统，或始终使用浅色 / 深色外观。",
+  System: "跟随系统",
+  Light: "浅色",
+  Dark: "深色",
+  "Chat input": "输入方式",
+  "Enter sends; Shift+Enter adds a newline.": "Enter 发送，Shift+Enter 换行。",
+  "{shortcut} sends; Enter adds a newline.": "{shortcut} 发送，Enter 换行。",
+  "Send with": "发送键",
+  Enter: "回车",
+  About: "关于",
+  Version: "版本",
+  Node: "节点",
+  "Data directory": "数据目录",
+  Platform: "平台",
+  Windows: "Windows",
+  macOS: "macOS",
+  Linux: "Linux",
+  Android: "Android",
+  iOS: "iOS",
+  "Open data folder": "打开数据目录",
+  "Describe a task… ({shortcut} to send)": "输入任务…（{shortcut} 发送）",
+
+  // settings: optional model surfaces
+  "Image generation": "生图",
+  "The agent can create images when you allow it. You choose the provider and the model; the agent only decides when to generate and which prompt to use.":
+    "在你允许时，Agent 可以创建图片。供应商与模型由你选择；Agent 只决定何时生成、使用什么提示词。",
+  Unavailable: "不可用",
+  Ready: "就绪",
+  "Needs setup": "待完善",
+  Disabled: "已禁用",
+  Off: "关闭",
+  "Image generation is not available on this node.": "此节点不提供生图。",
+  "Enable image generation": "启用生图",
+  "Exposes the image tool to the agent when configured.": "配置完成后向 Agent 提供生图工具。",
+  "Used only for image generation.": "仅用于生图。",
+  "The agent cannot choose or switch this model.": "Agent 不能选择或切换这个模型。",
+  "Default size": "默认尺寸",
+  "Default quality": "默认质量",
+  Format: "格式",
+  "Images per turn": "每轮图片数",
+  "Max file size (MB)": "单文件上限（MB）",
+  "Allow image prompts to leave this device": "允许图片提示词离开本机",
+  "Prompts and any reference images are sent to the provider above.":
+    "提示词以及参考图会发送给上方的供应商。",
+  "OpenAI Images": "OpenAI Images",
+  "Gemini Images": "Gemini Images",
+  "Decision model": "决策模型",
+  "An optional endpoint that answers closed questions with probabilities. It helps triage approvals and compact long tool output; failures and low confidence always fall back to you.":
+    "一个可选端点，用概率回答封闭问题。它辅助审批分流与长工具输出压缩；失败或置信度不足时总是回到你。",
+  "The decision model is not available on this node.": "此节点不提供决策模型。",
+  "Enable the decision model": "启用决策模型",
+  "Used only for the checks enabled below.": "只用于下方启用的检查。",
+  Endpoint: "端点",
+  "Full URL of the decisions endpoint.": "决策端点的完整 URL。",
+  "Decision model id": "决策模型 ID",
+  "Timeout (ms)": "超时（毫秒）",
+  "Allow decision state to leave this device": "允许决策状态离开本机",
+  "Tool names, argument summaries and policy context are sent to the endpoint.":
+    "工具名、参数摘要与策略上下文会发送到端点。",
+  "Approval triage": "审批分流",
+  "The model may auto-approve a low-risk tool call only when its confidence passes the threshold. High-risk and unknown calls always ask you.":
+    "只有当置信度超过阈值时，模型才可能自动批准低风险工具调用。高风险与未知调用仍然询问你。",
+  "Triage approvals": "自动分流审批",
+  "Confidence threshold": "置信度阈值",
+  "Eligible tools": "适用工具",
+  "Comma-separated tool ids that may be auto-approved.": "可被自动批准的工具 ID，用逗号分隔。",
+  "Tool output compaction": "工具输出压缩",
+  "Long tool output can be replaced in the model context by a shorter form. The full output stays available locally.":
+    "模型上下文中的长工具输出可被替换为更短的形式；完整输出仍保留在本地。",
+  "Compact long tool output": "压缩长工具输出",
+  "Minimum characters": "最小字符数",
+  "The endpoint answered without a probe result.": "端点没有返回探测结果。",
+  "Probe probability: {value}": "探测概率：{value}",
+  "Probe choice: {choice} ({value})": "探测选择：{choice}（{value}）",
+  "Probe score: {value}": "探测得分：{value}",
+  "Auxiliary models": "辅助模型",
+  "Small background calls that keep the workspace tidy. Each role is independent and stays off until you bind a model and allow its content to leave this device.":
+    "保持工作区整洁的小型后台调用。每个角色相互独立；绑定模型并允许其内容离开本机后才会启用。",
+  "Auxiliary models are not available on this node.": "此节点不提供辅助模型。",
+  "Session titles": "会话标题",
+  "Writes a short title after the first reply. A title you set by hand is never overwritten.":
+    "首条回复后生成一个短标题。你手动设置的标题永远不会被覆盖。",
+  "Memory maintenance": "记忆整理",
+  "Merges duplicate facts and proposes corrections in the background.":
+    "在后台合并重复事实并提出纠正建议。",
+  Summaries: "摘要",
+  "Shortens long context or tool output when a summary is needed.":
+    "需要时缩短长上下文或工具输出。",
+  "Active provider": "当前供应商",
+  "Model id": "模型 ID",
+  "Allow this role to send its input": "允许这个角色发送输入",
+  "The bound model receives only the content this role needs.":
+    "绑定的模型只会收到这个角色所需的内容。",
+  Unbind: "解除绑定",
+  "Auxiliary model is empty": "辅助模型不能为空",
+  off: "关闭",
 };
 
 export function t(key: string): string {

@@ -1,0 +1,309 @@
+/* ─────────────────────────── mobile push drawer ───────────────────────────
+   The session list sits underneath on the plain surface. The stage (app bar
+   + page) slides right by the drawer width, rounds its corners, lifts with a
+   soft shadow and fades under a light scrim. `--drawer-p` (0..1) is the
+   single source of truth: settled states transition it via classes, a
+   finger drag writes it inline every frame. */
+
+:root[data-shell="mobile"] {
+  --drawer-w: min(80vw, 340px);
+  --drawer-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --drawer-dur: 380ms;
+}
+
+.app.mobile {
+  position: relative;
+  isolation: isolate;
+  background: var(--rya-color-background-surface);
+}
+
+/* ---- drawer (underneath) ---- */
+
+.app.mobile .sidebar,
+.app.mobile .sidebar.modal {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 0;
+  width: var(--drawer-w);
+  height: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--rya-color-background-surface);
+  visibility: visible;
+  /* a short parallax: the list drifts in from a little behind the stage */
+  transform: translateX(calc((var(--drawer-p) - 1) * 18%));
+  opacity: calc(0.4 + var(--drawer-p) * 0.6);
+  transition:
+    transform var(--drawer-dur) var(--drawer-ease),
+    opacity var(--drawer-dur) var(--drawer-ease);
+}
+
+.app.mobile:not(.drawer-engaged) .sidebar {
+  visibility: hidden;
+  transition:
+    transform var(--drawer-dur) var(--drawer-ease),
+    opacity var(--drawer-dur) var(--drawer-ease),
+    visibility 0s linear var(--drawer-dur);
+}
+
+.app.mobile .sidebar .sidebar-inner {
+  width: 100%;
+  gap: 4px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 0
+    calc(10px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ---- stage (slides) ---- */
+
+.mobile-stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--rya-color-background-surface);
+  transform: translateX(calc(var(--drawer-p) * var(--drawer-w)));
+  border-radius: calc(var(--drawer-p) * 24px);
+  box-shadow: -10px 0 36px -6px var(--rya-color-shadow);
+  transition:
+    transform var(--drawer-dur) var(--drawer-ease),
+    border-radius var(--drawer-dur) var(--drawer-ease),
+    margin var(--drawer-dur) var(--drawer-ease);
+  will-change: transform;
+}
+
+/* Inset the stage vertically once it is open, like a card set aside. */
+.app.mobile.drawer-engaged .mobile-stage {
+  margin-block: calc(var(--drawer-p) * (env(safe-area-inset-top, 0px) + 12px))
+    calc(var(--drawer-p) * (env(safe-area-inset-bottom, 0px) + 12px));
+}
+
+.mobile-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  background: light-dark(rgb(255 255 255 / 0.62), rgb(0 0 0 / 0.45));
+  opacity: var(--drawer-p);
+  pointer-events: none;
+  transition: opacity var(--drawer-dur) var(--drawer-ease);
+}
+
+.app.mobile.drawer-engaged .mobile-scrim {
+  pointer-events: auto;
+}
+
+/* While a finger drives the drawer, everything follows it 1:1. */
+.app.mobile.drawer-dragging .sidebar,
+.app.mobile.drawer-dragging .mobile-stage,
+.app.mobile.drawer-dragging .mobile-scrim {
+  transition: none;
+}
+
+/* ---- app bar ---- */
+
+.app.mobile .mobile-bar {
+  border-bottom: 0;
+  padding: env(safe-area-inset-top, 0px) 6px 0;
+  gap: 0;
+}
+
+.app.mobile .mobile-bar .brand {
+  padding: 0 4px;
+}
+
+.app.mobile .mobile-bar .brand-name {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.app.mobile {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-menu,
+.mobile-new {
+  width: 44px;
+  height: 44px;
+  color: var(--rya-color-text-primary);
+}
+
+/* ---- drawer content: DeepSeek-style list ---- */
+
+.side-search {
+  display: flex;
+  flex: none;
+  height: 48px;
+  align-items: center;
+  gap: 10px;
+  margin: 0 16px 10px;
+  padding: 0 18px;
+  border-radius: var(--rya-radius-full);
+  background: var(--rya-color-background-muted);
+  color: var(--rya-color-icon-secondary);
+  transition: background-color var(--rya-motion-duration-feedback) var(--rya-ease-standard);
+}
+
+.side-search:focus-within {
+  background: var(--rya-color-overlay-pressed);
+}
+
+.side-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--rya-color-text-primary);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.side-search input::placeholder {
+  color: var(--rya-color-text-tertiary, var(--rya-color-text-secondary));
+}
+
+.side-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.app.mobile .side-head {
+  min-height: 36px;
+  padding: 0 14px 0 26px;
+}
+
+.app.mobile .side-label {
+  font-size: 0.8125rem;
+  color: var(--rya-color-text-secondary);
+}
+
+.app.mobile .session-list {
+  gap: 2px;
+  padding: 2px 12px 12px;
+}
+
+.app.mobile .session-row {
+  border-radius: 16px;
+}
+
+.app.mobile .session-select {
+  min-height: 52px;
+  gap: 10px;
+  padding: 0 6px 0 16px;
+  border-radius: 16px;
+}
+
+.app.mobile .session-title {
+  color: var(--rya-color-text-primary);
+  font-size: 1rem;
+}
+
+.app.mobile .session-state-dot[data-tone="idle"],
+.app.mobile .session-state-dot[data-tone="ok"] {
+  visibility: hidden;
+}
+
+.app.mobile .session-state-dot[data-tone="live"] {
+  background: var(--rya-focus-outline-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rya-focus-outline-color) 20%, transparent);
+}
+
+/* Touch scrolling shows its own indicator; the desktop rail thumb is noise. */
+.app.mobile .side-scroll-track {
+  display: none;
+}
+
+.app.mobile .session-row:hover {
+  background: transparent;
+}
+
+.app.mobile .session-row:active {
+  background: var(--rya-color-overlay-hover);
+}
+
+.app.mobile .session-row.active {
+  background: color-mix(in srgb, var(--rya-focus-outline-color) 9%, transparent);
+  box-shadow: none;
+}
+
+.app.mobile .session-row.active .session-title {
+  color: var(--rya-focus-outline-color);
+  font-weight: 500;
+}
+
+.app.mobile .session-more {
+  width: 40px;
+  height: 40px;
+  opacity: 1;
+  color: var(--rya-color-icon-secondary);
+}
+
+.app.mobile .session-row.active .session-more {
+  color: var(--rya-focus-outline-color);
+}
+
+.app.mobile .sidebar-foot {
+  padding: 8px 12px 0;
+}
+
+.side-profile {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px 0 12px;
+  border-radius: 16px;
+  color: var(--rya-color-icon-secondary);
+  text-align: left;
+  transition: background-color var(--rya-motion-duration-feedback) var(--rya-ease-standard);
+}
+
+.side-profile:active {
+  background: var(--rya-color-overlay-hover);
+}
+
+.side-profile:focus-visible {
+  outline: var(--rya-focus-outline-width) solid var(--rya-focus-outline-color);
+  outline-offset: -2px;
+}
+
+.side-avatar {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--rya-radius-full);
+  background: var(--rya-color-background-inverted);
+  color: var(--rya-color-on-accent);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.side-profile-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--rya-color-text-primary);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* keep the fades, drop the travel: the stage cuts, the scrim still fades */
+  .app.mobile .sidebar {
+    transform: none;
+  }
+
+  .mobile-stage {
+    transition: none;
+  }
+}

@@ -20,13 +20,13 @@
   right: 0;
   width: 3px;
   border-radius: 0;
-  background: color-mix(in srgb, var(--border-strong) 80%, transparent);
+  background: color-mix(in srgb, var(--rya-color-border-emphasized) 80%, transparent);
   cursor: default;
   touch-action: none;
-  transition: background var(--dur-fast) var(--ease);
+  transition: background var(--rya-motion-duration-feedback) var(--rya-ease-standard);
 }
 
 .side-scroll-thumb--active,
 .side-scroll-track:hover .side-scroll-thumb {
-  background: var(--text-faint);
+  background: var(--rya-color-text-secondary);
 }

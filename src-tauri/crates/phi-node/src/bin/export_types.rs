@@ -17,7 +17,11 @@ use std::path::{Path, PathBuf};
 
 use ts_rs::{Config, TS};
 
-use phi_contracts::auxiliary::ImageAsset;
+use phi_contracts::artifacts::{ArtifactPreview, ArtifactSummary};
+use phi_contracts::auxiliary::{
+    AuxiliaryRoleInput, AuxiliaryRoleView, DecisionAnswer, DecisionConfigInput, DecisionResponse,
+    DecisionStatus, ImageAsset, ImageConfigInput, ImageStatus,
+};
 use phi_contracts::memory::{ForgetReport, MemoryAddOutcome, MemoryHit, MemoryStats};
 use phi_contracts::ports::{ModelStatus, ThinkingEffort};
 use phi_contracts::provider::{ModelSpec, Protocol, ProviderInput, ProviderTestView, ProviderView};
@@ -52,6 +56,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     ModelStatus::export_all(&config)?;
     ModelStreamEvent::export_all(&config)?;
     ImageAsset::export_all(&config)?;
+    ImageConfigInput::export_all(&config)?;
+    ImageStatus::export_all(&config)?;
+    DecisionConfigInput::export_all(&config)?;
+    DecisionStatus::export_all(&config)?;
+    DecisionAnswer::export_all(&config)?;
+    DecisionResponse::export_all(&config)?;
+    AuxiliaryRoleInput::export_all(&config)?;
+    AuxiliaryRoleView::export_all(&config)?;
+    ArtifactSummary::export_all(&config)?;
+    ArtifactPreview::export_all(&config)?;
     ThinkingEffort::export_all(&config)?;
     ModelSpec::export_all(&config)?;
     ProviderView::export_all(&config)?;

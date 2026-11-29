@@ -1,6 +1,5 @@
-* {
-  box-sizing: border-box;
-}
+/* App globals on top of rya's base layer: a fixed-height desktop document,
+   CJK leading, scrollbars and the code face. */
 
 html,
 body,
@@ -10,23 +9,18 @@ body,
 }
 
 body {
-  background: var(--bg-app);
-  color: var(--text-primary);
-  font-family: var(--font-ui);
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
+  background: var(--rya-color-background-body);
+  color: var(--rya-color-text-primary);
+  font-family: var(--rya-font-family-body);
+  font-size: 0.875rem;
+  line-height: 1.5;
   overflow: hidden;
   overscroll-behavior: none;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
 }
 
-/* CJK glyphs carry more internal whitespace and a larger visual footprint at
-   the same nominal size; give them a little more leading and tracking. */
 :lang(zh),
 :lang(zh-CN) {
-  line-height: var(--leading-cjk);
+  --leading-cjk: 1.7;
   letter-spacing: 0.01em;
 }
 
@@ -36,36 +30,33 @@ h3,
 h4 {
   line-height: 1.3;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 p {
   overflow-wrap: anywhere;
-}
-
-::selection {
-  background: var(--accent-soft);
-  color: var(--text-primary);
+  text-wrap: pretty;
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-color: var(--rya-color-border-emphasized) transparent;
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border: 2px solid transparent;
-  border-radius: 99px;
+  background: var(--rya-color-border-emphasized);
+  border: 3px solid transparent;
+  border-radius: var(--rya-radius-full);
   background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--text-faint);
+  background: var(--rya-color-border-strong);
   background-clip: content-box;
 }
 
@@ -73,134 +64,18 @@ p {
   -webkit-tap-highlight-color: transparent;
 }
 
-:focus-visible {
-  outline: 2px solid var(--text-primary);
-  outline-offset: 2px;
-}
-
-button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-}
-
-button:disabled {
-  cursor: not-allowed;
-}
-
-input,
-textarea,
-select {
-  font-family: var(--font-ui);
-  font-size: var(--text-md);
-  line-height: 1.45;
-  color: var(--text-primary);
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-sm);
-  padding: 8px 11px;
-  min-height: 36px;
-  transition:
-    border-color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease),
-    background var(--dur-fast) var(--ease);
-}
-
-input:hover:not(:disabled),
-textarea:hover:not(:disabled),
-select:hover:not(:disabled) {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-hover);
-}
-
-input::placeholder,
-textarea::placeholder {
-  color: var(--text-muted);
-  opacity: 1;
-}
-
 input[type="checkbox"] {
-  width: 17px;
-  height: 17px;
-  min-height: 0;
-  padding: 0;
+  inline-size: 1rem;
+  block-size: 1rem;
   margin: 0;
-  border: none;
-  background: none;
-  box-shadow: none;
-  accent-color: var(--accent);
-}
-
-/* Native dropdowns: remove the platform widget, draw one chevron. */
-select {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 32px;
-  line-height: 1.2;
-  cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2378828d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  background-size: 12px;
-}
-
-select:disabled {
-  color: var(--text-muted);
-  background-color: var(--bg-subtle);
-}
-
-input:focus,
-textarea:focus,
-select:focus {
-  outline: none;
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-focus);
-}
-
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
-  outline: 2px solid var(--text-primary);
-  outline-offset: 1px;
-}
-
-/* Range inputs are controls, not text fields: no border, padding, hover
-   elevation or focus shadow. The browser thumb/fill carries the affordance. */
-input[type="range"] {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-input[type="range"]:hover,
-input[type="range"]:focus {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-input[type="range"]:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
-}
-
-input:disabled,
-textarea:disabled {
-  color: var(--text-muted);
-  background: var(--bg-subtle);
+  accent-color: var(--rya-color-accent);
 }
 
 .mono,
 time,
 code,
 pre {
-  font-family: var(--font-mono);
+  font-family: var(--rya-font-family-code);
   font-variant-numeric: tabular-nums;
 }
 
@@ -208,10 +83,14 @@ pre {
   position: absolute;
   width: 1px;
   height: 1px;
-  margin: -1px;
-  padding: 0;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
   white-space: nowrap;
-  border: 0;
+}
+
+/* The document never scrolls (panes scroll inside it), so the gutter rya's
+   base reserves for page scrollbars would only leave a blank strip on the
+   right edge and push the caption buttons off the window corner. */
+html {
+  scrollbar-gutter: auto;
 }

@@ -99,6 +99,13 @@ pub(crate) enum Command {
         project_id: Option<String>,
         dry_run: bool,
     },
+    MemoryDream {
+        project_id: Option<String>,
+        instructions: Option<String>,
+        apply: bool,
+        max_transcripts: usize,
+    },
+    MemoryDreamStatus,
     Approve {
         id: String,
         approved: bool,

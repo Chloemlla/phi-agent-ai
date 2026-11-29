@@ -6,6 +6,7 @@
 //! the store is a complete deletion of the memory chain.
 
 mod admission;
+pub mod dream;
 mod redaction;
 mod tokenizer;
 

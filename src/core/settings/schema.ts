@@ -3,8 +3,9 @@
 // decides which sections a shell may show at all.
 
 export type SettingsScope = "desktop" | "mobile";
-export type SettingsSectionId = "general" | "providers" | "memory";
-export type SettingsGroupId = "general" | "advanced";
+export type SettingsSectionId =
+  "general" | "providers" | "image" | "decision" | "auxiliary" | "memory";
+export type SettingsGroupId = "preferences" | "models" | "data";
 
 export interface SettingsSectionSpec {
   id: SettingsSectionId;
@@ -21,28 +22,50 @@ export interface SettingsGroupSpec {
 }
 
 export const SETTINGS_GROUPS: readonly SettingsGroupSpec[] = [
-  { id: "general", label: "Preferences" },
-  { id: "advanced", label: "Advanced" },
+  { id: "preferences", label: "Preferences" },
+  { id: "models", label: "Models" },
+  { id: "data", label: "Data" },
 ];
 
 export const SETTINGS_SECTIONS: readonly SettingsSectionSpec[] = [
   {
     id: "general",
-    group: "general",
+    group: "preferences",
     label: "General",
-    description: "Workspace boundary, language and interface preferences.",
+    description: "Workspace, appearance, language and chat input.",
     scope: "all",
   },
   {
     id: "providers",
-    group: "advanced",
+    group: "models",
     label: "Model providers",
     description: "Endpoints, credentials and the models each provider offers.",
     scope: "all",
   },
   {
+    id: "image",
+    group: "models",
+    label: "Image generation",
+    description: "Let the agent generate images with a model you choose.",
+    scope: "all",
+  },
+  {
+    id: "decision",
+    group: "models",
+    label: "Decision model",
+    description: "Typed judgments for approval triage and long tool output.",
+    scope: "all",
+  },
+  {
+    id: "auxiliary",
+    group: "models",
+    label: "Auxiliary models",
+    description: "Small model calls for titles, memory upkeep and summaries.",
+    scope: "all",
+  },
+  {
     id: "memory",
-    group: "advanced",
+    group: "data",
     label: "Memory",
     description: "Inspect, search and prune what the agent remembers.",
     scope: "all",

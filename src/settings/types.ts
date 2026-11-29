@@ -13,6 +13,17 @@ import type {
 
 export type { ModelSpec, ProviderTestView, ProviderView };
 
+export type {
+  AuxiliaryRoleInput,
+  AuxiliaryRoleView,
+  DecisionAnswer,
+  DecisionConfigInput,
+  DecisionResponse,
+  DecisionStatus,
+  ImageConfigInput,
+  ImageStatus,
+} from "../generated";
+
 /** Provenance for the model editor. `ModelSpec.source` is a string on the wire. */
 export type ModelSource = "catalog" | "fetched" | "manual";
 

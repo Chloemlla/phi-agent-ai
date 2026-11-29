@@ -1,23 +1,30 @@
-/* messages: user bubbles on the right, agent prose as a dot + document flow */
+/* ─────────────────────────── messages ───────────────────────────
+   User turns are soft bubbles on the right. Agent prose is document text
+   with a quiet margin dot that carries the timestamp. */
 
 .message {
   display: flex;
   min-width: 0;
   align-items: flex-start;
-  gap: var(--sp-2);
+  gap: 10px;
 }
 
 .message--user {
   justify-content: flex-end;
+  padding-top: 6px;
 }
 
 .user-bubble {
-  max-width: min(85%, 680px);
-  padding: 10px 14px;
-  border-radius: var(--r-lg) var(--r-lg) 4px var(--r-lg);
-  background: var(--bg-subtle);
-  color: var(--text-primary);
-  font-size: 15px;
+  max-width: min(82%, 620px);
+  padding: 9px 16px;
+  border-radius: 18px 18px 6px 18px;
+  background: color-mix(
+    in srgb,
+    var(--rya-color-text-primary) 5.5%,
+    var(--rya-color-background-surface)
+  );
+  color: var(--rya-color-text-primary);
+  font-size: var(--chat-text);
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -26,22 +33,27 @@
 .message-body {
   min-width: 0;
   flex: 1;
-  color: var(--text-primary);
-  font-size: 15px;
-  line-height: 1.65;
+  color: var(--rya-color-text-primary);
+  font-size: var(--chat-text);
+  line-height: var(--chat-leading);
   overflow-wrap: anywhere;
 }
 
-/* Stored image assets: a fixed frame reserves space while the data URL loads,
-   so the transcript never jumps when the image arrives. */
+.message-body .md {
+  font-size: var(--chat-text);
+  line-height: var(--chat-leading);
+}
+
+/* ---- images ---- */
+
 .message-image {
   position: relative;
   display: inline-flex;
   flex: none;
   overflow: hidden;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-md);
-  background: var(--bg-subtle);
+  border: 1px solid var(--rya-color-border);
+  border-radius: 12px;
+  background: var(--rya-color-background-muted);
 }
 
 .message-image img {
@@ -53,16 +65,16 @@
 
 .message-image--inline {
   width: min(100%, 320px);
-  max-width: 85%;
+  max-width: 82%;
   aspect-ratio: 4 / 3;
   align-items: center;
   justify-content: center;
 }
 
 .message-image--thumbnail {
-  width: 54px;
-  height: 54px;
-  border-radius: var(--r-sm);
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
 }
 
 .message-image--thumbnail img {
@@ -74,106 +86,101 @@
   place-items: center;
   width: 100%;
   height: 100%;
-  min-width: 54px;
-  min-height: 54px;
-  color: var(--text-faint);
+  min-width: 56px;
+  min-height: 56px;
+  color: var(--rya-color-icon-secondary);
 }
 
-.message-body .md {
-  font-size: 15px;
-  line-height: 1.65;
-}
-
-/* The Alt wrapper must stay a fixed dot-sized flex item, not claim the row. */
-.message .alt-trigger {
-  width: 16px;
-  flex: none;
-}
+/* ---- margin dot ---- */
 
 .message-dot-hit {
   display: inline-flex;
-  width: 16px;
-  height: 18px;
+  width: 14px;
+  height: 25px;
+  flex: none;
   align-items: center;
-  margin-top: 4px;
+  justify-content: center;
   border-radius: 4px;
   cursor: default;
 }
 
 .message-dot-hit:focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: var(--rya-focus-outline-width) solid var(--rya-focus-outline-color);
   outline-offset: 1px;
 }
 
 .message-dot {
-  width: 7px;
-  height: 7px;
-  margin-left: 4px;
+  width: 6px;
+  height: 6px;
+  flex: none;
   border-radius: 50%;
-  background: var(--text-faint);
+  background: var(--rya-color-border-strong);
+  transition: background-color var(--rya-motion-duration-feedback) var(--rya-ease-standard);
+}
+
+.message-dot-hit:hover .message-dot {
+  background: var(--rya-color-text-secondary);
 }
 
 .message-dot.live {
-  background: var(--accent);
-  animation: pulse 1.8s var(--ease) infinite;
+  margin: 10px 4px 0;
+  background: var(--rya-color-icon-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rya-color-icon-accent) 18%, transparent);
+  animation: pulse 1.6s var(--rya-ease-standard) infinite;
 }
 
 .message-dot.static {
-  margin-top: 8px;
-  margin-left: 4px;
+  margin: 10px 4px 0;
 }
 
-.alt-bubble--time {
-  padding: 5px 9px;
-  color: var(--text-secondary);
-  font-size: 11px;
+.rya-tooltip.time-tip {
+  padding: 4px 8px;
+  color: var(--rya-color-text-secondary);
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 
 .message--notice .notice-text {
-  padding-top: 1px;
-  color: var(--text-muted);
-  font-size: var(--text-md);
+  color: var(--rya-color-text-secondary);
+  font-size: 0.875rem;
   font-style: italic;
 }
 
 .text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: var(--text-primary);
+  color: var(--rya-color-text-primary);
 }
 
 .stream-stopped {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-top: 2px;
-  font-size: var(--text-xs);
-  color: var(--text-muted);
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--rya-color-text-secondary);
   user-select: none;
 }
 
-/* Thinking detail: quiet prose under the activity row. */
-.thought-body {
-  color: var(--text-muted);
-  font-size: var(--text-body);
-  line-height: 1.65;
-}
-
+.thought-body,
 .thought-body .md {
-  font-size: var(--text-body);
+  color: var(--rya-color-text-secondary);
+  font-size: 0.875rem;
   line-height: 1.65;
-  color: var(--text-muted);
 }
 
 .thought-body .md > :last-child {
   margin-bottom: 0;
 }
 
-/* Live Markdown keeps the streaming caret at the end of the current block. */
 .message--streaming .md > :last-child::after {
-  content: "▍";
-  margin-left: 2px;
-  color: var(--accent);
-  animation: blink 1s steps(2, start) infinite;
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--rya-color-text-primary);
+  vertical-align: 0.1em;
+  animation: pulse 1s var(--rya-ease-standard) infinite;
 }

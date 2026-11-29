@@ -5,6 +5,7 @@
 //! explicit egress grant.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,15 +15,19 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::json_store::JsonStore;
+use crate::memory::dream::{self, DreamOp, DreamPlan, DreamState};
 use phi_contracts::SLOT_AUXILIARY_INVOKE;
 use phi_contracts::auxiliary::{
     AUX_MEMORY_MAINTENANCE, AUX_ROLES, AUX_SESSION_TITLE, AUX_SUMMARIZER, AuxiliaryPort,
-    AuxiliaryRoleInput, AuxiliaryRoleView, MaintenanceProposalView, MaintenanceReport,
+    AuxiliaryRoleInput, AuxiliaryRoleView, DreamReport, DreamStatusView, MaintenanceProposalView,
+    MaintenanceReport,
 };
-use phi_contracts::memory::{MemoryAddRequest, MemoryListFilter, Principal};
+use phi_contracts::memory::{
+    MemoryAddOutcome, MemoryAddRequest, MemoryEpisodeInput, MemoryListFilter, MemoryPort, Principal,
+};
 use phi_contracts::ports::{ModelRequest, ThinkingEffort};
 use phi_contracts::services::Services;
-use phi_domain::memory::{MemoryRecord, MemoryScope, MemoryState};
+use phi_domain::memory::{EpisodeSource, MemoryRecord, MemoryScope, MemoryState, SourceTrust};
 use phi_domain::message::{ChatMessage, ContentBlock};
 use phi_i18n as i18n;
 use phi_kernel::event_bus::EventBus;
@@ -34,6 +39,10 @@ const MAINTENANCE_FACT_THRESHOLD: u64 = 20;
 const MAX_MAINTENANCE_FACTS: usize = 200;
 const MAX_MAINTENANCE_CHARS: usize = 60_000;
 const MAX_FACT_CHARS: usize = 2_000;
+/// Dreaming shares the memory-maintenance role. It runs no more than once per
+/// cooldown, even if more facts arrive.
+const DREAM_FACT_THRESHOLD: u64 = 20;
+const DREAM_COOLDOWN_HOURS: i64 = 6;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -64,6 +73,10 @@ pub struct AuxiliaryPlugin {
     services: Arc<Services>,
     config: JsonStore<AuxiliaryConfig>,
     maintenance: JsonStore<MaintenanceState>,
+    /// Memory root: dreams live under `<memory_root>/dreams/`, bookkeeping in
+    /// `<memory_root>/dream.json`.
+    memory_root: PathBuf,
+    dream_state: JsonStore<DreamState>,
     bus: Arc<EventBus>,
     ids: Arc<dyn IdPort>,
     clock: Arc<dyn ClockPort>,
@@ -71,19 +84,24 @@ pub struct AuxiliaryPlugin {
 }
 
 impl AuxiliaryPlugin {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         services: Arc<Services>,
         config_path: std::path::PathBuf,
         maintenance_path: std::path::PathBuf,
+        memory_root: std::path::PathBuf,
         bus: Arc<EventBus>,
         ids: Arc<dyn IdPort>,
         clock: Arc<dyn ClockPort>,
         log: Arc<dyn LogPort>,
     ) -> Self {
+        let dream_state = JsonStore::load(memory_root.join("dream.json"));
         Self {
             services,
             config: JsonStore::load(config_path),
             maintenance: JsonStore::load(maintenance_path),
+            memory_root,
+            dream_state,
             bus,
             ids,
             clock,
@@ -135,6 +153,7 @@ impl AuxiliaryPlugin {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn call_role(
         &self,
         role: &str,
@@ -142,6 +161,7 @@ impl AuxiliaryPlugin {
         system: &str,
         user: &str,
         max_tokens: u32,
+        timeout: Duration,
         session_id: Option<&str>,
         cancel: CancellationToken,
     ) -> Result<String, String> {
@@ -190,7 +210,7 @@ impl AuxiliaryPlugin {
             images: Arc::new(Default::default()),
         };
         let call = model.invoke_on(config.provider_id.as_deref(), request, cancel.clone());
-        let result = match tokio::time::timeout(Duration::from_secs(45), call).await {
+        let result = match tokio::time::timeout(timeout, call).await {
             Ok(result) => result,
             Err(_) => {
                 let message = i18n::t_args(
@@ -426,6 +446,7 @@ impl AuxiliaryPort for AuxiliaryPlugin {
                 "You name conversations. Reply with exactly one short title line, no quotes, no markdown, at most 60 characters.",
                 &format!("User: {user}\nAssistant: {assistant}"),
                 64,
+                Duration::from_secs(20),
                 Some(session_id),
                 cancel,
             )
@@ -465,6 +486,7 @@ impl AuxiliaryPort for AuxiliaryPlugin {
                 &system,
                 &input,
                 2_048,
+                Duration::from_secs(45),
                 None,
                 cancel,
             )
@@ -561,6 +583,7 @@ impl AuxiliaryPort for AuxiliaryPlugin {
                 system,
                 &user,
                 4_096,
+                Duration::from_secs(120),
                 None,
                 cancel,
             )
@@ -787,6 +810,465 @@ impl AuxiliaryPort for AuxiliaryPlugin {
             report.pending.len()
         ));
         Ok(report)
+    }
+
+    fn dream_ready(&self) -> bool {
+        self.maintenance_ready()
+            && self.services.memory().is_some()
+            && self.services.session().is_some()
+    }
+
+    fn dream_status(&self) -> DreamStatusView {
+        let state = self.dream_state.snapshot();
+        let ready = self.dream_ready();
+        let due = ready && self.dream_is_due(&state);
+        let reason = if !self.maintenance_ready() {
+            self.role_view(AUX_MEMORY_MAINTENANCE).reason
+        } else if self.services.memory().is_none() {
+            Some(i18n::t("Memory store is not available"))
+        } else if self.services.session().is_none() {
+            Some(i18n::t("Session store is not available"))
+        } else {
+            None
+        };
+        DreamStatusView {
+            ready,
+            due,
+            last_dream_at: state.last_dream_at,
+            last_generation: state.last_generation,
+            last_status: state.last_status,
+            last_fact_count: state.last_fact_count,
+            last_store_path: state.last_store_path,
+            reason,
+        }
+    }
+
+    fn dream_due(&self) -> bool {
+        self.dream_ready() && self.dream_is_due(&self.dream_state.snapshot())
+    }
+
+    async fn dream_memory(
+        &self,
+        project_id: Option<String>,
+        instructions: Option<String>,
+        apply: bool,
+        trigger: &str,
+        max_transcripts: usize,
+        cancel: CancellationToken,
+    ) -> Result<DreamReport, String> {
+        if !self.dream_ready() {
+            return Err(i18n::t("The memory maintenance role is not ready"));
+        }
+        let memory = self
+            .services
+            .memory()
+            .ok_or_else(|| i18n::t("Memory store is not available"))?;
+        let session = self
+            .services
+            .session()
+            .ok_or_else(|| i18n::t("Session store is not available"))?;
+        let (principal, records, active) = self.active_facts(project_id.as_deref())?;
+        let transcripts = dream::collect_transcripts(session.as_ref(), max_transcripts);
+        let dream_id = self.ids.new_id("dream");
+        let now = self.clock.now_rfc3339();
+        let _ = self.bus.publish(
+            "node",
+            "plugin-auxiliary",
+            &phi_domain::events::DomainEvent::MemoryDreamStarted {
+                dream_id: dream_id.clone(),
+                trigger: trigger.to_string(),
+                dry_run: !apply,
+                batch_size: records.len() as u64,
+                transcript_count: transcripts.len() as u64,
+            },
+        );
+
+        let (system, user) = dream::build_payload(&records, &transcripts, instructions.as_deref());
+        let response = self
+            .call_role(
+                AUX_MEMORY_MAINTENANCE,
+                "memory_dream",
+                &system,
+                &user,
+                8_192,
+                Duration::from_secs(120),
+                None,
+                cancel,
+            )
+            .await?;
+        let (plan, mut skipped) = match dream::parse_plan(&response, &records, &transcripts) {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                // A failed dream keeps its partial output for inspection and
+                // never touches the memory store.
+                let snapshot = dream::write_failed_snapshot(
+                    &self.memory_root,
+                    &dream_id,
+                    &now,
+                    &records,
+                    &transcripts,
+                    &response,
+                    &error,
+                )?;
+                self.mark_dream(
+                    &dream_id,
+                    &now,
+                    snapshot.generation,
+                    "failed-partial",
+                    active,
+                    &snapshot.dir,
+                )?;
+                return Ok(DreamReport {
+                    dream_id,
+                    trigger: trigger.to_string(),
+                    status: "failed-partial".to_string(),
+                    applied: false,
+                    store_path: snapshot.dir.to_string_lossy().to_string(),
+                    generation: snapshot.generation,
+                    input_facts: records.len() as u64,
+                    input_transcripts: transcripts.len() as u64,
+                    skipped: vec![error],
+                    ..Default::default()
+                });
+            }
+        };
+        let kinds: Vec<String> = {
+            let mut kinds: Vec<String> = plan
+                .operations
+                .iter()
+                .map(|operation| operation.kind().to_string())
+                .collect();
+            kinds.sort();
+            kinds.dedup();
+            kinds
+        };
+        let _ = self.bus.publish(
+            "node",
+            "plugin-auxiliary",
+            &phi_domain::events::DomainEvent::MemoryDreamProposed {
+                dream_id: dream_id.clone(),
+                operation_count: plan.operations.len() as u64,
+                kinds,
+            },
+        );
+
+        let snapshot = dream::write_snapshot(
+            &self.memory_root,
+            &dream_id,
+            &now,
+            &plan,
+            &records,
+            &transcripts,
+            instructions.as_deref(),
+            "ready",
+        )?;
+        skipped.extend(snapshot.skipped.iter().cloned());
+        let mut report = DreamReport {
+            dream_id: dream_id.clone(),
+            trigger: trigger.to_string(),
+            status: "ready".to_string(),
+            applied: apply,
+            store_path: snapshot.dir.to_string_lossy().to_string(),
+            generation: snapshot.generation,
+            input_facts: records.len() as u64,
+            input_transcripts: transcripts.len() as u64,
+            operations: snapshot.counts.operations,
+            merged: snapshot.counts.merged,
+            superseded: snapshot.counts.superseded,
+            corrected: snapshot.counts.corrected,
+            invalidated: snapshot.counts.invalidated,
+            distilled: snapshot.counts.distilled,
+            promoted: snapshot.counts.promoted,
+            stubs: snapshot.counts.stubs,
+            swept: snapshot.counts.swept,
+            pending: pending_dream_operations(&plan, &records),
+            skipped,
+            ..Default::default()
+        };
+
+        if apply {
+            report.applied_operations =
+                self.apply_dream(&memory, &principal, &records, &plan, &mut report);
+            dream::set_current(&self.memory_root, snapshot.generation, &dream_id, &now)?;
+            let stats = memory.stats(&principal)?;
+            self.mark_dream(
+                &dream_id,
+                &now,
+                snapshot.generation,
+                "ready",
+                stats.active,
+                &snapshot.dir,
+            )?;
+            let _ = self.bus.publish(
+                "node",
+                "plugin-auxiliary",
+                &phi_domain::events::DomainEvent::MemoryDreamCompleted {
+                    dream_id: dream_id.clone(),
+                    generation: snapshot.generation,
+                    status: "ready".to_string(),
+                    applied: report.applied_operations,
+                    pending: report.pending.len() as u64,
+                    stubs: report.stubs,
+                    swept: report.swept,
+                    store_path: report.store_path.clone(),
+                },
+            );
+        }
+
+        self.log.info(&format!(
+            "memory dream {dream_id}: {} facts, {} transcripts, {} operations, {} applied, {} pending, {} swept",
+            report.input_facts,
+            report.input_transcripts,
+            report.operations,
+            report.applied_operations,
+            report.pending.len(),
+            report.swept
+        ));
+        Ok(report)
+    }
+}
+
+impl AuxiliaryPlugin {
+    fn dream_is_due(&self, state: &DreamState) -> bool {
+        let Some(memory) = self.services.memory() else {
+            return false;
+        };
+        let Some(principal) = self.principal(None) else {
+            return false;
+        };
+        let Ok(stats) = memory.stats(&principal) else {
+            return false;
+        };
+        if stats.active < state.last_fact_count.saturating_add(DREAM_FACT_THRESHOLD) {
+            return false;
+        }
+        let Some(last) = state.last_dream_at.as_deref() else {
+            return true;
+        };
+        let Ok(last) = chrono::DateTime::parse_from_rfc3339(last) else {
+            return true;
+        };
+        let Ok(now) = chrono::DateTime::parse_from_rfc3339(&self.clock.now_rfc3339()) else {
+            return true;
+        };
+        now.signed_duration_since(last.with_timezone(&chrono::Utc))
+            >= chrono::Duration::hours(DREAM_COOLDOWN_HOURS)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mark_dream(
+        &self,
+        dream_id: &str,
+        at: &str,
+        generation: u64,
+        status: &str,
+        fact_count: u64,
+        store_path: &std::path::Path,
+    ) -> Result<(), String> {
+        self.dream_state.update(|state| {
+            state.last_dream_at = Some(at.to_string());
+            state.last_dream_id = Some(dream_id.to_string());
+            state.last_generation = generation;
+            state.last_status = status.to_string();
+            state.last_fact_count = fact_count;
+            state.last_store_path = Some(store_path.to_string_lossy().to_string());
+        })?;
+        Ok(())
+    }
+
+    /// Apply the safe half of a dream plan through the memory port. User-scope
+    /// changes, corrections and invalidations stay pending; forget never
+    /// appears in a plan at all.
+    fn apply_dream(
+        &self,
+        memory: &Arc<dyn MemoryPort>,
+        principal: &Principal,
+        records: &[MemoryRecord],
+        plan: &DreamPlan,
+        report: &mut DreamReport,
+    ) -> u64 {
+        let by_id: BTreeMap<&str, &MemoryRecord> = records
+            .iter()
+            .map(|record| (record.id.as_str(), record))
+            .collect();
+        let mut applied = 0u64;
+        for operation in &plan.operations {
+            match operation {
+                DreamOp::Merge { ids, fact, reason } => {
+                    let Some(first) = ids.first().and_then(|id| by_id.get(id.as_str())) else {
+                        report
+                            .skipped
+                            .push(i18n::t("A dream merge references an unknown fact"));
+                        continue;
+                    };
+                    if first.scope == MemoryScope::User {
+                        continue;
+                    }
+                    let request = dream_request(first, fact, reason);
+                    match memory.supersede(principal, &first.id, request, reason) {
+                        Ok(MemoryAddOutcome::Admitted { .. }) => {
+                            for id in ids.iter().skip(1) {
+                                if let Err(error) = memory.invalidate(principal, id, reason) {
+                                    report.skipped.push(error);
+                                }
+                            }
+                            applied += 1;
+                        }
+                        Ok(outcome) => report
+                            .skipped
+                            .push(dream_outcome_message(&outcome, "merge")),
+                        Err(error) => report.skipped.push(error),
+                    }
+                }
+                DreamOp::Supersede {
+                    old_id,
+                    fact,
+                    reason,
+                }
+                | DreamOp::Correct {
+                    id: old_id,
+                    fact,
+                    reason,
+                } => {
+                    let Some(old) = by_id.get(old_id.as_str()) else {
+                        report
+                            .skipped
+                            .push(i18n::t("A dream supersede references an unknown fact"));
+                        continue;
+                    };
+                    if old.scope == MemoryScope::User {
+                        continue;
+                    }
+                    let request = dream_request(old, fact, reason);
+                    match memory.supersede(principal, old_id, request, reason) {
+                        Ok(MemoryAddOutcome::Admitted { .. }) => applied += 1,
+                        Ok(outcome) => report
+                            .skipped
+                            .push(dream_outcome_message(&outcome, "supersede")),
+                        Err(error) => report.skipped.push(error),
+                    }
+                }
+                DreamOp::Add {
+                    fact,
+                    scope,
+                    reason,
+                    evidence,
+                } => {
+                    if *scope == MemoryScope::User {
+                        continue;
+                    }
+                    let mut request =
+                        MemoryAddRequest::new(fact.clone(), *scope, SourceTrust::Model);
+                    request.confidence = Some(0.6);
+                    request.reason = Some(reason.clone());
+                    request.episode = Some(MemoryEpisodeInput {
+                        content: fact.clone(),
+                        source: EpisodeSource::ModelOutput,
+                        source_label: Some("dreaming".to_string()),
+                        session_id: evidence.first().cloned(),
+                    });
+                    match memory.add(principal, request) {
+                        Ok(MemoryAddOutcome::Admitted { .. })
+                        | Ok(MemoryAddOutcome::Duplicate { .. }) => applied += 1,
+                        Ok(outcome) => report.skipped.push(dream_outcome_message(&outcome, "add")),
+                        Err(error) => report.skipped.push(error),
+                    }
+                }
+                // Invalidation is a destructive judgment: a human confirms it.
+                DreamOp::Invalidate { .. } => {}
+            }
+        }
+        applied
+    }
+}
+
+fn pending_dream_operations(
+    plan: &DreamPlan,
+    records: &[MemoryRecord],
+) -> Vec<MaintenanceProposalView> {
+    let by_id: BTreeMap<&str, &MemoryRecord> = records
+        .iter()
+        .map(|record| (record.id.as_str(), record))
+        .collect();
+    let mut pending = Vec::new();
+    for operation in &plan.operations {
+        match operation {
+            DreamOp::Merge { ids, reason, .. } => {
+                let user_scope = ids.iter().any(|id| {
+                    by_id
+                        .get(id.as_str())
+                        .map(|record| record.scope == MemoryScope::User)
+                        .unwrap_or(false)
+                });
+                if user_scope {
+                    pending.push(MaintenanceProposalView {
+                        op: "merge".to_string(),
+                        ids: ids.clone(),
+                        reason: reason.clone(),
+                    });
+                }
+            }
+            DreamOp::Supersede { old_id, reason, .. }
+            | DreamOp::Correct {
+                id: old_id, reason, ..
+            } => {
+                let user_scope = by_id
+                    .get(old_id.as_str())
+                    .map(|record| record.scope == MemoryScope::User)
+                    .unwrap_or(false);
+                if user_scope {
+                    pending.push(MaintenanceProposalView {
+                        op: operation.kind().to_string(),
+                        ids: vec![old_id.clone()],
+                        reason: reason.clone(),
+                    });
+                }
+            }
+            DreamOp::Invalidate { id, reason } => pending.push(MaintenanceProposalView {
+                op: "invalidate".to_string(),
+                ids: vec![id.clone()],
+                reason: reason.clone(),
+            }),
+            DreamOp::Add { scope, reason, .. } => {
+                if *scope == MemoryScope::User {
+                    pending.push(MaintenanceProposalView {
+                        op: "add".to_string(),
+                        ids: Vec::new(),
+                        reason: reason.clone(),
+                    });
+                }
+            }
+        }
+    }
+    pending
+}
+
+fn dream_request(old: &MemoryRecord, fact: &str, reason: &str) -> MemoryAddRequest {
+    MemoryAddRequest {
+        fact: fact.to_string(),
+        scope: old.scope,
+        source_trust: old.source_trust,
+        confidence: Some(old.confidence),
+        valid_from: old.valid_from.clone(),
+        valid_to: old.valid_to.clone(),
+        episode: Some(MemoryEpisodeInput {
+            content: fact.to_string(),
+            source: EpisodeSource::ModelOutput,
+            source_label: Some("dreaming".to_string()),
+            session_id: None,
+        }),
+        reason: Some(reason.to_string()),
+    }
+}
+
+fn dream_outcome_message(outcome: &MemoryAddOutcome, op: &str) -> String {
+    match outcome {
+        MemoryAddOutcome::Duplicate { record_id } => i18n::t_args(
+            "A dream {op} matched an existing fact: {id}",
+            &[("op", op.to_string()), ("id", record_id.clone())],
+        ),
+        MemoryAddOutcome::Rejected { message, .. } => message.clone(),
+        MemoryAddOutcome::Admitted { .. } => i18n::t("Applied"),
     }
 }
 

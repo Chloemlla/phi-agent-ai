@@ -2,13 +2,30 @@
 // compact activity summaries. Consecutive reasoning and tool steps compress
 // into one line; failures count in the summary and open it automatically.
 
-import { Index, Show, createEffect, createMemo, createSignal, type Accessor } from "solid-js";
+import {
+  Index,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  type Accessor,
+  type JSX,
+} from "solid-js";
+import { Tooltip } from "@rya-ui/solid";
 import { formatFullTime, lastAssistantText, streamMatchesDurable } from "../format";
 import { t, tArgs } from "../i18n";
 import { isActiveState, runTone, stateLabel } from "../status";
-import type { Block, Message, PendingApproval, Run, SessionDetail } from "../types";
+import type {
+  ArtifactSummary,
+  Block,
+  Message,
+  PendingApproval,
+  Run,
+  SessionDetail,
+} from "../types";
 import { ApprovalCard } from "./ApprovalCard";
-import { Alt } from "./Alt";
+import { ArtifactCard } from "./ArtifactCard";
+import { ARTIFACT_TOOL_ID } from "./artifact";
 import {
   GroupRowView,
   ResultRowView,
@@ -34,6 +51,7 @@ type TextRowData = { key: string; kind: "text"; text: string; ts: string };
 type RedactedRowData = { key: string; kind: "redacted" };
 type UserRowData = { key: string; kind: "user"; message: Message };
 type ImageRowData = { key: string; kind: "image"; assetId: string };
+type ArtifactRowData = { key: string; kind: "artifact"; toolUseId: string; input: unknown };
 type StreamRowData = { key: string; kind: "stream" };
 type ApprovalRowData = {
   key: string;
@@ -48,6 +66,7 @@ type ActivityRow = ActivityItemRow | GroupRowData;
 type TranscriptRow =
   | UserRowData
   | ImageRowData
+  | ArtifactRowData
   | TextRowData
   | RedactedRowData
   | ActivityRow
@@ -60,7 +79,13 @@ const RUN_ROW: RunRowData = { key: "run", kind: "run" };
 const userRows = new WeakMap<Message, UserRowData>();
 const blockRows = new WeakMap<
   Block,
-  TextRowData | ThinkingRowData | ToolRowData | ResultRowData | RedactedRowData | ImageRowData
+  | TextRowData
+  | ThinkingRowData
+  | ToolRowData
+  | ResultRowData
+  | RedactedRowData
+  | ImageRowData
+  | ArtifactRowData
 >();
 const groupCache = new Map<string, GroupRowData>();
 const approvalRows = new Map<string, ApprovalRowData>();
@@ -178,6 +203,20 @@ function imageRow(
   return row;
 }
 
+function artifactRow(block: Extract<Block, { type: "tool_use" }>): ArtifactRowData {
+  let row = blockRows.get(block) as ArtifactRowData | undefined;
+  if (!row) {
+    row = {
+      key: `artifact:${block.id}`,
+      kind: "artifact",
+      toolUseId: block.id,
+      input: block.input,
+    };
+    blockRows.set(block, row);
+  }
+  return row;
+}
+
 function isActivityItemRow(row: TranscriptRow): row is ActivityItemRow {
   return row.kind === "thinking" || row.kind === "tool" || row.kind === "result";
 }
@@ -207,6 +246,8 @@ function estimateRow(row: TranscriptRow): number {
       return 58;
     case "image":
       return 220;
+    case "artifact":
+      return 96;
     case "text":
       return 96;
     case "redacted":
@@ -235,11 +276,20 @@ function userText(message: Message): string {
 function MessageDot(props: { ts: string }) {
   const label = () => formatFullTime(props.ts);
   return (
-    <Alt content={<span class="alt-time">{label()}</span>} class="alt-bubble--time" delay={150}>
-      <span class="message-dot-hit" tabindex="0" aria-label={label()}>
-        <span class="message-dot" aria-hidden="true" />
-      </span>
-    </Alt>
+    <Tooltip content={label()} placement="top" openDelay={150} class="time-tip">
+      {(triggerProps) => (
+        // Ark types trigger props for a button; a focusable span is a valid
+        // tooltip trigger and keeps the dot out of the button semantics.
+        <span
+          {...(triggerProps() as unknown as JSX.HTMLAttributes<HTMLSpanElement>)}
+          class="message-dot-hit"
+          tabIndex={0}
+          aria-label={label()}
+        >
+          <span class="message-dot" aria-hidden="true" />
+        </span>
+      )}
+    </Tooltip>
   );
 }
 
@@ -433,6 +483,8 @@ export function Conversation(props: {
   onResolve: (approvalId: string, approved: boolean) => Promise<void>;
   onOpenUrl?: (url: string) => void;
   onSend?: (text: string) => void;
+  onOpenArtifact?: (artifact: ArtifactSummary) => void;
+  onRevealArtifact?: (path: string) => void;
 }) {
   const [transcript, setTranscript] = createSignal<HTMLDivElement>();
   const coalescedText = createCoalesced(() => props.streamText, 64);
@@ -515,7 +567,7 @@ export function Conversation(props: {
             raw.push(redactedRow(message, block, index));
             break;
           case "tool_use":
-            raw.push(toolRow(block));
+            raw.push(block.name === ARTIFACT_TOOL_ID ? artifactRow(block) : toolRow(block));
             break;
           case "tool_result":
             if (!toolUseIds.has(block.tool_use_id)) {
@@ -595,6 +647,16 @@ export function Conversation(props: {
         return <UserMessageRow row={row} />;
       case "image":
         return <UserImageRow row={row} />;
+      case "artifact":
+        return (
+          <ArtifactCard
+            row={row}
+            result={() => toolResults().get(row.toolUseId)}
+            runActive={runActive}
+            onOpen={props.onOpenArtifact}
+            onReveal={props.onRevealArtifact}
+          />
+        );
       case "text":
         return <AssistantTextRow row={row} onOpenUrl={props.onOpenUrl} onSend={props.onSend} />;
       case "redacted":

@@ -1,16 +1,17 @@
 // Composer: the primary surface. The run bar above it shows live usage; the
-// composer itself stays focused on the task input and the model choice.
+// composer itself stays focused on the task input and the model choice. The
+// input is rya's autosizing Textarea; the dock chrome around it is app layout.
 
-import { For, Show, createEffect, onMount } from "solid-js";
-import { t } from "../i18n";
-import { coarsePointer } from "../layout/environment";
+import { For, Show } from "solid-js";
+import { Button, IconButton, Textarea } from "@rya-ui/solid";
+import { t, tArgs } from "../i18n";
+import { isSendKey, type SendKeyPreference } from "../core/settings/preferences";
+import { coarsePointer, isMacPlatform } from "../layout/environment";
 import type { ContextUsageView, ImageAsset, ModelSelection, ProviderView } from "../types";
 import { ContextMeter } from "./ContextMeter";
 import { IconArrowUp, IconClose, IconPlus, IconStop } from "./Icons";
 import { MessageImage } from "./MessageImage";
 import { ModelPicker } from "./ModelPicker";
-
-const MAX_COMPOSER_HEIGHT = 180;
 
 export function Composer(props: {
   value: string;
@@ -23,6 +24,7 @@ export function Composer(props: {
   usage: ContextUsageView | null;
   attachments: ImageAsset[];
   attaching: boolean;
+  sendKey: SendKeyPreference;
   onAttach: () => void;
   onRemoveAttachment: (assetId: string) => void;
   onModelChange: (selection: ModelSelection) => void;
@@ -30,51 +32,37 @@ export function Composer(props: {
   onSend: () => void;
   onStop: () => void;
 }) {
-  let textareaRef: HTMLTextAreaElement | undefined;
-
-  function resize() {
-    const element = textareaRef;
-    if (!element) return;
-    element.style.height = "auto";
-    element.style.height = `${Math.min(element.scrollHeight, MAX_COMPOSER_HEIGHT)}px`;
-  }
-
   function handleKeyDown(event: KeyboardEvent) {
     // Enter confirms an IME candidate; never send while composing.
     if (event.isComposing || event.keyCode === 229) return;
-    if (event.key === "Enter" && !event.shiftKey && !coarsePointer()) {
+    if (!coarsePointer() && isSendKey(event, props.sendKey)) {
       event.preventDefault();
       if (!props.attaching) props.onSend();
     }
   }
 
-  createEffect(() => {
-    void props.value;
-    resize();
-  });
-
-  onMount(resize);
-
   return (
     <div class="composer">
-      <textarea
-        ref={(element) => (textareaRef = element)}
+      <Textarea
+        class="composer-input"
+        size="sm"
+        maxRows={7}
         value={props.value}
-        onInput={(event) => {
-          props.onInput(event.currentTarget.value);
-          resize();
-        }}
+        onInput={(event) => props.onInput(event.currentTarget.value)}
         onKeyDown={handleKeyDown}
         placeholder={
           props.running
             ? t("The agent is working…")
             : coarsePointer()
               ? t("Describe a task…")
-              : t("Describe a task… (Enter to send, Shift+Enter for a newline)")
+              : props.sendKey === "mod_enter"
+                ? tArgs("Describe a task… ({shortcut} to send)", {
+                    shortcut: isMacPlatform() ? "⌘+Enter" : "Ctrl+Enter",
+                  })
+                : t("Describe a task… (Enter to send, Shift+Enter for a newline)")
         }
         enterkeyhint={coarsePointer() ? "enter" : "send"}
         disabled={props.disabled}
-        rows={2}
         aria-label={t("Message")}
       />
       <Show when={props.attachments.length > 0}>
@@ -106,19 +94,16 @@ export function Composer(props: {
       </Show>
       <div class="composer-actions">
         <div class="composer-actions-left">
-          <button
-            type="button"
-            class="composer-attach"
-            aria-label={props.attaching ? t("Uploading image…") : t("Attach images")}
+          <IconButton
+            variant="ghost"
+            icon={<IconPlus size={16} />}
+            label={props.attaching ? t("Uploading image…") : t("Attach images")}
             title={props.attaching ? t("Uploading image…") : t("Attach images")}
-            aria-busy={props.attaching}
+            loading={props.attaching}
+            loadingLabel={t("Uploading image…")}
             onClick={() => props.onAttach()}
             disabled={props.disabled || props.attaching}
-          >
-            <Show when={props.attaching} fallback={<IconPlus size={16} />}>
-              <span class="ring" aria-hidden="true" />
-            </Show>
-          </button>
+          />
           <ModelPicker
             provider={props.provider}
             fallbackModel={props.fallbackModel}
@@ -133,9 +118,9 @@ export function Composer(props: {
           <Show
             when={props.running}
             fallback={
-              <button
-                type="button"
-                class="btn primary send"
+              <Button
+                variant="primary"
+                class="send"
                 onClick={props.onSend}
                 disabled={
                   props.disabled ||
@@ -145,19 +130,19 @@ export function Composer(props: {
               >
                 {t("Send")}
                 <IconArrowUp size={15} />
-              </button>
+              </Button>
             }
           >
-            <button
-              type="button"
-              class="btn stop send"
+            <Button
+              variant="secondary"
+              class="send stop"
               title={t("Stop")}
               aria-label={t("Stop")}
               onClick={props.onStop}
             >
               <IconStop size={13} />
               {t("Stop")}
-            </button>
+            </Button>
           </Show>
         </div>
       </div>

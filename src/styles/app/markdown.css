@@ -2,9 +2,9 @@
 
 .md {
   min-width: 0;
-  font-size: 14px;
-  line-height: 1.7;
-  color: var(--text-primary);
+  color: var(--rya-color-text-primary);
+  font-size: var(--chat-text);
+  line-height: var(--chat-leading);
   overflow-wrap: anywhere;
 }
 
@@ -17,7 +17,7 @@
 }
 
 .md p {
-  margin: 0 0 0.7em;
+  margin: 0 0 0.85em;
 }
 
 .md h1,
@@ -26,49 +26,72 @@
 .md h4,
 .md h5,
 .md h6 {
-  margin: 1.05em 0 0.45em;
+  margin: 1.4em 0 0.5em;
+  color: var(--rya-color-text-primary);
   font-weight: 600;
-  line-height: 1.3;
-  color: var(--text-primary);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
 }
 
 .md h1 {
-  font-size: 18px;
+  font-size: 1.375rem;
 }
 
 .md h2 {
-  font-size: 16px;
+  font-size: 1.1875rem;
 }
 
 .md h3 {
-  font-size: 15px;
+  font-size: 1.0625rem;
 }
 
 .md h4,
 .md h5,
 .md h6 {
-  font-size: 14px;
+  font-size: 1em;
 }
 
 .md ul,
 .md ol {
-  margin: 0 0 0.7em;
-  padding-left: 1.35em;
+  margin: 0 0 0.85em;
+  padding-left: 1.4em;
+}
+
+.md ul {
+  list-style: disc;
+}
+
+.md ol {
+  list-style: decimal;
+}
+
+.md ul ul {
+  list-style: circle;
 }
 
 .md li {
-  margin: 0.16em 0;
+  margin: 0.25em 0;
+  padding-left: 0.2em;
+}
+
+.md li::marker {
+  color: var(--rya-color-text-disabled);
+}
+
+.md ol > li::marker {
+  color: var(--rya-color-text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .md li > p {
-  margin: 0 0 0.25em;
+  margin: 0 0 0.3em;
 }
 
 .md blockquote {
-  margin: 0 0 0.8em;
-  padding: 2px 0 2px 12px;
-  border-left: 2px solid var(--border-strong);
-  color: var(--text-secondary);
+  margin: 0 0 0.85em;
+  padding: 0 0 0 14px;
+  border-left: 2px solid var(--rya-color-border-emphasized);
+  color: var(--rya-color-text-secondary);
 }
 
 .md blockquote > :last-child {
@@ -76,54 +99,51 @@
 }
 
 .md hr {
-  margin: 1em 0;
-  border: none;
-  border-top: 1px solid var(--border-soft);
+  margin: 1.5em 0;
+  border: 0;
+  border-top: 1px solid var(--rya-color-border);
 }
 
-/* Noto Sans SC bundles 400/500/600, not 700; synthetic bold is muddy. */
-:lang(zh) .md strong,
-:lang(zh) .md b,
-:lang(zh) .inline-ui strong,
-:lang(zh) .inline-ui b {
+.md strong {
   font-weight: 600;
 }
 
-/* Noto Sans SC has no italic face; use Chinese emphasis dots instead of a
-   browser-synthesized slant. English keeps the real Figtree italic. */
-:lang(zh) .md em,
-:lang(zh) .md i,
-:lang(zh) .inline-ui em,
-:lang(zh) .inline-ui i {
-  font-style: normal;
-  text-emphasis: dot;
-  text-emphasis-position: under right;
-}
-
-.md a {
-  color: var(--accent-ink);
+.md a,
+.md-link {
+  color: var(--rya-color-text-accent);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, var(--rya-color-text-accent) 35%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: text-decoration-color var(--rya-motion-duration-feedback) var(--rya-ease-standard);
 }
 
-.md a:hover {
-  color: var(--accent-hover);
+.md a:hover,
+.md-link:hover {
+  text-decoration-color: currentColor;
 }
 
-.md code {
-  font-family: var(--font-mono);
-  font-size: 0.88em;
-  background: var(--bg-inset);
-  border-radius: 4px;
-  padding: 1px 4px;
+.md code,
+.md-inline-code {
+  padding: 0.12em 0.4em;
+  border: 1px solid var(--rya-color-border);
+  border-radius: 5px;
+  background: var(--rya-color-background-muted);
+  font-size: 0.84em;
 }
+
+/* ---- code block ---- */
 
 .md-code {
-  margin: 0 0 0.8em;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-sm);
-  background: var(--bg-subtle);
+  margin: 0 0 1em;
   overflow: hidden;
+  border: 1px solid var(--rya-color-border);
+  border-radius: 10px;
+  background: color-mix(
+    in srgb,
+    var(--rya-color-text-primary) 2.5%,
+    var(--rya-color-background-surface)
+  );
 }
 
 .md-code-head {
@@ -131,90 +151,80 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 3px 6px 3px 10px;
-  border-bottom: 1px solid var(--border-softer);
+  height: 34px;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--rya-color-border);
 }
 
 .md-code-lang {
-  font-family: var(--font-ui);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.md-code-copy {
-  border-color: transparent;
-  background: transparent;
-}
-
-.md-code-copy:hover {
-  border-color: var(--border-soft);
-  background: var(--bg-surface);
+  color: var(--rya-color-text-secondary);
+  font-family: var(--rya-font-family-code);
+  font-size: 0.75rem;
+  text-transform: lowercase;
 }
 
 .md-code pre {
   margin: 0;
-  padding: 10px 12px;
-  max-height: 420px;
-  overflow: auto;
-  overscroll-behavior: contain;
-  border: none;
-  background: transparent;
-  font-size: 12.5px;
-  line-height: 1.6;
-  white-space: pre;
-  color: var(--text-primary);
+  padding: 12px 14px 14px;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  tab-size: 4;
 }
 
 .md-code code {
-  background: none;
   padding: 0;
+  border: 0;
+  background: none;
   font-size: inherit;
+  white-space: pre;
 }
 
+/* ---- tables ---- */
+
 .md-table-wrap {
-  margin: 0 0 0.8em;
+  margin: 0 0 1em;
   overflow-x: auto;
-  overscroll-behavior: contain;
+  border: 1px solid var(--rya-color-border);
+  border-radius: 10px;
 }
 
 .md table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 .md th,
 .md td {
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--border-softer);
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--rya-color-border);
   text-align: left;
   vertical-align: top;
 }
 
 .md th {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  border-bottom-color: var(--border-soft);
+  background: var(--rya-color-background-muted);
+  color: var(--rya-color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .md tr:last-child td {
-  border-bottom: none;
+  border-bottom: 0;
 }
 
 .thinking-body .md {
-  font-size: 13px;
-  color: var(--text-muted);
+  color: var(--rya-color-text-secondary);
 }
 
 .thinking-body .md p:last-child {
   margin-bottom: 0;
 }
+
+/* ---- copy button ---- */
 
 .copy-btn {
   display: inline-flex;
@@ -222,17 +232,22 @@
   gap: 5px;
   height: 24px;
   padding: 0 8px;
-  border: 1px solid var(--border-soft);
-  border-radius: 5px;
-  background: var(--bg-surface);
-  font-size: 11px;
-  color: var(--text-secondary);
+  border-radius: 6px;
+  color: var(--rya-color-text-secondary);
+  font-family: var(--rya-font-family-body);
+  font-size: 0.75rem;
+  font-weight: 500;
   transition:
-    background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    background-color var(--rya-motion-duration-feedback) var(--rya-ease-standard),
+    color var(--rya-motion-duration-feedback) var(--rya-ease-standard);
 }
 
 .copy-btn:hover {
-  background: var(--bg-subtle);
-  color: var(--text-primary);
+  background: var(--rya-color-overlay-hover);
+  color: var(--rya-color-text-primary);
+}
+
+.copy-btn:focus-visible {
+  outline: var(--rya-focus-outline-width) solid var(--rya-focus-outline-color);
+  outline-offset: 1px;
 }

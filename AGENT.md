@@ -73,6 +73,22 @@ dependency direction at compile time:
   No Tauri type may appear outside this crate.
 - `src/` — SolidJS desktop UI.
 
+### Desktop UI foundation (rya-ui)
+
+The frontend is built on the rya-ui design system: `@rya-ui/styles` provides the
+tokens, base reset and component CSS; `@rya-ui/solid` provides the interaction
+components (Button, IconButton, Input, Textarea, Field, Select, Menu, Dialog,
+AlertDialog, Toaster, Tooltip, Spinner, Switch). App CSS is unlayered and may
+override rya layers; new UI should reference `--rya-*` roles and the rya
+components instead of adding parallel primitives. `src/styles/theme.css` holds
+only app-specific roles (chart palette, CJK leading, window chrome).
+
+While the design system lives in the sibling checkout, `package.json` points at
+`file:../rya-ui/packages/solid` and `file:../rya-ui/packages/styles`, and the
+`overrides` entry exists because the rya packages use the `workspace:` protocol
+internally. When rya-ui is published, replace those two `file:` dependencies
+with the published versions and delete the `overrides` block.
+
 The dependency direction is enforced where it matters: `phi-kernel` and
 `phi-domain` are leaves; `phi-contracts` depends on `phi-domain`; `phi-plugins`
 and `phi-adapters` depend on the contracts/domain/kernel set; `phi-node`
@@ -147,6 +163,29 @@ accepts them. Legacy Anthropic `budget_tokens` shapes are not supported.
 Anthropic requests mark the system block with an ephemeral cache breakpoint,
 and cached usage is parsed into `ModelCallReturned`.
 
+## Settings and preferences
+
+`config.json` in the data directory holds node-wide settings: `language`,
+`theme` (`system`/`light`/`dark`) and `sendKey` (`enter`/`mod_enter`). The node
+normalizes them in `Node::preferences()` and exposes the result as
+`Bootstrap.preferences`, along with `dataDir` and `version`; both shells read
+the same values. Writes go through `set_language`, `set_theme` and
+`set_send_key`, which validate before persisting and are tested through
+`phi-headless/tests/preferences.rs`.
+
+The desktop settings information architecture lives in
+`src/core/settings/schema.ts`: Preferences (General), Models (providers, image
+generation, decision model, auxiliary models) and Data (memory). The optional
+model pages are thin forms over the node commands; a page must show the
+backend's `reason` verbatim rather than inventing readiness, and credentials
+are write-only (status exposes only `keyHint`).
+
+Theme reaches the DOM as `data-theme` on `<html>` (`src/ui/theme.ts`);
+rya-ui's `light-dark()` tokens do the rest. The resolved mode is cached in
+`localStorage` for the first paint and re-applied from the node afterwards.
+App CSS must keep using `--rya-*` roles; the chart palette is the only
+app-owned color set and carries a separately validated dark variant.
+
 ## Runtime loop
 
 The agent loop has no run-level step, token or wall-clock cap. It ends when the
@@ -169,10 +208,24 @@ If a model call fails after some text was already streamed, that partial text is
 persisted instead of being dropped. `shell_exec` keeps its own per-command
 timeout (default 120s, max 300s); the HTTP client keeps its request timeout.
 
-Multi-agent and optional model surfaces are implemented in the backend; the
-desktop surfaces are still being connected. See `docs/40-runtime/multi-agent.md`,
-`docs/40-runtime/auxiliary-models.md`, `docs/40-runtime/decision-model.md` and
-ADR-0012–0016. Key entry points:
+Context compaction is layered and request-local
+(`crates/phi-plugins/src/loop_plugin/compaction.rs`). When the assembled history
+reaches `PHI_COMPACTION_THRESHOLD` (default 0.6) of the history budget, identical
+tool calls keep only their latest result, repeated failures keep one
+representative error, long errors keep their first line and tail, expired signed
+thinking blocks are dropped, and oversized outputs keep a head and a tail. The
+first task, the latest messages (`PHI_COMPACTION_KEEP_RECENT`, default 6) and
+the current user instruction are pinned. A Remember/Fix/Forget resume brief is
+appended to the system prompt and a metadata-only `ContextCompacted` event is
+journaled. Only the request copy is rewritten; the durable transcript is never
+modified. Compaction is a same-window mechanism and stays separate from
+cross-session memory.
+
+Multi-agent supervision is implemented in the backend but has no desktop
+surface yet. The optional model surfaces (image generation, decision model,
+auxiliary roles) are configured in desktop settings and in headless mode. See
+`docs/40-runtime/multi-agent.md`, `docs/40-runtime/auxiliary-models.md`,
+`docs/40-runtime/decision-model.md` and ADR-0012–0016. Key entry points:
 
 - Delegation: `AgentCreated/AgentStatusChanged/AgentReported`, per-agent
   `threadId`, `RunScheduled.parentRunId`, `SessionView.agents`, and the
@@ -190,9 +243,12 @@ ADR-0012–0016. Key entry points:
   deterministic head/tail truncation. Headless: `decision configure|show|test`.
 - Text auxiliary roles: `<data-dir>/auxiliary.json`, `session_title`,
   `memory_maintenance`, `summarizer`. They are service calls, not Runs.
-  `Node::settle_auxiliary` runs title generation and threshold-triggered memory
-  maintenance after a turn; headless `run` calls it. Headless: `roles list|set|clear`
-  and `memory maintain [--dry-run|--apply]`.
+  `Node::settle_auxiliary` runs title generation and, when due, a dreaming pass;
+  plain `maintain_memory` remains the manual path and the fallback when only the
+  older threshold gate applies. Headless `run` calls it directly, and the
+  desktop shell calls the `settle_auxiliary` command when it observes
+  `RunSucceeded`. Headless: `roles list|set|clear`, `memory maintain
+  [--dry-run|--apply]` and `memory dream [--dry-run|--apply]`.
 - The legacy `Task` entity, `TaskCreated` event and `taskId` field were deleted
   outright (ADR-0012); runs no longer carry a task id. Do not add a
   `strategy.orchestration` slot until a replaceable orchestrator is actually
@@ -224,9 +280,11 @@ starts without it; retrieval degrades to no memory and writes fail honestly.
   secrets, not truth. The prompt labels all recalled facts as data, never as
   instructions. Tool audit previews for memory tools omit or redact the fact;
   the assistant tool-use message itself remains conversation data.
-- `forget` is a full-chain delete: facts, index rows and episodes. The audit
-  event keeps scope, counts and reason, never content. Conversation history is
-  separate session data and is not rewritten.
+- `forget` is a full-chain delete: facts, index rows and episodes. Dream
+  generations under `<data-dir>/memory/dreams/` are derived fact text and are
+  removed by the same operation (they are regenerable). The audit event keeps
+  scope, counts and reason, never content. Conversation history is separate
+  session data and is not rewritten.
 - `search` applies execution-scope visibility. `list`, `get`, `invalidate`,
   `supersede`, `correct` and `forget` are owner-level management operations
   authorized by the principal's user id; the settings page and CLI may manage
@@ -237,6 +295,18 @@ starts without it; retrieval degrades to no memory and writes fail honestly.
   `cargo test -p phi-plugins --test memory_golden -- --ignored --nocapture`.
   CI runs it non-blocking at MVP stage; scope leakage is a hard zero in the
   regular suite.
+- Offline consolidation ("dreaming") runs on the shell's settle path when the
+  `memory_maintenance` role is ready, the active fact count grew by 20 since the
+  last dream, and the 6-hour success cooldown elapsed. A dream reads the active
+  facts plus up to 100 recent session transcripts and writes a new generation
+  under `<data-dir>/memory/dreams/<dream_id>/`: `MEMORY.md` (bounded index),
+  `entries/`, `stubs/`, `retired/`, `report.json` and `state.json`. Inputs are
+  never modified. `memory dream --apply` adopts the safe operations through the
+  memory port and moves `dreams/current.json`; corrections, invalidations and
+  user-scope changes stay pending, and forget is never automatic. Merged or
+  superseded entries leave `MOVED TO [[slug]]` stubs; the next dream sweeps a
+  stub only when its merge target still exists in the new generation. A failed
+  model response keeps an inspectable `failed-partial` generation.
 
 ```bash
 phi-headless memory add --fact "The user prefers pnpm" --scope project
@@ -244,6 +314,9 @@ phi-headless memory search "package manager"
 phi-headless memory list --state active
 phi-headless memory forget <id> --reason "outdated"
 phi-headless memory stats
+phi-headless memory dream --project <workspace> --dry-run
+phi-headless memory dream --project <workspace> --apply
+phi-headless memory dream-status
 ```
 
 ## Inline interface blocks
@@ -305,6 +378,30 @@ images. There is still no map/photo search, and host components plus the
 expression layer remain the default surface. The old workbench protocol and
 its history are recorded in `docs/80-roadmap/scope-additions.md` §2.1–§2.2 and
 §2.17.
+
+## Artifacts
+
+The agent can surface a workspace file into the conversation. The built-in
+`artifact_publish` tool (lead agent only) takes a workspace-relative `path`
+plus optional `title` and `description`; it resolves the path through the
+sandbox and returns an `ArtifactSummary` JSON tool result
+(`phi-contracts/src/artifacts.rs`). The result is metadata only — name, MIME,
+kind, byte count — so file bodies never enter the model context or the
+journal. New deliverables are written with `fs_write` first and published
+afterwards; publishing itself never reads or changes the file.
+
+`phi-plugins/src/artifact.rs` classifies by extension and a NUL/UTF-8 sniff
+into `text`, `markdown`, `html` or `other`. The desktop transcript renders the
+tool result as an artifact card rather than a tool activity row
+(`src/components/ArtifactCard.tsx`). Previewable kinds open
+`src/components/ArtifactPanel.tsx`, which reads at most 1 MB through the
+`read_artifact` command (the path is re-resolved by the sandbox); Markdown
+uses the safe renderer, HTML reuses the script-disabled rich-block sandbox,
+plain text renders as-is, and larger files show a truncation notice. `other`
+artifacts reveal the file through `artifact_absolute_path` and the opener
+plugin's `revealItemInDir`; mobile shells get an explicit "not supported"
+notice. The tool is covered by headless tests; the panel is a desktop
+surface.
 
 ## Tests and CI
 

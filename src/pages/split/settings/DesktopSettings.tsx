@@ -1,5 +1,5 @@
-// Desktop settings view: a rail of grouped sections beside a scrolling pane,
-// inside a rounded card. Hover is a flat translucent fill, never a border.
+// Desktop settings view: a nav column on the window chrome beside an inset
+// content canvas. Hover is a flat translucent fill, never a border.
 
 import { For, Show } from "solid-js";
 import { IconArrowLeft } from "../../../components/Icons";
@@ -9,6 +9,7 @@ import {
   type SettingsSectionId,
 } from "../../../core/settings/schema";
 import { t } from "../../../i18n";
+import type { Bootstrap } from "../../../types";
 import { SettingsLeaveGuard, SettingsSectionIcon } from "./SettingsShared";
 import { SettingsSections } from "./SettingsSections";
 
@@ -20,8 +21,7 @@ interface DesktopSettingsProps {
   onBack: () => void;
   onDiscardLeave: () => void;
   onCancelLeave: () => void;
-  workspace: string;
-  language: string;
+  bootstrap: Bootstrap | null;
   onRefresh: () => Promise<void>;
   onProvidersDirty: (dirty: boolean) => void;
 }
@@ -34,7 +34,11 @@ export function DesktopSettings(props: DesktopSettingsProps) {
     <div class="settings-canvas">
       <div class="settings-shell">
         <nav class="settings-rail" aria-label={t("Settings")}>
-          <button type="button" class="settings-back" onClick={() => props.onBack()}>
+          <button
+            type="button"
+            class="settings-nav-item settings-back"
+            onClick={() => props.onBack()}
+          >
             <IconArrowLeft size={16} />
             <span>{t("Back to chat")}</span>
           </button>
@@ -70,8 +74,7 @@ export function DesktopSettings(props: DesktopSettingsProps) {
             <SettingsSections
               section={props.section}
               visited={props.visited}
-              workspace={props.workspace}
-              language={props.language}
+              bootstrap={props.bootstrap}
               onRefresh={props.onRefresh}
               onProvidersDirty={props.onProvidersDirty}
             />

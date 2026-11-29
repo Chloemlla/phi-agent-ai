@@ -7,6 +7,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  ArtifactPreview,
   Bootstrap,
   ForgetReport,
   ImageAsset,
@@ -19,8 +20,21 @@ import type {
   SessionDetail,
   SessionSummary,
   ThinkingLevel,
+  UiPreferences,
 } from "./types";
-import type { ModelSpec, ProviderInput, ProviderTestView, ProviderView } from "./settings/types";
+import type {
+  AuxiliaryRoleInput,
+  AuxiliaryRoleView,
+  DecisionConfigInput,
+  DecisionResponse,
+  DecisionStatus,
+  ImageConfigInput,
+  ImageStatus,
+  ModelSpec,
+  ProviderInput,
+  ProviderTestView,
+  ProviderView,
+} from "./settings/types";
 
 // ─────────────────────────── bootstrap / workspace ──────────────────────────
 
@@ -34,6 +48,14 @@ export function setLanguage(language: string): Promise<string> {
 
 export function setWorkspace(path: string): Promise<string> {
   return invoke<string>("set_workspace", { path });
+}
+
+export function setTheme(theme: string): Promise<UiPreferences> {
+  return invoke<UiPreferences>("set_theme", { theme });
+}
+
+export function setSendKey(sendKey: string): Promise<UiPreferences> {
+  return invoke<UiPreferences>("set_send_key", { sendKey });
 }
 
 // ─────────────────────────── sessions / runs ────────────────────────────────
@@ -74,6 +96,16 @@ export function addImageAttachment(sessionId: string | null, path: string): Prom
 /** A `data:<mime>;base64,...` URL for rendering a stored image asset. */
 export function imageAssetDataUrl(assetId: string): Promise<string> {
   return invoke<string>("image_asset_data_url", { assetId });
+}
+
+/** Preview content for a published artifact, read from the workspace. */
+export function readArtifact(path: string): Promise<ArtifactPreview> {
+  return invoke<ArtifactPreview>("read_artifact", { path });
+}
+
+/** Absolute path of a published workspace file; the shell reveals it. */
+export function artifactAbsolutePath(path: string): Promise<string> {
+  return invoke<string>("artifact_absolute_path", { path });
 }
 
 export function approve(
@@ -120,6 +152,49 @@ export function describeModels(modelIds: string[]): Promise<ModelSpec[]> {
   return invoke<ModelSpec[]>("describe_models", { modelIds });
 }
 
+// ─────────────────────────── optional model surfaces ────────────────────────
+
+export function getImageStatus(): Promise<ImageStatus | null> {
+  return invoke<ImageStatus | null>("get_image_status");
+}
+
+export function configureImage(input: ImageConfigInput): Promise<ImageStatus> {
+  return invoke<ImageStatus>("configure_image", { input });
+}
+
+export function getDecisionStatus(): Promise<DecisionStatus | null> {
+  return invoke<DecisionStatus | null>("get_decision_status");
+}
+
+export function configureDecision(input: DecisionConfigInput): Promise<DecisionStatus> {
+  return invoke<DecisionStatus>("configure_decision", { input });
+}
+
+/** Probe the decision endpoint with a fixed yes/no question. */
+export function testDecision(sample: string): Promise<DecisionResponse> {
+  return invoke<DecisionResponse>("test_decision", { sample });
+}
+
+export function listAuxiliaryRoles(): Promise<AuxiliaryRoleView[]> {
+  return invoke<AuxiliaryRoleView[]>("list_auxiliary_roles");
+}
+
+export function setAuxiliaryRole(
+  role: string,
+  input: AuxiliaryRoleInput,
+): Promise<AuxiliaryRoleView> {
+  return invoke<AuxiliaryRoleView>("set_auxiliary_role", { role, input });
+}
+
+export function clearAuxiliaryRole(role: string): Promise<boolean> {
+  return invoke<boolean>("clear_auxiliary_role", { role });
+}
+
+/** Post-turn auxiliary work: titles and due memory maintenance. */
+export function settleAuxiliary(sessionId: string): Promise<void> {
+  return invoke<void>("settle_auxiliary", { sessionId });
+}
+
 // ─────────────────────────── memory (settings) ──────────────────────────────
 
 export type AddMemoryScope = "user" | "project";
@@ -149,19 +224,26 @@ export function forgetMemories(ids: string[]): Promise<ForgetReport> {
 export const PHI_EVENT = "phi://event";
 export const MODEL_STREAM_EVENT = "phi://model-stream";
 
-/** The `payload` of a durable `EventRecord`, narrowed to the fields the UI reads. */
+/** The durable domain event, narrowed to the fields the UI reads. */
 export type PhiEventPayload = {
   type?: string;
   runId?: string;
   callId?: string;
+  /** Session id, copied from the record's aggregate id. */
+  sessionId?: string;
 };
 
 /** A durable event notification; the shell reacts by pulling a read model. */
 export function onPhiEvent(
   handler: (payload: PhiEventPayload | undefined) => void,
 ): Promise<UnlistenFn> {
-  return listen<{ payload?: PhiEventPayload }>(PHI_EVENT, (event) => {
-    handler(event.payload?.payload);
+  return listen<{ payload?: PhiEventPayload; aggregateId?: string }>(PHI_EVENT, (event) => {
+    const payload = event.payload?.payload;
+    if (!payload) {
+      handler(undefined);
+      return;
+    }
+    handler({ ...payload, sessionId: event.payload?.aggregateId });
   });
 }
 

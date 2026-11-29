@@ -22,16 +22,19 @@ use phi_adapters::lock::DataDirLock;
 use phi_adapters::memory_sqlite::SqliteMemoryStore;
 use phi_adapters::system::{StderrLog, SystemClock, UuidIds};
 use phi_contracts::REQUIRED_SLOTS;
+use phi_contracts::artifacts::ArtifactPreview;
 use phi_contracts::auxiliary::{
     AuxiliaryRoleInput, AuxiliaryRoleView, DecisionConfigInput, DecisionQuestion, DecisionRequest,
-    DecisionResponse, DecisionStatus, ImageAsset, ImageConfigInput, ImageRequest, ImageResponse,
-    ImageStatus, MaintenanceReport, SettleReport,
+    DecisionResponse, DecisionStatus, DreamReport, DreamStatusView, ImageAsset, ImageConfigInput,
+    ImageRequest, ImageResponse, ImageStatus, MaintenanceReport, SettleReport,
 };
 use phi_contracts::memory::{
     ForgetReport, ForgetSelector, MemoryAddOutcome, MemoryAddRequest, MemoryHit, MemoryListFilter,
     MemoryPort, MemoryQuery, MemoryStats, MemoryStore, Principal,
 };
-use phi_contracts::ports::{ModelStatus, RunStatus, SessionPort, StartRunRequest, ThinkingEffort};
+use phi_contracts::ports::{
+    ModelStatus, RunStatus, SandboxPort, SessionPort, StartRunRequest, ThinkingEffort,
+};
 use phi_contracts::provider::{ModelSpec, ProviderInput, ProviderTestView, ProviderView};
 use phi_contracts::services::Services;
 use phi_contracts::stream::{StreamHub, StreamPort};
@@ -45,6 +48,7 @@ use phi_kernel::lifecycle::{Kernel, RunMode};
 use phi_kernel::ports::LogPort;
 use phi_kernel::registry::Registry;
 use phi_plugins::approver::HumanApprover;
+use phi_plugins::artifact;
 use phi_plugins::auxiliary::AuxiliaryPlugin;
 use phi_plugins::context::DefaultContextPlugin;
 use phi_plugins::decision::DecisionPlugin;
@@ -105,6 +109,27 @@ pub struct Node {
     _data_lock: Option<DataDirLock>,
 }
 
+/// Node-wide interface preferences. Both shells read the same values from
+/// `Bootstrap`, so a change made in one window reaches the others on the next
+/// refresh.
+#[derive(Clone, Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct UiPreferences {
+    /// `system`, `light` or `dark`.
+    pub theme: String,
+    /// `enter` or `mod_enter`; what the composer sends with.
+    pub send_key: String,
+}
+
+impl Default for UiPreferences {
+    fn default() -> Self {
+        Self {
+            theme: "system".to_string(),
+            send_key: "enter".to_string(),
+        }
+    }
+}
+
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Bootstrap {
@@ -118,6 +143,11 @@ pub struct Bootstrap {
     pub providers: Vec<ProviderView>,
     pub active_provider_id: Option<String>,
     pub language: String,
+    pub preferences: UiPreferences,
+    /// Absolute path of the node's data directory.
+    pub data_dir: String,
+    /// Version of the node binary the shell is connected to.
+    pub version: String,
     /// Host platform (`windows`, `macos`, `linux`, `android`, `ios`). The
     /// desktop title bar uses it to match the window chrome.
     pub platform: String,
@@ -334,6 +364,7 @@ pub fn compose(config: NodeConfig) -> Result<Arc<Node>, String> {
         services.clone(),
         config.data_dir.join("auxiliary.json"),
         config.data_dir.join("memory").join("maintenance.json"),
+        config.data_dir.join("memory"),
         bus.clone(),
         ids.clone(),
         clock.clone(),
@@ -560,6 +591,9 @@ impl Node {
             providers: self.provider_views(),
             active_provider_id: self.active_provider_id(),
             language: i18n::current().code().to_string(),
+            preferences: self.preferences(),
+            data_dir: self.data_dir.to_string_lossy().to_string(),
+            version: env!("CARGO_PKG_VERSION").to_string(),
             platform: std::env::consts::OS.to_string(),
         })
     }
@@ -628,6 +662,60 @@ impl Node {
         self.config
             .update(|config| config.language = Some(code.clone()))?;
         Ok(code)
+    }
+
+    /// Current interface preferences, with defaults filled in for values the
+    /// user never chose.
+    pub fn preferences(&self) -> UiPreferences {
+        let config = self.config.snapshot();
+        UiPreferences {
+            theme: match config.theme.as_deref() {
+                Some("light") => "light",
+                Some("dark") => "dark",
+                _ => "system",
+            }
+            .to_string(),
+            send_key: match config.send_key.as_deref() {
+                Some("mod_enter") => "mod_enter",
+                _ => "enter",
+            }
+            .to_string(),
+        }
+    }
+
+    pub fn set_theme(&self, theme: &str) -> Result<UiPreferences, String> {
+        self.require_writable()?;
+        let theme = match theme.trim() {
+            "system" => "system",
+            "light" => "light",
+            "dark" => "dark",
+            other => {
+                return Err(i18n::t_args(
+                    "Unknown theme {theme}; expected system, light or dark",
+                    &[("theme", other.to_string())],
+                ));
+            }
+        };
+        self.config
+            .update(|config| config.theme = Some(theme.to_string()))?;
+        Ok(self.preferences())
+    }
+
+    pub fn set_send_key(&self, send_key: &str) -> Result<UiPreferences, String> {
+        self.require_writable()?;
+        let send_key = match send_key.trim() {
+            "enter" => "enter",
+            "mod_enter" => "mod_enter",
+            other => {
+                return Err(i18n::t_args(
+                    "Unknown send key {key}; expected enter or mod_enter",
+                    &[("key", other.to_string())],
+                ));
+            }
+        };
+        self.config
+            .update(|config| config.send_key = Some(send_key.to_string()))?;
+        Ok(self.preferences())
     }
 
     pub fn set_workspace(&self, path: &str) -> Result<String, String> {
@@ -893,6 +981,66 @@ impl Node {
             .delete(asset_id)
     }
 
+    // ── artifacts ─────────────────────────────────────────────────────
+
+    /// Workspace used for shell-initiated file reads. An explicit
+    /// `--workspace` wins; otherwise the persisted setting is authoritative.
+    fn current_workspace(&self) -> Result<PathBuf, String> {
+        if let Some(explicit) = &self.explicit_workspace {
+            return Ok(explicit.clone());
+        }
+        let workspace = self
+            .config
+            .snapshot()
+            .workspace
+            .ok_or_else(|| i18n::t("Set a workspace first"))?;
+        let path = PathBuf::from(workspace);
+        if !path.is_dir() {
+            return Err(i18n::t("Workspace does not exist; set it again"));
+        }
+        Ok(path)
+    }
+
+    fn artifact_sandbox(&self) -> Result<Arc<dyn SandboxPort>, String> {
+        self.services
+            .sandbox()
+            .ok_or_else(|| i18n::t("Sandbox is not available"))
+    }
+
+    /// Read a text preview of a published workspace file for the side panel.
+    /// Artifact bodies stay on disk; only the preview crosses the shell
+    /// boundary.
+    pub fn artifact_read(&self, path: &str) -> Result<ArtifactPreview, String> {
+        let workspace = self.current_workspace()?;
+        let sandbox = self.artifact_sandbox()?;
+        let resolved = artifact::resolve(sandbox.as_ref(), &workspace, path)?;
+        if !resolved.kind.is_previewable() {
+            return Err(i18n::t(
+                "This file type cannot be previewed; open its folder instead",
+            ));
+        }
+        let preview = artifact::read_preview(&resolved.absolute)?;
+        Ok(ArtifactPreview {
+            path: path.trim().to_string(),
+            absolute_path: resolved.absolute.to_string_lossy().to_string(),
+            name: resolved.name,
+            mime: resolved.mime,
+            kind: resolved.kind,
+            bytes: resolved.bytes,
+            content: preview.content,
+            truncated: preview.truncated,
+        })
+    }
+
+    /// Absolute path of an existing workspace file, used to reveal it in the
+    /// platform file manager.
+    pub fn artifact_absolute_path(&self, path: &str) -> Result<String, String> {
+        let workspace = self.current_workspace()?;
+        let sandbox = self.artifact_sandbox()?;
+        let resolved = artifact::resolve(sandbox.as_ref(), &workspace, path)?;
+        Ok(resolved.absolute.to_string_lossy().to_string())
+    }
+
     pub fn decision_status(&self) -> Option<DecisionStatus> {
         self.services.decision().map(|decision| decision.status())
     }
@@ -960,8 +1108,10 @@ impl Node {
     }
 
     /// Run the post-turn auxiliary work: a session title when one is needed,
-    /// and memory maintenance when the fact threshold is reached. Both are
-    /// best-effort; failures are returned as warnings, not run failures.
+    /// and memory consolidation when it is due. A due dream supersedes the
+    /// plain maintenance pass: it has the same role and threshold, adds the
+    /// recent transcripts, and is throttled by its own success cooldown. Both
+    /// are best-effort; failures are returned as warnings, not run failures.
     pub async fn settle_auxiliary(&self, session_id: &str) -> SettleReport {
         let mut report = SettleReport::default();
         let Some(auxiliary) = self.services.auxiliary() else {
@@ -979,7 +1129,24 @@ impl Node {
             }
         }
         let project = self.config.snapshot().workspace;
-        if auxiliary.maintenance_due(project.as_deref()) {
+        if auxiliary.dream_ready() {
+            if auxiliary.dream_due() {
+                match auxiliary
+                    .dream_memory(
+                        project,
+                        None,
+                        true,
+                        "threshold",
+                        phi_plugins::memory::dream::DEFAULT_TRANSCRIPTS,
+                        cancel,
+                    )
+                    .await
+                {
+                    Ok(dream) => report.dream = Some(dream),
+                    Err(error) => report.warnings.push(error),
+                }
+            }
+        } else if auxiliary.maintenance_due(project.as_deref()) {
             match auxiliary
                 .maintain_memory(project, false, "threshold", cancel)
                 .await
@@ -1007,6 +1174,41 @@ impl Node {
                 project_id.map(str::to_string),
                 dry_run,
                 trigger,
+                tokio_util::sync::CancellationToken::new(),
+            )
+            .await
+    }
+
+    pub fn dream_status(&self) -> Option<DreamStatusView> {
+        self.services
+            .auxiliary()
+            .map(|auxiliary| auxiliary.dream_status())
+    }
+
+    /// Run offline memory consolidation. The default is a dry run: the new
+    /// generation is written under the memory directory, the input store and
+    /// the `current` pointer stay untouched. `apply` adopts the safe
+    /// operations and moves the pointer; nothing is deleted.
+    pub async fn dream_memory(
+        &self,
+        project_id: Option<&str>,
+        instructions: Option<String>,
+        apply: bool,
+        trigger: &str,
+        max_transcripts: usize,
+    ) -> Result<DreamReport, String> {
+        self.require_writable()?;
+        let auxiliary = self
+            .services
+            .auxiliary()
+            .ok_or_else(|| i18n::t("Auxiliary models are not available"))?;
+        auxiliary
+            .dream_memory(
+                project_id.map(str::to_string),
+                instructions,
+                apply,
+                trigger,
+                max_transcripts,
                 tokio_util::sync::CancellationToken::new(),
             )
             .await
@@ -1178,8 +1380,27 @@ impl Node {
         reason: &str,
     ) -> Result<ForgetReport, String> {
         self.require_writable()?;
-        self.memory_port()?
-            .forget(&self.principal(), selector, reason)
+        let report = self
+            .memory_port()?
+            .forget(&self.principal(), selector, reason)?;
+        if report.records > 0 || report.episodes > 0 {
+            // Dream generations are derived copies of fact text. Forgetting a
+            // memory must delete them too; they are regenerable by the next
+            // dream. A cleanup failure is reported after the factual delete so
+            // the user knows copies may remain.
+            let dreams = self.data_dir.join("memory").join("dreams");
+            match std::fs::remove_dir_all(&dreams) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    return Err(i18n::t_args(
+                        "Memory was forgotten, but the dream store could not be removed: {error}",
+                        &[("error", error.to_string())],
+                    ));
+                }
+            }
+        }
+        Ok(report)
     }
 
     pub fn memory_stats(&self) -> Result<MemoryStats, String> {

@@ -1,15 +1,23 @@
 // Session rail. Rows carry a status dot, the title and a quiet overflow menu
-// (rename, delete) that appears on hover or keyboard focus. Hovering a row
-// opens a glass bubble with the details that no longer fit. On narrow windows
-// and mobile shells the same element becomes a modal drawer.
+// (rename, delete) that appears on hover or keyboard focus. A hover tooltip
+// shows the details that no longer fit. On narrow windows and mobile shells
+// the same element becomes a modal drawer.
 
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, type JSX } from "solid-js";
+import {
+  Button,
+  IconButton,
+  Input,
+  Menu,
+  Spinner,
+  Tooltip,
+  type IconButtonProps,
+} from "@rya-ui/solid";
 import { useChat } from "../core/chat/ChatProvider";
 import { formatFullTime, formatRelative } from "../format";
 import { t, tArgs } from "../i18n";
 import { stateLabel } from "../status";
 import type { SessionSummary } from "../types";
-import { Alt } from "./Alt";
 import { EmptyState } from "./EmptyState";
 import {
   IconCheck,
@@ -22,12 +30,11 @@ import {
   IconMessageSquare,
   IconPencil,
   IconPlus,
+  IconSearch,
   IconSettings,
-  IconSpinner,
   IconTrash,
 } from "./Icons";
 import { SideScrollbar } from "./SideScrollbar";
-import { FloatingMenu } from "../ui/Menu";
 
 type SessionStatus = {
   tone: "live" | "ok" | "warn" | "danger" | "idle";
@@ -90,22 +97,22 @@ function SessionBubble(props: {
 }) {
   const title = () => props.session.title || t("New session");
   return (
-    <div class="alt-session">
-      <span class="alt-session-title">{title()}</span>
-      <span class="alt-session-row">
+    <div class="session-tip">
+      <span class="session-tip-title">{title()}</span>
+      <span class="session-tip-row">
         <IconMessageSquare size={12} />
         <span>{tArgs("Messages: {n}", { n: props.session.messageCount })}</span>
       </span>
-      <span class="alt-session-row">
+      <span class="session-tip-row">
         <IconClock size={12} />
         <span>{formatRelative(props.session.updatedAt, props.now())}</span>
-        <span class="alt-session-exact">{formatFullTime(props.session.updatedAt)}</span>
+        <span class="session-tip-exact">{formatFullTime(props.session.updatedAt)}</span>
       </span>
-      <span class="alt-session-row">
-        <span class="alt-session-dot" data-tone={props.status().tone} aria-hidden="true" />
+      <span class="session-tip-row">
+        <span class="session-tip-dot" data-tone={props.status().tone} aria-hidden="true" />
         <span>{props.status().label}</span>
       </span>
-      <span class="alt-session-row">
+      <span class="session-tip-row">
         <IconHash size={12} />
         <code>{props.session.id.slice(0, 12)}</code>
       </span>
@@ -126,17 +133,21 @@ export function Sidebar(props: SidebarProps) {
   const chat = useChat();
   let rootRef: HTMLElement | undefined;
   const [listEl, setListEl] = createSignal<HTMLElement | null>(null);
-  const [menu, setMenu] = createSignal<{ session: SessionSummary; anchor: HTMLElement } | null>(
-    null,
-  );
   const [editingId, setEditingId] = createSignal<string | null>(null);
   const [editValue, setEditValue] = createSignal("");
   let renameInput: HTMLInputElement | undefined;
 
-  const sessions = () => chat.boot()?.sessions ?? [];
+  const [query, setQuery] = createSignal("");
+  const allSessions = () => chat.boot()?.sessions ?? [];
+  const sessions = createMemo(() => {
+    const needle = query().trim().toLowerCase();
+    if (!needle) return allSessions();
+    return allSessions().filter((session) =>
+      (session.title || t("New session")).toLowerCase().includes(needle),
+    );
+  });
 
   function startRename(session: SessionSummary) {
-    setMenu(null);
     setEditingId(session.id);
     setEditValue(session.title || "");
     queueMicrotask(() => {
@@ -207,41 +218,54 @@ export function Sidebar(props: SidebarProps) {
       inert={props.open ? undefined : true}
     >
       <div class="sidebar-inner">
+        <Show when={props.modal}>
+          <label class="side-search">
+            <IconSearch size={18} />
+            <input
+              type="search"
+              value={query()}
+              placeholder={t("Search sessions…")}
+              aria-label={t("Search sessions…")}
+              onInput={(event) => setQuery(event.currentTarget.value)}
+            />
+          </label>
+        </Show>
         <div class="side-head">
           <span class="side-label">{t("Sessions")}</span>
           <div class="side-head-actions">
-            <button
-              type="button"
-              class="icon-btn side-new"
+            <IconButton
+              variant="ghost"
+              class="side-new"
+              icon={<IconPlus size={16} />}
+              label={chat.creatingSession() ? t("Creating session…") : t("New session")}
               title={chat.creatingSession() ? t("Creating session…") : t("New session")}
-              aria-label={chat.creatingSession() ? t("Creating session…") : t("New session")}
-              disabled={chat.creatingSession()}
+              loading={chat.creatingSession()}
+              loadingLabel={t("Creating session…")}
               onClick={() => {
                 props.onNavigate();
                 void chat.newSession();
               }}
-            >
-              <Show when={chat.creatingSession()} fallback={<IconPlus size={16} />}>
-                <IconSpinner size={16} class="spin" />
-              </Show>
-            </button>
-            <button
-              type="button"
-              class="icon-btn side-collapse"
-              title={collapseLabel()}
-              aria-label={collapseLabel()}
-              onClick={() => props.onToggle()}
-            >
-              <Show when={props.modal} fallback={<IconChevronLeft size={16} />}>
-                <IconClose size={16} />
-              </Show>
-            </button>
+            />
+            <Show when={!props.modal}>
+              <IconButton
+                variant="ghost"
+                class="side-collapse"
+                icon={
+                  <Show when={props.modal} fallback={<IconChevronLeft size={16} />}>
+                    <IconClose size={16} />
+                  </Show>
+                }
+                label={collapseLabel()}
+                title={collapseLabel()}
+                onClick={() => props.onToggle()}
+              />
+            </Show>
           </div>
         </div>
 
         <div class="side-scroll-shell">
           <div class="session-list" ref={setListEl}>
-            <Show when={sessions().length === 0}>
+            <Show when={sessions().length === 0 && query().trim() === ""}>
               <EmptyState
                 icon={<IconMessageSquare size={20} />}
                 title={t("No sessions")}
@@ -269,7 +293,7 @@ export function Sidebar(props: SidebarProps) {
                       when={editing()}
                       fallback={
                         <>
-                          <Alt
+                          <Tooltip
                             content={
                               <SessionBubble
                                 session={session}
@@ -277,47 +301,82 @@ export function Sidebar(props: SidebarProps) {
                                 status={status}
                               />
                             }
-                            class="alt-bubble--session"
-                            delay={200}
+                            placement="right-start"
+                            openDelay={200}
+                            class="session-tip-surface"
                           >
-                            <button
-                              type="button"
-                              class="session-select"
-                              aria-current={active() ? "true" : undefined}
-                              onClick={() => {
-                                props.onNavigate();
-                                void chat.selectSession(session.id);
-                              }}
-                            >
-                              <span
-                                class="session-state-dot"
-                                data-tone={status().tone}
-                                title={status().label}
-                                aria-hidden="true"
-                              />
-                              <span class="session-title">{title()}</span>
-                            </button>
-                          </Alt>
-                          <button
-                            type="button"
-                            class="session-more"
-                            title={t("Session actions")}
-                            aria-label={tArgs("Session actions for {title}", { title: title() })}
-                            aria-haspopup="menu"
-                            onClick={(event) => {
-                              const anchor = event.currentTarget;
-                              setMenu({ session, anchor });
-                            }}
-                          >
-                            <Show when={deleting()} fallback={<IconEllipsis size={16} />}>
-                              <IconSpinner size={15} class="spin" />
-                            </Show>
-                          </button>
+                            {(triggerProps) => (
+                              <button
+                                {...(triggerProps() as unknown as JSX.ButtonHTMLAttributes<HTMLButtonElement>)}
+                                type="button"
+                                class="session-select"
+                                aria-current={active() ? "true" : undefined}
+                                onClick={() => {
+                                  props.onNavigate();
+                                  void chat.selectSession(session.id);
+                                }}
+                              >
+                                <span
+                                  class="session-state-dot"
+                                  data-tone={status().tone}
+                                  title={status().label}
+                                  aria-hidden="true"
+                                />
+                                <span class="session-title">{title()}</span>
+                              </button>
+                            )}
+                          </Tooltip>
+                          <Menu.Root positioning={{ placement: "bottom-end" }}>
+                            <Menu.Trigger>
+                              {(triggerProps) => (
+                                <IconButton
+                                  // rya-ui's dependency tree carries its own
+                                  // solid-js type identity; cast across it.
+                                  {...(triggerProps() as unknown as Partial<IconButtonProps>)}
+                                  variant="ghost"
+                                  class="session-more"
+                                  icon={
+                                    <Show when={deleting()} fallback={<IconEllipsis size={16} />}>
+                                      <Spinner size="sm" />
+                                    </Show>
+                                  }
+                                  label={tArgs("Session actions for {title}", { title: title() })}
+                                  title={t("Session actions")}
+                                  aria-haspopup="menu"
+                                />
+                              )}
+                            </Menu.Trigger>
+                            <Menu.Content class="session-menu" aria-label={t("Session actions")}>
+                              <Menu.Item value="rename" onSelect={() => startRename(session)}>
+                                <IconPencil size={15} />
+                                <span>{t("Rename")}</span>
+                              </Menu.Item>
+                              <Menu.Separator />
+                              <Menu.Item
+                                value="delete"
+                                variant="destructive"
+                                disabled={
+                                  deleting() ||
+                                  ["Scheduled", "Running", "WaitingApproval"].includes(
+                                    session.lastRunState ?? "",
+                                  )
+                                }
+                                onSelect={() => {
+                                  props.onNavigate();
+                                  void chat.deleteSession(session.id);
+                                }}
+                              >
+                                <IconTrash size={15} />
+                                <span>{t("Delete session")}</span>
+                              </Menu.Item>
+                            </Menu.Content>
+                          </Menu.Root>
                         </>
                       }
                     >
-                      <input
+                      <Input
                         ref={(element) => (renameInput = element)}
+                        size="sm"
                         class="session-rename"
                         value={editValue()}
                         aria-label={t("Rename session")}
@@ -343,57 +402,41 @@ export function Sidebar(props: SidebarProps) {
         </div>
 
         <div class="sidebar-foot">
-          <button
-            type="button"
-            class="sidebar-settings"
-            classList={{ active: props.settingsOpen }}
-            aria-current={props.settingsOpen ? "page" : undefined}
-            onClick={() => {
-              props.onNavigate();
-              props.onOpenSettings();
-            }}
+          <Show
+            when={props.modal}
+            fallback={
+              <Button
+                variant="ghost"
+                class="sidebar-settings"
+                classList={{ active: props.settingsOpen }}
+                aria-current={props.settingsOpen ? "page" : undefined}
+                onClick={() => {
+                  props.onNavigate();
+                  props.onOpenSettings();
+                }}
+              >
+                <IconSettings size={16} />
+                <span>{t("Settings")}</span>
+              </Button>
+            }
           >
-            <IconSettings size={16} />
-            <span>{t("Settings")}</span>
-          </button>
+            <button
+              type="button"
+              class="side-profile"
+              onClick={() => {
+                props.onNavigate();
+                props.onOpenSettings();
+              }}
+            >
+              <span class="side-avatar" aria-hidden="true">
+                φ
+              </span>
+              <span class="side-profile-name">Phi Agent</span>
+              <IconSettings size={18} />
+            </button>
+          </Show>
         </div>
       </div>
-
-      <Show when={menu()}>
-        {(current) => (
-          <FloatingMenu
-            anchor={current().anchor}
-            label={t("Session actions")}
-            header={{
-              title: current().session.title || t("New session"),
-              subtitle: t("Session"),
-              icon: <IconMessageSquare size={15} />,
-            }}
-            items={[
-              {
-                label: t("Rename"),
-                icon: <IconPencil size={15} />,
-                onSelect: () => startRename(current().session),
-              },
-              {
-                label: t("Delete session"),
-                icon: <IconTrash size={15} />,
-                danger: true,
-                disabled:
-                  chat.deletingSession() === current().session.id ||
-                  ["Scheduled", "Running", "WaitingApproval"].includes(
-                    current().session.lastRunState ?? "",
-                  ),
-                onSelect: () => {
-                  props.onNavigate();
-                  void chat.deleteSession(current().session.id);
-                },
-              },
-            ]}
-            onClose={() => setMenu(null)}
-          />
-        )}
-      </Show>
     </aside>
   );
 }

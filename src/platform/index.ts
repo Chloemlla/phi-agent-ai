@@ -6,7 +6,7 @@
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 
 type WindowHandle = ReturnType<typeof getCurrentWindow>;
 
@@ -53,6 +53,13 @@ export const platform = {
     }
   },
 
+  /** Paint the native window background behind the webview (theme changes). */
+  setWindowBackground(color: string): void {
+    const handle = windowHandle();
+    if (!handle || typeof handle.setBackgroundColor !== "function") return;
+    ignoreFailure(handle.setBackgroundColor(color));
+  },
+
   /** Subscribe to window resize events; resolves to an unsubscribe function. */
   async onWindowResized(handler: () => void): Promise<() => void> {
     const handle = windowHandle();
@@ -95,6 +102,11 @@ export const platform = {
 
   async openExternal(url: string): Promise<void> {
     await openUrl(url);
+  },
+
+  /** Reveal a file in the system file manager. Unsupported on mobile. */
+  async revealInFolder(path: string): Promise<void> {
+    await revealItemInDir(path);
   },
 
   async exitApp(): Promise<void> {

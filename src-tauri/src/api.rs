@@ -4,7 +4,11 @@ use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 
 use crate::app::AppStateHandle;
-use phi_contracts::auxiliary::ImageAsset;
+use phi_contracts::artifacts::ArtifactPreview;
+use phi_contracts::auxiliary::{
+    AuxiliaryRoleInput, AuxiliaryRoleView, DecisionConfigInput, DecisionResponse, DecisionStatus,
+    ImageAsset, ImageConfigInput, ImageStatus,
+};
 use phi_contracts::memory::{
     ForgetReport, ForgetSelector, MemoryAddOutcome, MemoryAddRequest, MemoryHit, MemoryListFilter,
     MemoryQuery, MemoryStats,
@@ -13,7 +17,7 @@ use phi_contracts::provider::{ModelSpec, ProviderInput, ProviderTestView, Provid
 use phi_domain::memory::{MemoryRecord, MemoryScope, SourceTrust};
 use phi_domain::view::SessionSummary;
 use phi_i18n as i18n;
-use phi_node::{Bootstrap, Node, SendResult, SessionDetail};
+use phi_node::{Bootstrap, Node, SendResult, SessionDetail, UiPreferences};
 
 /// Run disk- or database-heavy node work on the blocking pool. Tauri executes
 /// synchronous commands on the native event loop, so commands that touch the
@@ -66,6 +70,22 @@ pub async fn set_workspace(
     path: String,
 ) -> Result<String, String> {
     blocking(&state, move |node| node.set_workspace(&path)).await
+}
+
+#[tauri::command]
+pub async fn set_theme(
+    state: State<'_, AppStateHandle>,
+    theme: String,
+) -> Result<UiPreferences, String> {
+    blocking(&state, move |node| node.set_theme(&theme)).await
+}
+
+#[tauri::command]
+pub async fn set_send_key(
+    state: State<'_, AppStateHandle>,
+    send_key: String,
+) -> Result<UiPreferences, String> {
+    blocking(&state, move |node| node.set_send_key(&send_key)).await
 }
 
 #[tauri::command]
@@ -146,6 +166,24 @@ pub async fn image_asset_data_url(
 }
 
 #[tauri::command]
+pub async fn read_artifact(
+    state: State<'_, AppStateHandle>,
+    path: String,
+) -> Result<ArtifactPreview, String> {
+    blocking(&state, move |node| node.artifact_read(&path)).await
+}
+
+/// Absolute path of an existing workspace file; the shell reveals it in the
+/// platform file manager.
+#[tauri::command]
+pub async fn artifact_absolute_path(
+    state: State<'_, AppStateHandle>,
+    path: String,
+) -> Result<String, String> {
+    blocking(&state, move |node| node.artifact_absolute_path(&path)).await
+}
+
+#[tauri::command]
 pub async fn approve(
     state: State<'_, AppStateHandle>,
     approval_id: String,
@@ -219,6 +257,84 @@ pub async fn preview_models(
 pub async fn describe_models(app: AppHandle, model_ids: Vec<String>) -> Vec<ModelSpec> {
     let node = app.state::<AppStateHandle>().0.clone();
     blocking_value(node, move |node| node.describe_models(&model_ids)).await
+}
+
+// ─────────────────────────── optional model surfaces ────────────────────────
+
+#[tauri::command]
+pub async fn get_image_status(
+    state: State<'_, AppStateHandle>,
+) -> Result<Option<ImageStatus>, String> {
+    blocking(&state, |node| Ok(node.image_status())).await
+}
+
+#[tauri::command]
+pub async fn configure_image(
+    state: State<'_, AppStateHandle>,
+    input: ImageConfigInput,
+) -> Result<ImageStatus, String> {
+    blocking(&state, move |node| node.configure_image(input)).await
+}
+
+#[tauri::command]
+pub async fn get_decision_status(
+    state: State<'_, AppStateHandle>,
+) -> Result<Option<DecisionStatus>, String> {
+    blocking(&state, |node| Ok(node.decision_status())).await
+}
+
+#[tauri::command]
+pub async fn configure_decision(
+    state: State<'_, AppStateHandle>,
+    input: DecisionConfigInput,
+) -> Result<DecisionStatus, String> {
+    blocking(&state, move |node| node.configure_decision(input)).await
+}
+
+/// Send a fixed probe question so the settings page can verify endpoint,
+/// credential and model before the decision model sees real state.
+#[tauri::command]
+pub async fn test_decision(
+    state: State<'_, AppStateHandle>,
+    sample: String,
+) -> Result<DecisionResponse, String> {
+    state.0.test_decision(&sample).await
+}
+
+#[tauri::command]
+pub async fn list_auxiliary_roles(
+    state: State<'_, AppStateHandle>,
+) -> Result<Vec<AuxiliaryRoleView>, String> {
+    blocking(&state, |node| Ok(node.auxiliary_roles())).await
+}
+
+#[tauri::command]
+pub async fn set_auxiliary_role(
+    state: State<'_, AppStateHandle>,
+    role: String,
+    input: AuxiliaryRoleInput,
+) -> Result<AuxiliaryRoleView, String> {
+    blocking(&state, move |node| node.set_auxiliary_role(&role, input)).await
+}
+
+#[tauri::command]
+pub async fn clear_auxiliary_role(
+    state: State<'_, AppStateHandle>,
+    role: String,
+) -> Result<bool, String> {
+    blocking(&state, move |node| node.clear_auxiliary_role(&role)).await
+}
+
+/// Run post-turn auxiliary work (session title, due memory maintenance).
+/// Warnings are non-blocking and already journaled; the shell only needs to
+/// know the call finished.
+#[tauri::command]
+pub async fn settle_auxiliary(
+    state: State<'_, AppStateHandle>,
+    session_id: String,
+) -> Result<(), String> {
+    state.0.settle_auxiliary(&session_id).await;
+    Ok(())
 }
 
 // ─────────────────────────── memory (settings surface) ──────────────────────

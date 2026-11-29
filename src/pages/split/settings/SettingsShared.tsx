@@ -3,24 +3,40 @@
 // and icon language never drift between desktop and mobile.
 
 import { Show } from "solid-js";
-import { IconBrain, IconServer, IconSettings } from "../../../components/Icons";
+import { Button, Spinner } from "@rya-ui/solid";
+import {
+  IconBrain,
+  IconImage,
+  IconScale,
+  IconServer,
+  IconSettings,
+  IconSparkles,
+} from "../../../components/Icons";
 import { t } from "../../../i18n";
 import type { SettingsSectionId } from "../../../core/settings/schema";
 
 export function SettingsSectionIcon(props: { id: SettingsSectionId; size?: number }) {
   const size = () => props.size ?? 16;
   return (
-    <Show
-      when={props.id === "general"}
-      fallback={
-        <Show when={props.id === "providers"} fallback={<IconBrain size={size()} />}>
-          <IconServer size={size()} />
-        </Show>
-      }
-    >
+    <Show when={props.id === "general"} fallback={<SectionIcon id={props.id} size={size()} />}>
       <IconSettings size={size()} />
     </Show>
   );
+}
+
+function SectionIcon(props: { id: SettingsSectionId; size: number }) {
+  switch (props.id) {
+    case "providers":
+      return <IconServer size={props.size} />;
+    case "image":
+      return <IconImage size={props.size} />;
+    case "decision":
+      return <IconScale size={props.size} />;
+    case "auxiliary":
+      return <IconSparkles size={props.size} />;
+    default:
+      return <IconBrain size={props.size} />;
+  }
 }
 
 export function SettingsLeaveGuard(props: { onDiscard: () => void; onCancel: () => void }) {
@@ -28,12 +44,12 @@ export function SettingsLeaveGuard(props: { onDiscard: () => void; onCancel: () 
     <div class="draft-guard settings-leave-guard" role="alert">
       <span>{t("Discard unsaved changes?")}</span>
       <div class="draft-guard-actions">
-        <button type="button" class="btn danger" onClick={() => props.onDiscard()}>
+        <Button variant="destructive" onClick={() => props.onDiscard()}>
           {t("Discard")}
-        </button>
-        <button type="button" class="btn" onClick={() => props.onCancel()}>
+        </Button>
+        <Button variant="secondary" onClick={() => props.onCancel()}>
           {t("Cancel")}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -42,7 +58,7 @@ export function SettingsLeaveGuard(props: { onDiscard: () => void; onCancel: () 
 export function SettingsPaneLoading() {
   return (
     <div class="settings-pane-loading" role="status">
-      <span class="ring" aria-hidden="true" />
+      <Spinner size="sm" />
       <span>{t("Loading…")}</span>
     </div>
   );

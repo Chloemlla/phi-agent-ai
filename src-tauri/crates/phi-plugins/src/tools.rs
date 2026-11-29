@@ -8,18 +8,27 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use phi_contracts::SLOT_TOOL_PROVIDER;
+use phi_contracts::artifacts::ArtifactSummary;
 use phi_contracts::ports::{
     SandboxPort, SideEffect, ToolCall, ToolCapability, ToolContext, ToolDefinition, ToolOutput,
     ToolPort,
 };
 use phi_contracts::util::truncate_chars;
+use phi_domain::agent::AgentRole;
 use phi_i18n as i18n;
 use phi_kernel::lifecycle::{Plugin, PluginContext};
 use phi_kernel::registry::Contribution;
 
 pub(crate) mod tool_definition;
 
+use crate::artifact;
 use tool_definition::tool;
+
+/// Card metadata is decorative: cut at a character boundary without the
+/// truncation marker that tool-output text uses.
+fn clip_chars(value: &str, max_chars: usize) -> String {
+    value.chars().take(max_chars).collect()
+}
 
 pub struct BuiltinToolsPlugin {
     sandbox: Arc<dyn SandboxPort>,
@@ -87,6 +96,18 @@ impl ToolPort for BuiltinToolsPlugin {
                 vec![ToolCapability::WorkspaceWrite],
             ),
             tool(
+                "artifact_publish",
+                "Publish an existing file from the workspace into the conversation so the user can open it. Use it after creating a deliverable with fs_write (a report, document, page, table or data file), or for a project file the user should see. Text, Markdown and HTML artifacts open in a side panel; other files open in their folder. Mention the artifact in one short sentence instead of pasting its content.",
+                json!({
+                    "path": { "type": "string", "description": "File path relative to the workspace root" },
+                    "title": { "type": "string", "description": "Optional display title; defaults to the file name" },
+                    "description": { "type": "string", "description": "Optional one-line summary shown under the title" }
+                }),
+                vec!["path"],
+                SideEffect::None,
+                vec![ToolCapability::WorkspaceRead],
+            ),
+            tool(
                 "shell_exec",
                 "Run a shell command with the workspace as cwd. Read-only and project verification commands run without approval; other commands require human approval. Returns stdout/stderr and exit code.",
                 json!({
@@ -110,6 +131,7 @@ impl ToolPort for BuiltinToolsPlugin {
             "fs_list" => self.fs_list(&call.input, &ctx.workspace),
             "fs_read" => self.fs_read(&call.input, &ctx.workspace),
             "fs_write" => self.fs_write(&call.input, &ctx.workspace),
+            "artifact_publish" => self.artifact_publish(call, ctx),
             "shell_exec" => {
                 let command = call
                     .input
@@ -310,6 +332,51 @@ impl BuiltinToolsPlugin {
             ));
         }
         Ok(text)
+    }
+
+    fn artifact_publish(&self, call: &ToolCall, ctx: &ToolContext) -> Result<String, String> {
+        // Subagent threads are not rendered in the transcript, so a
+        // subagent-published artifact would be invisible to the user. The
+        // lead publishes on their behalf after collecting the reports.
+        if ctx.role != AgentRole::Lead {
+            return Err(i18n::t("Only the lead agent can publish artifacts"));
+        }
+        let requested = call
+            .input
+            .get("path")
+            .and_then(Value::as_str)
+            .ok_or_else(|| i18n::t("Missing path argument"))?;
+        let resolved = artifact::resolve(self.sandbox.as_ref(), &ctx.workspace, requested)?;
+        let title = call
+            .input
+            .get("title")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| clip_chars(value, 120))
+            .unwrap_or_else(|| resolved.name.clone());
+        let description = call
+            .input
+            .get("description")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| clip_chars(value, 300));
+        let summary = ArtifactSummary {
+            title,
+            path: requested.trim().to_string(),
+            name: resolved.name,
+            mime: resolved.mime,
+            kind: resolved.kind,
+            bytes: resolved.bytes,
+            description,
+        };
+        serde_json::to_string(&summary).map_err(|error| {
+            i18n::t_args(
+                "Failed to encode artifact metadata: {error}",
+                &[("error", error.to_string())],
+            )
+        })
     }
 
     fn fs_write(&self, args: &Value, workspace: &Path) -> Result<String, String> {

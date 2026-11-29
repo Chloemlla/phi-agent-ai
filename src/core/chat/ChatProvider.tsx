@@ -23,12 +23,14 @@ import {
   getSession,
   renameSession as renameSessionCommand,
   sendMessage,
+  settleAuxiliary,
 } from "../../bridge";
 import { errorText } from "../../errors";
 import { setLang, t } from "../../i18n";
 import { setPlatform } from "../../layout/environment";
 import { platform } from "../../platform";
 import { notify } from "../../ui/notifications";
+import { syncTheme } from "../../ui/theme";
 import { isActiveState } from "../../status";
 import type {
   Bootstrap,
@@ -37,6 +39,7 @@ import type {
   ProviderView,
   Run,
   SessionDetail,
+  UiPreferences,
 } from "../../types";
 import { activeProviderOf, useModelSelection } from "./modelSelection";
 import { prunePendingCalls, reuseMessages } from "./sessionStream";
@@ -44,6 +47,7 @@ import { usePhiStream } from "./usePhiStream";
 
 export interface ChatStore {
   boot: Accessor<Bootstrap | null>;
+  preferences: Accessor<UiPreferences | null>;
   detail: Accessor<SessionDetail | null>;
   currentId: Accessor<string | null>;
   now: Accessor<number>;
@@ -102,12 +106,16 @@ export function ChatProvider(props: { children: JSX.Element }) {
     currentRun: () => currentRun(),
     refresh: () => refresh(),
     notifyError,
+    // Titles and due memory maintenance are best-effort post-turn work; a
+    // failure stays in the node log and never blocks the conversation.
+    onRunSucceeded: scheduleSettle,
   });
   const { selection, updateSelection } = useModelSelection(boot);
 
   async function refresh() {
     const bootstrap = await getBootstrap();
     setLang(bootstrap.language);
+    syncTheme(bootstrap.preferences.theme);
     setPlatform(bootstrap.platform);
     setBoot(bootstrap);
     const id = currentId() ?? bootstrap.lastSessionId;
@@ -332,18 +340,42 @@ export function ChatProvider(props: { children: JSX.Element }) {
     }
   }
 
+  const settleTimers = new Map<string, number>();
+
+  /**
+   * Post-turn auxiliary work is best-effort. Subagent runs also succeed, so
+   * wait for the lead run's final settle before spending a model call on a
+   * title or memory maintenance.
+   */
+  function scheduleSettle(sessionId: string) {
+    const existing = settleTimers.get(sessionId);
+    if (existing !== undefined) window.clearTimeout(existing);
+    settleTimers.set(
+      sessionId,
+      window.setTimeout(() => {
+        settleTimers.delete(sessionId);
+        void settleAuxiliary(sessionId).catch(() => undefined);
+      }, 800),
+    );
+  }
+
   onMount(() => {
     void refresh().catch(notifyError);
     const ticker = window.setInterval(() => setNow(Date.now()), 1000);
     const stopStream = stream.start();
     onCleanup(() => {
       window.clearInterval(ticker);
+      for (const timer of settleTimers.values()) window.clearTimeout(timer);
+      settleTimers.clear();
       stopStream();
     });
   });
 
+  const preferences = () => boot()?.preferences ?? null;
+
   const store: ChatStore = {
     boot,
+    preferences,
     detail,
     currentId,
     now,

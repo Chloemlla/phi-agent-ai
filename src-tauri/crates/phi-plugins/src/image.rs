@@ -155,7 +155,9 @@ impl ImagePlugin {
             quality: config.quality.clone(),
             format: config.format.clone(),
             max_per_turn: config.max_per_turn,
+            max_bytes: config.max_bytes,
             egress_granted: config.egress_granted,
+            key_hint: config.api_key.as_ref().map(SecretRef::hint),
             reason,
         }
     }

@@ -3,6 +3,7 @@
 // touches the database directly.
 
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+import { Button, IconButton, Input, Select } from "@rya-ui/solid";
 import {
   addMemory as addMemoryCommand,
   forgetMemories,
@@ -14,7 +15,6 @@ import { t, tArgs, tPlural, lang } from "../i18n";
 import { errorText } from "../errors";
 import { IconCheck, IconSearch, IconTrash } from "../components/Icons";
 import { notify } from "../ui/notifications";
-import { Select } from "../ui/Select";
 import type { MemoryRecord, MemoryStats } from "../types";
 
 function scopeLabel(scope: MemoryRecord["scope"]): string {
@@ -264,7 +264,7 @@ export function MemoryPage(props: { onRefresh: () => Promise<void> }) {
 
       <section class="settings-section">
         <form class="settings-actions memory-form" onSubmit={addMemory}>
-          <input
+          <Input
             class="settings-input"
             value={fact()}
             onInput={(event) => setFact(event.currentTarget.value)}
@@ -276,34 +276,36 @@ export function MemoryPage(props: { onRefresh: () => Promise<void> }) {
             <Select
               aria-label={t("Scope")}
               value={scope()}
-              options={[
+              items={[
                 { value: "project", label: t("Project") },
                 { value: "user", label: t("User") },
               ]}
-              onChange={(value) => setScope(value as "user" | "project")}
+              onValueChange={(value) => {
+                if (value) setScope(value as "user" | "project");
+              }}
             />
           </div>
-          <button class="btn primary" type="submit" disabled={busy() || !fact().trim()}>
+          <Button variant="primary" type="submit" disabled={busy() || !fact().trim()}>
             {t("Add")}
-          </button>
+          </Button>
         </form>
 
         <form class="settings-actions memory-form" onSubmit={search}>
-          <input
+          <Input
             class="settings-input"
             value={query()}
             onInput={(event) => setQuery(event.currentTarget.value)}
             placeholder={t("Search memories")}
             aria-label={t("Search memories")}
           />
-          <button class="btn" type="submit" disabled={busy()}>
+          <Button variant="secondary" type="submit" disabled={busy()}>
             <IconSearch size={14} />
             {t("Search")}
-          </button>
+          </Button>
           <Show when={filtered() || query()}>
-            <button class="btn" type="button" onClick={clearSearch} disabled={busy()}>
+            <Button variant="secondary" type="button" onClick={clearSearch} disabled={busy()}>
               {t("Clear")}
-            </button>
+            </Button>
           </Show>
         </form>
       </section>
@@ -330,44 +332,47 @@ export function MemoryPage(props: { onRefresh: () => Promise<void> }) {
         </p>
       </Show>
 
-      <ul class="memory-list">
-        <For each={memories()}>
-          {(memory) => (
-            <li classList={{ "memory-item": true, inactive: memory.state !== "active" }}>
-              <div class="memory-fact">{memory.fact}</div>
-              <div class="memory-meta">
-                <span class="memory-badge scope">{scopeLabel(memory.scope)}</span>
-                <span class="memory-badge">{trustLabel(memory.sourceTrust)}</span>
-                <Show when={memory.state !== "active"}>
-                  <span class="memory-badge muted">{stateLabel(memory.state)}</span>
-                </Show>
-                <Show when={memory.redacted}>
-                  <span class="memory-badge warn">{t("Redacted")}</span>
-                </Show>
-                <span>
-                  {t("Confidence")} {Math.round(memory.confidence * 100)}%
-                </span>
-                <span>{formatTime(memory.recordedAt)}</span>
-              </div>
-              <button
-                classList={{
-                  "memory-forget": true,
-                  confirm: pendingDelete() === memory.id,
-                }}
-                type="button"
-                title={pendingDelete() === memory.id ? t("Confirm delete") : t("Delete")}
-                aria-label={pendingDelete() === memory.id ? t("Confirm delete") : t("Delete")}
-                disabled={busy()}
-                onClick={() => forget(memory)}
-              >
-                <Show when={pendingDelete() === memory.id} fallback={<IconTrash size={14} />}>
-                  <IconCheck size={14} />
-                </Show>
-              </button>
-            </li>
-          )}
-        </For>
-      </ul>
+      <Show when={memories().length > 0}>
+        <ul class="memory-list">
+          <For each={memories()}>
+            {(memory) => (
+              <li classList={{ "memory-item": true, inactive: memory.state !== "active" }}>
+                <div class="memory-fact">{memory.fact}</div>
+                <div class="memory-meta">
+                  <span class="memory-badge scope">{scopeLabel(memory.scope)}</span>
+                  <span class="memory-badge">{trustLabel(memory.sourceTrust)}</span>
+                  <Show when={memory.state !== "active"}>
+                    <span class="memory-badge muted">{stateLabel(memory.state)}</span>
+                  </Show>
+                  <Show when={memory.redacted}>
+                    <span class="memory-badge warn">{t("Redacted")}</span>
+                  </Show>
+                  <span>
+                    {t("Confidence")} {Math.round(memory.confidence * 100)}%
+                  </span>
+                  <span>{formatTime(memory.recordedAt)}</span>
+                </div>
+                <IconButton
+                  variant="ghost"
+                  class="memory-forget"
+                  classList={{
+                    confirm: pendingDelete() === memory.id,
+                  }}
+                  icon={
+                    <Show when={pendingDelete() === memory.id} fallback={<IconTrash size={14} />}>
+                      <IconCheck size={14} />
+                    </Show>
+                  }
+                  label={pendingDelete() === memory.id ? t("Confirm delete") : t("Delete")}
+                  title={pendingDelete() === memory.id ? t("Confirm delete") : t("Delete")}
+                  disabled={busy()}
+                  onClick={() => forget(memory)}
+                />
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
     </div>
   );
 }

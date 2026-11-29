@@ -9,6 +9,7 @@
 // draft so the provider list has no residue.
 
 import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { Button } from "@rya-ui/solid";
 import {
   listProviders,
   removeProvider,
@@ -18,7 +19,13 @@ import {
 } from "../bridge";
 import { t, tPlural } from "../i18n";
 import { errorText } from "../errors";
-import { IconArrowLeft, IconChevron, IconCircleAlert, IconPlus } from "../components/Icons";
+import {
+  IconArrowLeft,
+  IconChevron,
+  IconCircleAlert,
+  IconPlus,
+  IconServer,
+} from "../components/Icons";
 import { notify } from "../ui/notifications";
 import { ProviderEditor, protocolLabel } from "./ProviderEditor";
 import {
@@ -509,24 +516,24 @@ export function ProvidersPage(props: {
         when={mode() === "list"}
         fallback={
           <div class="provider-editor-view">
-            <button
-              type="button"
+            <Button
+              variant="ghost"
               class="settings-back provider-back"
               onClick={() => void requestExit()}
             >
               <IconArrowLeft size={16} />
               {t("Back")}
-            </button>
+            </Button>
             <Show when={pendingExit()}>
               <div class="draft-guard" role="alert">
                 <span>{t("Discard unsaved changes?")}</span>
                 <div class="draft-guard-actions">
-                  <button type="button" class="btn danger" onClick={() => void discardAndExit()}>
+                  <Button variant="destructive" onClick={() => void discardAndExit()}>
                     {t("Discard")}
-                  </button>
-                  <button type="button" class="btn" onClick={() => setPendingExit(false)}>
+                  </Button>
+                  <Button variant="secondary" onClick={() => setPendingExit(false)}>
                     {t("Cancel")}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </Show>
@@ -566,10 +573,10 @@ export function ProvidersPage(props: {
             </p>
           </div>
           <Show when={providers().length > 0}>
-            <button class="btn primary" type="button" onClick={() => void startNew()}>
+            <Button variant="primary" type="button" onClick={() => void startNew()}>
               <IconPlus size={15} />
               {t("Add provider")}
-            </button>
+            </Button>
           </Show>
         </div>
 
@@ -577,9 +584,8 @@ export function ProvidersPage(props: {
           <div class="inline-error page-error">
             <IconCircleAlert size={14} />
             <span>{loadError()}</span>
-            <button
-              type="button"
-              class="btn"
+            <Button
+              variant="secondary"
               onClick={() => {
                 setLoading(true);
                 void refreshList()
@@ -589,7 +595,7 @@ export function ProvidersPage(props: {
               }}
             >
               {t("Retry")}
-            </button>
+            </Button>
           </div>
         </Show>
 
@@ -602,10 +608,10 @@ export function ProvidersPage(props: {
                 <p class="hint">
                   {t("Add a provider to call a model. The agent cannot run without one.")}
                 </p>
-                <button class="btn primary" type="button" onClick={() => void startNew()}>
+                <Button variant="primary" type="button" onClick={() => void startNew()}>
                   <IconPlus size={15} />
                   {t("Add provider")}
-                </button>
+                </Button>
               </div>
             }
           >
@@ -618,6 +624,9 @@ export function ProvidersPage(props: {
                       class="provider-card"
                       onClick={() => openProvider(provider)}
                     >
+                      <span class="provider-card-icon" aria-hidden="true">
+                        <IconServer size={16} />
+                      </span>
                       <span class="provider-card-main">
                         <span class="provider-card-title">
                           <span class="provider-name" title={provider.name}>

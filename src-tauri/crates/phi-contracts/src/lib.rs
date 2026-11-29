@@ -4,6 +4,7 @@
 //! `phi-contracts` depends on `phi-domain`; plugin implementations depend on
 //! both. Nothing here may reference a concrete plugin or a shell type.
 
+pub mod artifacts;
 pub mod auxiliary;
 pub mod memory;
 pub mod ports;

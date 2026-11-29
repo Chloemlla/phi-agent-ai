@@ -28,6 +28,8 @@ pub(super) fn parse_memory(rest: &[String]) -> Result<Command, String> {
         "supersede" | "replace" => parse_memory_supersede(args),
         "forget" | "delete" => parse_memory_forget(args),
         "maintain" | "maintenance" => parse_memory_maintain(args),
+        "dream" | "dreams" => parse_memory_dream(args),
+        "dream-status" => Ok(Command::MemoryDreamStatus),
         "stats" => Ok(Command::MemoryStats),
         other => Err(i18n::t_args(
             "Unknown memory subcommand: {command}",
@@ -59,6 +61,52 @@ fn parse_memory_maintain(args: &[String]) -> Result<Command, String> {
     Ok(Command::MemoryMaintain {
         project_id,
         dry_run,
+    })
+}
+
+const DEFAULT_DREAM_TRANSCRIPTS: usize = 8;
+
+fn parse_memory_dream(args: &[String]) -> Result<Command, String> {
+    let mut apply = false;
+    let mut project_id = None;
+    let mut instructions = None;
+    let mut max_transcripts = DEFAULT_DREAM_TRANSCRIPTS;
+    let mut index = 0;
+    while index < args.len() {
+        if args[index] == "--status" {
+            return Ok(Command::MemoryDreamStatus);
+        } else if let Some(value) = take_flag(args, &mut index, "--project")? {
+            project_id = Some(value);
+        } else if let Some(value) = take_flag(args, &mut index, "--instructions")? {
+            instructions = Some(value);
+        } else if let Some(value) = take_flag(args, &mut index, "--max-transcripts")? {
+            max_transcripts = value.parse::<usize>().map_err(|_| {
+                i18n::t_args(
+                    "Invalid number for {flag}: {value}",
+                    &[
+                        ("flag", "--max-transcripts".to_string()),
+                        ("value", value.clone()),
+                    ],
+                )
+            })?;
+        } else if args[index] == "--apply" {
+            apply = true;
+            index += 1;
+        } else if args[index] == "--dry-run" {
+            apply = false;
+            index += 1;
+        } else {
+            return Err(i18n::t_args(
+                "Unknown argument: {arg}",
+                &[("arg", args[index].clone())],
+            ));
+        }
+    }
+    Ok(Command::MemoryDream {
+        project_id,
+        instructions,
+        apply,
+        max_transcripts,
     })
 }
 

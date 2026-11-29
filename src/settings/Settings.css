@@ -1,10 +1,6 @@
-@import "./styles/base-nav.css";
-@import "./styles/forms.css";
-@import "./styles/provider-list.css";
-@import "./styles/provider-editor.css";
-@import "./styles/model-picker.css";
-@import "./styles/editor-footer.css";
-@import "./styles/draft-guard-danger.css";
-@import "./styles/general.css";
+@import "./styles/layout.css";
+@import "./styles/mobile.css";
+@import "./styles/cards.css";
+@import "./styles/providers.css";
 @import "./styles/memory.css";
 @import "./styles/responsive.css";

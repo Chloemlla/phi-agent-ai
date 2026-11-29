@@ -2,8 +2,9 @@
 // mount on first visit and then stay mounted (hidden when inactive), so an
 // in-progress provider draft survives section switches in both views.
 
-import { Show, Suspense, lazy } from "solid-js";
+import { Show, Suspense, lazy, type JSX } from "solid-js";
 import type { SettingsSectionId } from "../../../core/settings/schema";
+import type { Bootstrap } from "../../../types";
 import { SettingsPaneLoading } from "./SettingsShared";
 
 const GeneralPage = lazy(() =>
@@ -11,6 +12,15 @@ const GeneralPage = lazy(() =>
 );
 const ProvidersPage = lazy(() =>
   import("../../../settings/ProvidersPage").then((module) => ({ default: module.ProvidersPage })),
+);
+const ImagePage = lazy(() =>
+  import("../../../settings/ImagePage").then((module) => ({ default: module.ImagePage })),
+);
+const DecisionPage = lazy(() =>
+  import("../../../settings/DecisionPage").then((module) => ({ default: module.DecisionPage })),
+);
+const AuxiliaryPage = lazy(() =>
+  import("../../../settings/AuxiliaryPage").then((module) => ({ default: module.AuxiliaryPage })),
 );
 const MemoryPage = lazy(() =>
   import("../../../settings/MemoryPage").then((module) => ({ default: module.MemoryPage })),
@@ -21,43 +31,67 @@ interface SettingsSectionsProps {
   visited: ReadonlySet<SettingsSectionId>;
   /** Hide every pane without unmounting them (mobile settings index). */
   hidden?: boolean;
-  workspace: string;
-  language: string;
+  bootstrap: Bootstrap | null;
   onRefresh: () => Promise<void>;
   onProvidersDirty: (dirty: boolean) => void;
 }
 
+function Pane(props: { visible: boolean; children: JSX.Element }) {
+  return (
+    <div class="settings-pane" hidden={!props.visible}>
+      <Suspense fallback={<SettingsPaneLoading />}>{props.children}</Suspense>
+    </div>
+  );
+}
+
 export function SettingsSections(props: SettingsSectionsProps) {
+  const visible = (id: SettingsSectionId) => props.section === id;
+  const boot = () => props.bootstrap;
+
   return (
     <div class="settings-panes" hidden={props.hidden}>
       <Show when={props.visited.has("general")}>
-        <div class="settings-pane" hidden={props.section !== "general"}>
-          <Suspense fallback={<SettingsPaneLoading />}>
-            <GeneralPage
-              workspace={props.workspace}
-              language={props.language}
-              onRefresh={props.onRefresh}
-            />
-          </Suspense>
-        </div>
+        <Pane visible={visible("general")}>
+          <GeneralPage
+            workspace={boot()?.workspace ?? ""}
+            language={boot()?.language ?? "en"}
+            preferences={boot()?.preferences ?? null}
+            nodeId={boot()?.nodeId ?? ""}
+            dataDir={boot()?.dataDir ?? ""}
+            version={boot()?.version ?? ""}
+            platform={boot()?.platform ?? ""}
+            onRefresh={props.onRefresh}
+          />
+        </Pane>
       </Show>
       <Show when={props.visited.has("providers")}>
-        <div class="settings-pane" hidden={props.section !== "providers"}>
-          <Suspense fallback={<SettingsPaneLoading />}>
-            <ProvidersPage
-              active={props.section === "providers" && !props.hidden}
-              onDirtyChange={props.onProvidersDirty}
-              onRefresh={props.onRefresh}
-            />
-          </Suspense>
-        </div>
+        <Pane visible={visible("providers")}>
+          <ProvidersPage
+            active={props.section === "providers" && !props.hidden}
+            onDirtyChange={props.onProvidersDirty}
+            onRefresh={props.onRefresh}
+          />
+        </Pane>
+      </Show>
+      <Show when={props.visited.has("image")}>
+        <Pane visible={visible("image")}>
+          <ImagePage />
+        </Pane>
+      </Show>
+      <Show when={props.visited.has("decision")}>
+        <Pane visible={visible("decision")}>
+          <DecisionPage />
+        </Pane>
+      </Show>
+      <Show when={props.visited.has("auxiliary")}>
+        <Pane visible={visible("auxiliary")}>
+          <AuxiliaryPage providers={boot()?.providers ?? []} />
+        </Pane>
       </Show>
       <Show when={props.visited.has("memory")}>
-        <div class="settings-pane" hidden={props.section !== "memory"}>
-          <Suspense fallback={<SettingsPaneLoading />}>
-            <MemoryPage onRefresh={props.onRefresh} />
-          </Suspense>
-        </div>
+        <Pane visible={visible("memory")}>
+          <MemoryPage onRefresh={props.onRefresh} />
+        </Pane>
       </Show>
     </div>
   );

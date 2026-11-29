@@ -1,7 +1,16 @@
-/* ─────────────────────────── app shell ─────────────────────────── */
+/* ─────────────────────────── app shell ───────────────────────────
+   The window is the body tone. The session rail sits directly on it; the
+   working surface is an inset canvas with a hairline and soft corners. */
+
+:root {
+  --titlebar-h: 40px;
+  --canvas-gap: 8px;
+  --canvas-radius: 12px;
+  --rail-w: 264px;
+}
 
 :root[data-shell="mobile"] {
-  --titlebar-h: calc(48px + env(safe-area-inset-top, 0px));
+  --titlebar-h: calc(52px + env(safe-area-inset-top, 0px));
 }
 
 .app {
@@ -10,7 +19,7 @@
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
-  background: var(--bg-app);
+  background: var(--rya-color-background-body);
 }
 
 .shell {
@@ -18,10 +27,14 @@
   min-height: 0;
   display: flex;
   position: relative;
+  padding: 0 var(--canvas-gap) var(--canvas-gap) 0;
+  transition: padding-left var(--rya-motion-duration-move) var(--rya-ease-move);
 }
 
-.shell--settings .main {
-  height: 100%;
+.shell.rail-collapsed,
+.shell--settings,
+.app.drawer-mode .shell {
+  padding-left: var(--canvas-gap);
 }
 
 .main {
@@ -30,9 +43,18 @@
   min-width: 0;
   min-height: 0;
   display: flex;
+  overflow: hidden;
+  border: 1px solid var(--rya-color-border);
+  border-radius: var(--canvas-radius);
+  background: var(--rya-color-background-surface);
+  box-shadow: 0 1px 2px var(--rya-color-shadow);
 }
 
-/* ─────────────────────────── desktop title bar ─────────────────────────── */
+.shell--settings .main {
+  height: 100%;
+}
+
+/* ─────────────────────────── title bar ─────────────────────────── */
 
 .titlebar {
   flex: none;
@@ -41,9 +63,7 @@
   height: var(--titlebar-h);
   display: flex;
   align-items: stretch;
-  gap: 0;
-  background: var(--bg-app);
-  border-bottom: 1px solid var(--border-softer);
+  background: var(--rya-color-background-body);
   user-select: none;
   app-region: drag;
   -webkit-app-region: drag;
@@ -58,60 +78,60 @@
   display: flex;
   height: 100%;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   flex: none;
-  padding: 0 14px;
+  padding: 0 16px;
   app-region: drag;
   -webkit-app-region: drag;
 }
 
 .brand-mark {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   display: grid;
   place-items: center;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 14px;
+  border-radius: 7px;
+  background: var(--rya-color-background-inverted);
+  color: var(--rya-color-on-accent);
+  font-size: 0.8125rem;
   font-weight: 700;
   line-height: 1;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rya-color-on-accent) 12%, transparent);
 }
 
 .brand-name {
-  font-size: var(--text-md);
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.1px;
-  color: var(--text-primary);
+  letter-spacing: -0.005em;
+  color: var(--rya-color-text-primary);
   white-space: nowrap;
 }
 
-/* macOS traffic lights keep their native left position. */
 .win-controls.mac {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: none;
-  padding: 0 4px 0 14px;
+  padding: 0 2px 0 16px;
   app-region: no-drag;
   -webkit-app-region: no-drag;
 }
 
 .mac-dot {
-  width: 20px;
-  height: 20px;
+  width: 14px;
+  height: 14px;
   display: grid;
   place-items: center;
-  border-radius: 99px;
+  border-radius: var(--rya-radius-full);
 }
 
 .mac-dot::before {
   content: "";
   width: 12px;
   height: 12px;
-  border-radius: 99px;
-  background: var(--border-strong);
-  transition: filter var(--dur-fast) var(--ease);
+  border-radius: var(--rya-radius-full);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.12);
+  transition: filter var(--rya-motion-duration-feedback) var(--rya-ease-standard);
 }
 
 .mac-dot.close::before {
@@ -127,15 +147,12 @@
 }
 
 .mac-dot:hover::before {
-  filter: brightness(0.9);
+  filter: brightness(0.88);
 }
 
-/* Windows/Linux caption buttons fill the title bar height, so their hover
-   surface covers the whole strip no matter how short the bar gets. */
 .caption-controls {
   display: flex;
   align-items: stretch;
-  align-self: stretch;
   flex: none;
   height: 100%;
   app-region: no-drag;
@@ -147,23 +164,20 @@
   height: 100%;
   display: grid;
   place-items: center;
-  color: var(--text-secondary);
+  color: var(--rya-color-icon-secondary);
   background: transparent;
-  border-radius: 0;
   transition:
-    background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
-  app-region: no-drag;
-  -webkit-app-region: no-drag;
+    background-color var(--rya-motion-duration-feedback) var(--rya-ease-standard),
+    color var(--rya-motion-duration-feedback) var(--rya-ease-standard);
 }
 
 .caption-btn:hover {
-  background: rgba(28, 34, 40, 0.06);
-  color: var(--text-primary);
+  background: var(--rya-color-overlay-hover);
+  color: var(--rya-color-text-primary);
 }
 
 .caption-btn:active {
-  background: rgba(28, 34, 40, 0.1);
+  background: var(--rya-color-overlay-pressed);
 }
 
 .caption-btn.close:hover {
@@ -176,7 +190,21 @@
   color: #ffffff;
 }
 
-/* ─────────────────────────── mobile app bar ─────────────────────────── */
+/* ─────────────────────────── mobile ─────────────────────────── */
+
+.app.mobile {
+  background: var(--rya-color-background-surface);
+}
+
+.app.mobile .shell {
+  padding: 0;
+}
+
+.app.mobile .main {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
 
 .mobile-bar {
   flex: none;
@@ -185,10 +213,10 @@
   height: var(--titlebar-h);
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   padding: env(safe-area-inset-top, 0px) 8px 0;
-  background: var(--bg-app);
-  border-bottom: 1px solid var(--border-softer);
+  background: var(--rya-color-background-surface);
+  border-bottom: 1px solid var(--rya-color-border);
   user-select: none;
 }
 
@@ -197,66 +225,25 @@
 }
 
 .mobile-bar .brand-name {
-  font-size: var(--text-lg);
+  font-size: 1rem;
 }
 
 .mobile-bar-spacer {
   flex: 1;
 }
 
-/* ─────────────────────────── shared controls ─────────────────────────── */
+/* ─────────────────────────── rail reveal ─────────────────────────── */
 
-.icon-btn {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--r-sm);
-  color: var(--text-secondary);
-  transition:
-    background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
-  app-region: no-drag;
-  -webkit-app-region: no-drag;
-}
-
-.icon-btn:hover {
-  background: var(--bg-subtle);
-  color: var(--text-primary);
-}
-
-.icon-btn.active {
-  background: var(--bg-subtle);
-  color: var(--text-primary);
-}
-
-/* Floating reveal control when the rail is collapsed or the drawer is closed. */
 .shell-reveal {
   position: absolute;
   top: 10px;
-  left: 12px;
+  left: 10px;
   z-index: 20;
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  box-shadow: var(--shadow-sm);
-  color: var(--text-secondary);
-  transition:
-    background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease);
+  color: var(--rya-color-icon-secondary);
 }
 
-.shell-reveal:hover {
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-hover);
+.shell-reveal:hover:not(:disabled) {
+  color: var(--rya-color-text-primary);
 }
 
 /* Status dots shared by session rows and embedded status surfaces. */
@@ -265,47 +252,48 @@
   flex: none;
   width: 6px;
   height: 6px;
-  border-radius: 99px;
-  background: var(--text-faint);
+  border-radius: var(--rya-radius-full);
+  background: var(--rya-color-border-strong);
 }
 
 .dot.tone-live {
-  background: var(--accent);
-  animation: pulse 1.8s var(--ease) infinite;
+  background: var(--rya-color-icon-accent);
+  animation: pulse 1.6s var(--rya-ease-standard) infinite;
 }
 
 .dot.tone-ok {
-  background: var(--ok);
+  background: var(--rya-color-icon-success);
 }
 
 .dot.tone-warn {
-  background: var(--warn);
+  background: var(--rya-color-warning);
 }
 
 .dot.tone-danger {
-  background: var(--danger);
+  background: var(--rya-color-error);
 }
 
 .dot.tone-idle {
-  background: var(--border-strong);
+  background: var(--rya-color-border-emphasized);
 }
 
-/* Desktop drawer mode and a collapsed rail leave the first transcript line
-   room for the reveal button. Mobile has its own app-bar button, so it keeps
-   the normal transcript padding. */
 .app.drawer-mode:not(.mobile) .transcript,
 .shell.rail-collapsed .transcript {
   padding-top: 56px;
 }
 
-@media (pointer: coarse) {
-  .icon-btn {
-    width: 44px;
-    height: 44px;
-  }
+.settings-route-loading {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--rya-color-text-secondary);
+}
 
+@media (pointer: coarse) {
   .shell-reveal {
-    width: 44px;
-    height: 44px;
+    min-inline-size: 44px;
+    min-block-size: 44px;
   }
 }

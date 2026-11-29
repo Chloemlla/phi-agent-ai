@@ -1,4 +1,4 @@
-/* ─────────────────────────── model + thinking selectors ─────────────────────────── */
+/* ── model selector ─────────────────────────────────────────────────────── */
 
 .model-picker {
   display: flex;
@@ -8,29 +8,81 @@
   gap: 2px;
 }
 
-.model-picker .ui-select {
-  width: auto;
+.model-picker-field {
   flex: none;
-}
-
-.model-select {
   min-width: 0;
 }
 
-.model-select .ui-select-trigger {
-  max-width: min(228px, 46vw);
+/* Composer chip: the shared field frame is suppressed for inline use. */
+.model-picker .rya-select__trigger,
+.model-picker .rya-select__trigger:hover:not(:focus-within):not([data-disabled]),
+.model-picker .rya-select__trigger:focus-within {
+  block-size: max(var(--rya-size-element-sm), 1lh);
+  padding-inline: var(--rya-space-2);
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--rya-color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: var(--rya-font-weight-medium);
 }
 
-.thinking-select .ui-select-trigger {
-  max-width: 132px;
+.model-picker .rya-select__trigger:hover:not([data-disabled]),
+.model-picker .rya-select__trigger[data-state="open"] {
+  background-color: var(--rya-color-overlay-hover);
+  color: var(--rya-color-text-primary);
 }
 
-.model-select .ui-select-value {
-  font-weight: 500;
+/* Content-sized chip: the chevron sits next to the model name. Nothing
+   follows it in the left group, so a model change never shifts layout. */
+.model-select .rya-select__trigger {
+  inline-size: auto;
+  max-inline-size: min(260px, 46vw);
+  gap: 6px;
+  padding-inline: 10px 8px;
+  border-radius: var(--rya-radius-full);
 }
 
-.thinking-select .ui-select-value {
-  color: var(--text-muted);
+.model-select .rya-select__value {
+  font-weight: var(--rya-font-weight-medium);
+}
+
+/* The portaled list is one step smaller than the default overlay type so it
+   matches the compact trigger instead of towering over the composer. It is a
+   little wider than the fixed trigger so the effort stepper never crowds. */
+.model-menu {
+  min-inline-size: 0;
+  inline-size: max-content;
+  max-inline-size: min(280px, calc(100vw - var(--rya-space-6)));
+  font-size: 0.875rem;
+}
+
+.model-menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rya-space-4);
+  min-block-size: var(--rya-size-element-sm);
+  padding-block: var(--rya-space-1);
+}
+
+.model-menu-label {
+  color: var(--rya-color-text-secondary);
+  font-weight: var(--rya-font-weight-medium);
+}
+
+.model-effort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.model-effort-value {
+  min-inline-size: 3.25rem;
+  color: var(--rya-color-text-primary);
+  font-weight: var(--rya-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .model-picker-empty {
@@ -38,9 +90,9 @@
   min-width: 0;
   height: 30px;
   align-items: center;
-  padding: 0 var(--sp-2);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
+  padding: 0 var(--rya-space-2);
+  color: var(--rya-color-text-secondary);
+  font-size: var(--rya-text-supporting-size);
   white-space: nowrap;
 }
 
@@ -49,11 +101,7 @@
 }
 
 @media (max-width: 760px) {
-  .model-select .ui-select-trigger {
-    max-width: 44vw;
-  }
-
-  .thinking-select .ui-select-trigger {
-    max-width: 110px;
+  .model-select .rya-select__trigger {
+    inline-size: 44vw;
   }
 }

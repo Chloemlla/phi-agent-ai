@@ -15,6 +15,11 @@ pub struct AppConfig {
     pub workspace: Option<String>,
     /// BCP 47 tag such as `en` or `zh-CN`. Missing means "detect".
     pub language: Option<String>,
+    /// UI theme preference: `system`, `light` or `dark`. Missing means
+    /// "system".
+    pub theme: Option<String>,
+    /// Composer send behavior: `enter` or `mod_enter`. Missing means `enter`.
+    pub send_key: Option<String>,
 }
 
 pub struct ConfigStore {

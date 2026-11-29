@@ -6,11 +6,11 @@
 // token split is estimated from the character counts the backend journals;
 // the estimate is labelled in the panel instead of being presented as exact.
 
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show, type JSX } from "solid-js";
+import { Popover } from "@rya-ui/solid";
 import { formatCompactTokens } from "../format";
 import { t } from "../i18n";
 import type { ContextUsageView } from "../types";
-import { Alt } from "./Alt";
 import { IconChevron } from "./Icons";
 
 function clampPercent(value: number): number {
@@ -204,22 +204,31 @@ export function ContextMeter(props: { usage: ContextUsageView | null }) {
   );
 
   return (
-    <Alt content={panel} class="alt-bubble--context" clickToOpen interactive delay={120}>
-      <button
-        type="button"
-        class="context-ring"
-        data-tone={tone()}
-        aria-haspopup="dialog"
-        aria-label={
-          hasUsage() ? `${t("Context usage")} ${formatPercent(percent())}` : t("Context usage")
-        }
-        title={t("Context usage")}
-        style={{
-          "--context-progress": `${(percent() ?? 0) * 3.6}deg`,
-        }}
-      >
-        <span class="context-ring-value">{ringLabel()}</span>
-      </button>
-    </Alt>
+    <Popover.Root positioning={{ placement: "top-end", gutter: 10 }}>
+      <Popover.Trigger>
+        {(triggerProps) => (
+          <button
+            // rya-ui's dependency tree carries its own solid-js type identity;
+            // cast across it.
+            {...(triggerProps() as unknown as JSX.ButtonHTMLAttributes<HTMLButtonElement>)}
+            type="button"
+            class="context-ring"
+            data-tone={tone()}
+            aria-label={
+              hasUsage() ? `${t("Context usage")} ${formatPercent(percent())}` : t("Context usage")
+            }
+            title={t("Context usage")}
+            style={{
+              "--context-progress": `${(percent() ?? 0) * 3.6}deg`,
+            }}
+          >
+            <span class="context-ring-value">{ringLabel()}</span>
+          </button>
+        )}
+      </Popover.Trigger>
+      <Popover.Content aria-label={t("Context usage")} class="context-popover">
+        {panel}
+      </Popover.Content>
+    </Popover.Root>
   );
 }

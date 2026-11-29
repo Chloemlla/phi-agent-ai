@@ -4,6 +4,7 @@
 // squeezed desktop rail.
 
 import { For, Show } from "solid-js";
+import { IconButton } from "@rya-ui/solid";
 import { IconChevron, IconChevronLeft } from "../../../components/Icons";
 import {
   settingsGroupsFor,
@@ -12,6 +13,7 @@ import {
   type SettingsSectionId,
 } from "../../../core/settings/schema";
 import { t } from "../../../i18n";
+import type { Bootstrap } from "../../../types";
 import { SettingsLeaveGuard, SettingsSectionIcon } from "./SettingsShared";
 import { SettingsSections } from "./SettingsSections";
 
@@ -25,8 +27,7 @@ interface MobileSettingsProps {
   onBack: () => void;
   onDiscardLeave: () => void;
   onCancelLeave: () => void;
-  workspace: string;
-  language: string;
+  bootstrap: Bootstrap | null;
   onRefresh: () => Promise<void>;
   onProvidersDirty: (dirty: boolean) => void;
 }
@@ -41,15 +42,13 @@ export function MobileSettings(props: MobileSettingsProps) {
       <Show when={props.mobileSection === null}>
         <div class="mobile-settings-index">
           <header class="mobile-settings-head">
-            <button
-              type="button"
-              class="icon-btn"
-              aria-label={t("Back to chat")}
+            <IconButton
+              variant="ghost"
+              icon={<IconChevronLeft size={20} />}
+              label={t("Back to chat")}
               title={t("Back to chat")}
               onClick={() => props.onBack()}
-            >
-              <IconChevronLeft size={20} />
-            </button>
+            />
             <h1>{t("Settings")}</h1>
           </header>
 
@@ -92,15 +91,13 @@ export function MobileSettings(props: MobileSettingsProps) {
 
       <div class="mobile-settings-detail" hidden={props.mobileSection === null}>
         <header class="mobile-settings-head">
-          <button
-            type="button"
-            class="icon-btn"
-            aria-label={t("Back to settings")}
+          <IconButton
+            variant="ghost"
+            icon={<IconChevronLeft size={20} />}
+            label={t("Back to settings")}
             title={t("Back to settings")}
             onClick={() => props.onCloseSection()}
-          >
-            <IconChevronLeft size={20} />
-          </button>
+          />
           <span class="mobile-settings-crumb">{t("Settings")}</span>
           <span class="mobile-settings-title">{current() ? t(current()!.label) : ""}</span>
         </header>
@@ -112,8 +109,7 @@ export function MobileSettings(props: MobileSettingsProps) {
             section={props.section}
             visited={props.visited}
             hidden={props.mobileSection === null}
-            workspace={props.workspace}
-            language={props.language}
+            bootstrap={props.bootstrap}
             onRefresh={props.onRefresh}
             onProvidersDirty={props.onProvidersDirty}
           />

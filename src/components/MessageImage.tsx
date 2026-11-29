@@ -4,6 +4,7 @@
 // and later in the transcript.
 
 import { Show, createResource, createSignal } from "solid-js";
+import { Spinner } from "@rya-ui/solid";
 import { imageAssetDataUrl } from "../bridge";
 import { t } from "../i18n";
 import { IconImageOff } from "./Icons";
@@ -53,7 +54,7 @@ export function MessageImage(props: {
             role="img"
             aria-label={unavailable() ? t("Image unavailable") : t("Loading…")}
           >
-            <Show when={unavailable()} fallback={<span class="ring" aria-hidden="true" />}>
+            <Show when={unavailable()} fallback={<Spinner size="sm" />}>
               <IconImageOff size={18} />
             </Show>
           </span>

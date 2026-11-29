@@ -16,7 +16,7 @@ use ts_rs::TS;
 // ─────────────────────────── image generation ───────────────────────────
 
 /// Full replacement input for `image.json`.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ImageConfigInput {
     pub enabled: bool,
@@ -34,7 +34,7 @@ pub struct ImageConfigInput {
     pub egress_granted: bool,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ImageStatus {
     pub configured: bool,
@@ -47,7 +47,11 @@ pub struct ImageStatus {
     pub quality: Option<String>,
     pub format: String,
     pub max_per_turn: u32,
+    pub max_bytes: u64,
     pub egress_granted: bool,
+    /// Redacted credential reference; safe to show in settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_hint: Option<String>,
     /// Localized reason when the surface is not ready.
     pub reason: Option<String>,
 }
@@ -118,7 +122,7 @@ pub trait ImagePort: Send + Sync {
 
 // ─────────────────────────── typed decisions ───────────────────────────
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DecisionConfigInput {
     pub enabled: bool,
@@ -137,7 +141,7 @@ pub struct DecisionConfigInput {
     pub egress_granted: bool,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DecisionStatus {
     pub configured: bool,
@@ -153,6 +157,9 @@ pub struct DecisionStatus {
     pub compaction_threshold: f32,
     pub compaction_min_chars: usize,
     pub egress_granted: bool,
+    /// Redacted credential reference; safe to show in settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_hint: Option<String>,
     pub reason: Option<String>,
 }
 
@@ -184,7 +191,7 @@ pub struct DecisionRequest {
     pub run_id: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum DecisionAnswer {
     Noul {
@@ -202,7 +209,7 @@ pub enum DecisionAnswer {
     },
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DecisionResponse {
     pub call_id: String,
@@ -248,7 +255,7 @@ pub const AUX_SUMMARIZER: &str = "summarizer";
 
 pub const AUX_ROLES: &[&str] = &[AUX_SESSION_TITLE, AUX_MEMORY_MAINTENANCE, AUX_SUMMARIZER];
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AuxiliaryRoleInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -259,7 +266,7 @@ pub struct AuxiliaryRoleInput {
     pub egress_granted: bool,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AuxiliaryRoleView {
     pub role: String,
@@ -275,7 +282,7 @@ pub struct AuxiliaryRoleView {
     pub reason: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct MaintenanceProposalView {
     pub op: String,
@@ -302,8 +309,68 @@ pub struct SettleReport {
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub maintenance: Option<MaintenanceReport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dream: Option<DreamReport>,
     #[serde(default)]
     pub warnings: Vec<String>,
+}
+
+// ─────────────────────────── dreaming ───────────────────────────
+
+/// One offline consolidation ("dream") over the active memory and recent
+/// session transcripts.
+///
+/// A dream never modifies its inputs. It writes a new generation under
+/// `<data-dir>/memory/dreams/<dream_id>/` and reports what adopting that
+/// generation would change. `apply` performs the safe operations and moves the
+/// `current` pointer; it still never deletes a memory record.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DreamReport {
+    pub dream_id: String,
+    pub trigger: String,
+    /// `ready`, `failed-partial` or `skipped`.
+    pub status: String,
+    pub applied: bool,
+    /// Absolute path of the new generation directory.
+    pub store_path: String,
+    pub generation: u64,
+    pub input_facts: u64,
+    pub input_transcripts: u64,
+    pub operations: u64,
+    pub merged: u64,
+    pub superseded: u64,
+    pub corrected: u64,
+    pub invalidated: u64,
+    pub distilled: u64,
+    pub promoted: u64,
+    /// Stubs written because entries were merged or superseded.
+    pub stubs: u64,
+    /// Previous-generation stubs resolved by this generation.
+    pub swept: u64,
+    pub applied_operations: u64,
+    pub pending: Vec<MaintenanceProposalView>,
+    #[serde(default)]
+    pub skipped: Vec<String>,
+    #[serde(default)]
+    pub warnings: Vec<String>,
+}
+
+/// Last dream state for the settings page and the CLI.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DreamStatusView {
+    pub ready: bool,
+    pub due: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_dream_at: Option<String>,
+    pub last_generation: u64,
+    pub last_status: String,
+    pub last_fact_count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_store_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 #[async_trait]
@@ -335,4 +402,23 @@ pub trait AuxiliaryPort: Send + Sync {
         trigger: &str,
         cancel: CancellationToken,
     ) -> Result<MaintenanceReport, String>;
+
+    // ── dreaming (offline memory consolidation) ──
+    fn dream_ready(&self) -> bool;
+    fn dream_status(&self) -> DreamStatusView;
+    /// True when a background dream is due: the maintenance role is ready, the
+    /// active fact count grew past the threshold, and the success cooldown has
+    /// elapsed. Runs on the shell's settle path, never on a timer thread.
+    fn dream_due(&self) -> bool;
+    /// Consolidate memory and recent transcripts into a new generation. The
+    /// input store is never modified; `apply` adopts the safe operations.
+    async fn dream_memory(
+        &self,
+        project_id: Option<String>,
+        instructions: Option<String>,
+        apply: bool,
+        trigger: &str,
+        max_transcripts: usize,
+        cancel: CancellationToken,
+    ) -> Result<DreamReport, String>;
 }

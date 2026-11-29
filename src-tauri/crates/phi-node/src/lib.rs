@@ -5,4 +5,4 @@
 
 pub mod node;
 
-pub use node::{Bootstrap, Node, NodeConfig, SendResult, SessionDetail, compose};
+pub use node::{Bootstrap, Node, NodeConfig, SendResult, SessionDetail, UiPreferences, compose};

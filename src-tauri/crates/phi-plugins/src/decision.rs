@@ -136,6 +136,7 @@ impl DecisionPlugin {
             compaction_threshold: config.compaction_threshold,
             compaction_min_chars: config.compaction_min_chars,
             egress_granted: config.egress_granted,
+            key_hint: config.api_key.as_ref().map(SecretRef::hint),
             reason,
         }
     }

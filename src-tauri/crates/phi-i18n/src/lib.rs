@@ -102,6 +102,12 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "… (truncated)" => "…（已截断）",
         "New session" => "新会话",
         "Unknown language {lang}; expected en or zh-CN" => "未知语言 {lang}；可选 en 或 zh-CN",
+        "Unknown theme {theme}; expected system, light or dark" => {
+            "未知主题 {theme}；可选 system、light 或 dark"
+        }
+        "Unknown send key {key}; expected enter or mod_enter" => {
+            "未知发送键 {key}；可选 enter 或 mod_enter"
+        }
         "Unable to locate the application data directory: {error}" => {
             "无法定位应用数据目录：{error}"
         }
@@ -141,6 +147,17 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Write failed: {error}" => "写入失败：{error}",
         "Wrote {path} ({bytes} bytes). {note}" => "已写入 {path}（{bytes} 字节）。{note}",
 
+        // Artifacts
+        "File not found: {path}" => "文件不存在：{path}",
+        "Only the lead agent can publish artifacts" => "只有主 Agent 可以发布文件",
+        "Failed to encode artifact metadata: {error}" => "生成文件信息失败：{error}",
+        "This file is not a text artifact and cannot be previewed" => {
+            "该文件不是文本文件，无法预览"
+        }
+        "This file type cannot be previewed; open its folder instead" => {
+            "该文件类型不支持预览，请打开它所在的文件夹"
+        }
+
         // Session
         "The process restarted while an approval was pending; the action was not executed. Review it and send the request again." => {
             "进程重启前正在等待审批，动作尚未执行。请核对后重新发起。"
@@ -166,6 +183,7 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "API key is empty" => "API Key 为空",
 
         // Sandbox
+        "Sandbox is not available" => "沙箱不可用",
         "Workspace is not available: {error}" => "工作区不可用：{error}",
         "Access outside the workspace is denied" => "拒绝访问工作区之外的路径",
         "Invalid path" => "路径非法",
@@ -674,6 +692,51 @@ fn zh(msgid: &str) -> Option<&'static str> {
         }
         "Memory store is not available" => "记忆存储不可用",
         "Session title is empty" => "会话标题为空",
+
+        // Dreaming (offline memory consolidation)
+        "The memory consolidation model returned no JSON object" => {
+            "记忆巩固模型没有返回 JSON 对象"
+        }
+        "The memory consolidation model returned incomplete JSON" => {
+            "记忆巩固模型返回了不完整的 JSON"
+        }
+        "The memory consolidation response is not valid JSON: {error}" => {
+            "记忆巩固响应不是有效 JSON：{error}"
+        }
+        "A dream operation has no op field" => "梦整理操作缺少 op 字段",
+        "A dream operation has an empty fact" => "梦整理操作的事实为空",
+        "A dream operation fact is too long" => "梦整理操作的事实过长",
+        "A dream merge references unknown ids" => "梦整理 merge 引用了未知 id",
+        "A dream supersede references an unknown id" => "梦整理 supersede 引用了未知 id",
+        "A dream correction references an unknown id" => "梦整理 correct 引用了未知 id",
+        "A dream invalidation references an unknown id" => "梦整理 invalidate 引用了未知 id",
+        "A distilled fact needs the user or project scope" => {
+            "提炼出的事实只能使用 user 或 project 作用域"
+        }
+        "Unknown dream operation: {op}" => "未知梦整理操作：{op}",
+        "The dream exceeded the operation limit" => "本次梦整理超过了操作数量上限",
+        "The dream exceeded the distilled fact limit" => "本次梦整理超过了提炼事实数量上限",
+        "A merge references a fact that was already consumed" => {
+            "merge 引用了已被其他操作消费的事实"
+        }
+        "A supersede references a fact that was already consumed" => {
+            "supersede 引用了已被其他操作消费的事实"
+        }
+        "An invalidation references a fact that was already consumed" => {
+            "invalidate 引用了已被其他操作消费的事实"
+        }
+        "A supersede did not change the fact" => "supersede 没有改变事实内容",
+        "Failed to create the dream store: {error}" => "无法创建梦整理存储：{error}",
+        "Failed to write the dream store: {error}" => "无法写入梦整理存储：{error}",
+        "Failed to write the dream pointer: {error}" => "无法写入梦整理指针：{error}",
+        "A dream merge references an unknown fact" => "梦整理 merge 引用了未知事实",
+        "A dream supersede references an unknown fact" => "梦整理 supersede 引用了未知事实",
+        "A dream {op} matched an existing fact: {id}" => "梦整理 {op} 命中了已有事实：{id}",
+        "Applied" => "已应用",
+        "Memory was forgotten, but the dream store could not be removed: {error}" => {
+            "记忆已遗忘，但梦整理存储无法删除：{error}"
+        }
+        "Failed to record the context compaction: {error}" => "无法记录上下文压缩：{error}",
 
         // Optional-surface CLI
         "image requires a subcommand: configure, show, generate, list or delete" => {

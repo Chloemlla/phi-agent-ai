@@ -166,6 +166,47 @@ pub enum DomainEvent {
         pending: u64,
         reason: String,
     },
+    MemoryDreamStarted {
+        dream_id: String,
+        trigger: String,
+        dry_run: bool,
+        batch_size: u64,
+        transcript_count: u64,
+    },
+    MemoryDreamProposed {
+        dream_id: String,
+        operation_count: u64,
+        kinds: Vec<String>,
+    },
+    MemoryDreamCompleted {
+        dream_id: String,
+        generation: u64,
+        status: String,
+        applied: u64,
+        pending: u64,
+        stubs: u64,
+        swept: u64,
+        store_path: String,
+    },
+    /// Metadata-only record of a layered context compaction. The full
+    /// transcript stays in the session journal; bucket counts describe the
+    /// Remember/Fix/Forget resume brief that replaced the compacted spans.
+    ContextCompacted {
+        run_id: String,
+        step_id: String,
+        trigger: String,
+        budget_chars: u64,
+        before_chars: u64,
+        after_chars: u64,
+        duplicate_results: u64,
+        repeated_failures: u64,
+        truncated_errors: u64,
+        compressed_outputs: u64,
+        dropped_thinking: u64,
+        remember: u64,
+        fix: u64,
+        forget: u64,
+    },
 
     // ── run / step ────────────────────────────────────────────────────
     RunScheduled {
