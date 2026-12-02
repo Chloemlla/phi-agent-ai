@@ -291,6 +291,20 @@ jobs:
       contents: write
     runs-on: ubuntu-24.04
     steps:
+      - name: Require Android release signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_STORE_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing GitHub Actions secret $name."
+              exit 1
+            fi
+          done
+
       - uses: actions/checkout@v6
 
       - name: Make Gradle wrapper executable
@@ -342,30 +356,59 @@ jobs:
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
-      - name: Configure release signing
+      - name: Build and verify signed Android release
+        shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_STORE_TYPE: ${{ vars.ANDROID_STORE_TYPE || 'PKCS12' }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
-            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-              "$KEYSTORE_PATH" "$ANDROID_STORE_PASSWORD" "$ANDROID_KEY_ALIAS" "$ANDROID_KEY_PASSWORD" \
-              > src-tauri/gen/android/keystore.properties
-          fi
-          if [ "${{ github.ref_type }}" = "tag" ] && [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "::error::Missing ANDROID_KEYSTORE_BASE64 secret; signed artifacts are required for a published release."
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/android-signing.XXXXXX")
+          trap 'rm -f -- "$signing_dir/release.keystore" "$signing_dir/release.der" "$signing_dir/truststore.p12"; rmdir -- "$signing_dir"' EXIT
+          export ANDROID_KEYSTORE_FILE="$signing_dir/release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_FILE"
+          unset ANDROID_KEYSTORE_BASE64
+
+          keytool -exportcert -keystore "$ANDROID_KEYSTORE_FILE" -storetype "$ANDROID_STORE_TYPE" \
+            -storepass:env ANDROID_STORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" -file "$signing_dir/release.der"
+          expected=$(sha256sum "$signing_dir/release.der" | cut -d ' ' -f 1)
+          # AAB signing certificates are often self-signed. Trust the exact release certificate.
+          keytool -importcert -noprompt -keystore "$signing_dir/truststore.p12" -storetype PKCS12 \
+            -storepass changeit -alias release -file "$signing_dir/release.der"
+
+          bunx tauri android build --ci --aab
+          bunx tauri android build --ci --apk --split-per-abi
+          unset ANDROID_STORE_PASSWORD ANDROID_KEY_PASSWORD
+
+          shopt -s nullglob globstar
+          outputs=src-tauri/gen/android/app/build/outputs
+          apks=("$outputs"/apk/**/release/*.apk)
+          bundles=("$outputs"/bundle/universalRelease/*.aab)
+          if (( ${#apks[@]} == 0 || ${#bundles[@]} == 0 )); then
+            echo "::error::Expected both Android release APKs and AABs."
             exit 1
           fi
-
-      - name: Build universal AAB
-        run: bunx tauri android build --ci --aab
-
-      - name: Build split APKs
-        run: bunx tauri android build --ci --apk --split-per-abi
+          for apk in "${apks[@]}"; do
+            echo "Verifying $apk"
+            report=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk")
+            actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest: / { print tolower($NF) }' <<< "$report")
+            if [[ "$actual" != "$expected" ]]; then
+              echo "::error::Unexpected release signing certificate in $apk."
+              exit 1
+            fi
+          done
+          for bundle in "${bundles[@]}"; do
+            echo "Verifying $bundle"
+            if ! report=$(jarsigner -J-Duser.language=en -J-Duser.country=US -verify -strict \
+              -keystore "$signing_dir/truststore.p12" -storetype PKCS12 \
+              -storepass changeit "$bundle" release) || ! grep -Fxq 'jar verified.' <<< "$report"; then
+              printf '%s\n' "$report"
+              echo "::error::Invalid release signature in $bundle."
+              exit 1
+            fi
+          done
 
       - name: Upload to GitHub Release
         if: github.ref_type == 'tag'
@@ -373,14 +416,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          if [ -z "$(find src-tauri/gen/android/app/build/outputs -type f \
-            \( -name '*.apk' -o -name '*.aab' \) -print -quit)" ]; then
-            echo "::error::No Android artifacts were produced."
-            exit 1
-          fi
-          find src-tauri/gen/android/app/build/outputs -type f \
-            \( -name '*.apk' -o -name '*.aab' \) \
-            -print0 | xargs -0 -r gh release upload "$TAG" --clobber
+          shopt -s nullglob globstar
+          outputs=src-tauri/gen/android/app/build/outputs
+          gh release upload "$TAG" --clobber "$outputs"/apk/**/release/*.apk "$outputs"/bundle/universalRelease/*.aab
 
       - uses: actions/upload-artifact@v6
         if: github.ref_type != 'tag'
@@ -388,7 +426,7 @@ jobs:
           name: phi-agent-android-release
           path: |
             src-tauri/gen/android/app/build/outputs/apk/**/release/*.apk
-            src-tauri/gen/android/app/build/outputs/bundle/release/*.aab
+            src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
           if-no-files-found: error
           retention-days: 14
 

@@ -16,14 +16,28 @@ val tauriProperties = Properties().apply {
 
 // Release signing: create src-tauri/gen/android/keystore.properties
 // (gitignored) with keyAlias, keyPassword, storeFile, storePassword and an
-// optional storeType (for example `pkcs12`; AGP's default applies when it is
-// omitted). Without the file the release build falls back to the debug
-// keystore, which is fine for local testing but must never be shipped to
-// users.
+// optional storeType. GitHub Actions supplies the same settings via its
+// environment and requires a release keystore. Local testing can use the
+// debug keystore when no release settings are present.
+val isGitHubActions = providers.environmentVariable("GITHUB_ACTIONS").orNull == "true"
 val keystoreProperties = Properties().apply {
-    val propFile = rootProject.file("keystore.properties")
-    if (propFile.exists()) {
-        propFile.inputStream().use { load(it) }
+    if (isGitHubActions) {
+        mapOf(
+            "storeFile" to "ANDROID_KEYSTORE_FILE",
+            "storePassword" to "ANDROID_STORE_PASSWORD",
+            "keyAlias" to "ANDROID_KEY_ALIAS",
+            "keyPassword" to "ANDROID_KEY_PASSWORD",
+            "storeType" to "ANDROID_STORE_TYPE",
+        ).forEach { (property, variable) ->
+            providers.environmentVariable(variable).orNull?.takeIf { it.isNotEmpty() }?.let {
+                setProperty(property, it)
+            }
+        }
+    } else {
+        val propFile = rootProject.file("keystore.properties")
+        if (propFile.exists()) {
+            propFile.inputStream().use { load(it) }
+        }
     }
 }
 val hasReleaseKeystore = listOf(
@@ -31,7 +45,10 @@ val hasReleaseKeystore = listOf(
     "keyPassword",
     "storeFile",
     "storePassword",
-).all { keystoreProperties.getProperty(it) != null }
+).all { !keystoreProperties.getProperty(it).isNullOrEmpty() }
+check(!isGitHubActions || hasReleaseKeystore) {
+    "GitHub Actions requires a complete Android release signing configuration."
+}
 
 android {
     compileSdk = 36
