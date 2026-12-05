@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use phi_adapters::jsonl_sink::{JsonlEventSink, JsonlStreamSink};
+use phi_contracts::provider::Gateway;
 use phi_contracts::stream::StreamPort;
 use phi_domain::view::{RunState, RunView};
 use phi_i18n as i18n;
@@ -37,7 +38,7 @@ pub(super) async fn run(global: GlobalOptions, args: RunArgs) -> Result<i32, Str
     })?;
 
     if let Some(provider) = args.provider.as_deref() {
-        node.set_active_provider(provider)?;
+        node.set_active_provider(Gateway::Main, provider)?;
     }
 
     let message = match args.message {

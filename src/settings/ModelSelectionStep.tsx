@@ -4,7 +4,7 @@
 
 import { For, Show, createSignal, onMount } from "solid-js";
 import { Button, Input, Spinner, Textarea } from "@rya-ui/solid";
-import { describeModels, previewModels } from "../bridge";
+import { describeModels, previewModels, type Gateway } from "../bridge";
 import { t, tArgs, tPlural } from "../i18n";
 import { errorText } from "../errors";
 import { IconCircleAlert, IconPlus, IconRefresh } from "../components/Icons";
@@ -50,6 +50,7 @@ export function WizardSteps(props: { step: 1 | 2 }) {
 }
 
 export function ModelSelectionStep(props: {
+  gateway: Gateway;
   providerId: string;
   isWizard: boolean;
   /** Model ids already stored on the provider; pre-checked when editing. */
@@ -74,7 +75,7 @@ export function ModelSelectionStep(props: {
     setLoading(true);
     setFetchError("");
     try {
-      const ids = await previewModels(props.providerId);
+      const ids = await previewModels(props.gateway, props.providerId);
       if (token !== loadToken) return;
       const seen = new Set<string>();
       const unique: string[] = [];

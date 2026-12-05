@@ -1,36 +1,78 @@
 //! `providers` command parsing.
 
-use phi_contracts::provider::{ModelSpec, ProviderInput};
+use phi_contracts::provider::{Gateway, ModelSpec, ProviderInput};
 use phi_i18n as i18n;
 
 use super::Command;
 use super::common::{parse_id, take_flag};
 
 pub(super) fn parse_providers(rest: &[String]) -> Result<Command, String> {
+    // `--gateway` is accepted anywhere in the argument list and removed
+    // before subcommand parsing. It selects which isolated provider file the
+    // command operates on; omitting it keeps the main (chat/auxiliary) gateway.
+    let (gateway, rest) = split_gateway(rest)?;
     let Some(sub) = rest.first().map(String::as_str) else {
-        return Ok(Command::ProvidersList);
+        return Ok(Command::ProvidersList { gateway });
     };
     let args = &rest[1..];
     match sub {
-        "list" | "ls" => Ok(Command::ProvidersList),
-        "show" => Ok(Command::ProvidersShow(parse_id(args, 0)?)),
+        "list" | "ls" => Ok(Command::ProvidersList { gateway }),
+        "show" => Ok(Command::ProvidersShow {
+            gateway,
+            id: parse_id(args, 0)?,
+        }),
         "add" => {
             let (input, activate) = parse_provider_input(args, false)?;
-            Ok(Command::ProvidersAdd { input, activate })
+            Ok(Command::ProvidersAdd {
+                gateway,
+                input,
+                activate,
+            })
         }
         "update" | "edit" => {
             let (input, activate) = parse_provider_input(args, true)?;
-            Ok(Command::ProvidersUpdate { input, activate })
+            Ok(Command::ProvidersUpdate {
+                gateway,
+                input,
+                activate,
+            })
         }
-        "remove" | "rm" => Ok(Command::ProvidersRemove(parse_id(args, 0)?)),
-        "use" | "activate" => Ok(Command::ProvidersUse(parse_id(args, 0)?)),
-        "test" => Ok(Command::ProvidersTest(optional_id(args)?)),
-        "models" => Ok(Command::ProvidersModels(optional_id(args)?)),
+        "remove" | "rm" => Ok(Command::ProvidersRemove {
+            gateway,
+            id: parse_id(args, 0)?,
+        }),
+        "use" | "activate" => Ok(Command::ProvidersUse {
+            gateway,
+            id: parse_id(args, 0)?,
+        }),
+        "test" => Ok(Command::ProvidersTest {
+            gateway,
+            id: optional_id(args)?,
+        }),
+        "models" => Ok(Command::ProvidersModels {
+            gateway,
+            id: optional_id(args)?,
+        }),
         other => Err(i18n::t_args(
             "Unknown providers subcommand: {command}",
             &[("command", other.to_string())],
         )),
     }
+}
+
+fn split_gateway(rest: &[String]) -> Result<(Gateway, Vec<String>), String> {
+    let mut gateway = Gateway::Main;
+    let mut args = Vec::new();
+    let mut index = 0;
+    while index < rest.len() {
+        if let Some(value) = take_flag(rest, &mut index, "--gateway")? {
+            gateway = Gateway::parse(&value)?;
+        } else {
+            args.push(rest[index].clone());
+            index += 1;
+        }
+    }
+    Ok((gateway, args))
 }
 
 fn optional_id(rest: &[String]) -> Result<Option<String>, String> {

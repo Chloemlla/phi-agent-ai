@@ -14,12 +14,13 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::json_store::JsonStore;
+use crate::provider_store::ProviderStore;
 use phi_contracts::SLOT_DECISION_EVALUATE;
 use phi_contracts::auxiliary::{
     CompactionConfig, DecisionAnswer, DecisionConfigInput, DecisionPort, DecisionQuestion,
     DecisionRequest, DecisionResponse, DecisionStatus, TriageConfig,
 };
-use phi_contracts::provider::SecretRef;
+use phi_contracts::provider::{AuthMode, ProviderProfile};
 use phi_contracts::util::truncate_chars;
 use phi_domain::events::DomainEvent;
 use phi_i18n as i18n;
@@ -32,8 +33,7 @@ use phi_kernel::registry::Contribution;
 #[serde(rename_all = "camelCase", default)]
 struct DecisionConfig {
     enabled: bool,
-    endpoint: String,
-    api_key: Option<SecretRef>,
+    provider_id: Option<String>,
     model: String,
     timeout_ms: u64,
     triage_enabled: bool,
@@ -49,8 +49,7 @@ impl Default for DecisionConfig {
     fn default() -> Self {
         Self {
             enabled: false,
-            endpoint: String::new(),
-            api_key: None,
+            provider_id: None,
             model: String::new(),
             timeout_ms: 8_000,
             triage_enabled: false,
@@ -64,8 +63,30 @@ impl Default for DecisionConfig {
     }
 }
 
+/// One decision call's resolved gateway binding.
+struct DecisionEndpoint {
+    url: String,
+    profile: ProviderProfile,
+    api_key: Option<String>,
+    /// The wire model id after `model_map` resolution.
+    model: String,
+}
+
+/// Decisions are served by the provider's base URL. A base that already names
+/// the decisions resource is used as-is; otherwise the conventional path is
+/// appended, mirroring how image URLs derive from the same base.
+fn decision_url(base_url: &str) -> String {
+    let base = base_url.trim_end_matches('/');
+    if base.ends_with("/decisions") {
+        base.to_string()
+    } else {
+        format!("{base}/decisions")
+    }
+}
+
 pub struct DecisionPlugin {
     config: JsonStore<DecisionConfig>,
+    providers: Arc<ProviderStore>,
     client: reqwest::Client,
     bus: Arc<EventBus>,
     ids: Arc<dyn IdPort>,
@@ -75,12 +96,14 @@ pub struct DecisionPlugin {
 impl DecisionPlugin {
     pub fn new(
         config_path: std::path::PathBuf,
+        providers: Arc<ProviderStore>,
         bus: Arc<EventBus>,
         ids: Arc<dyn IdPort>,
         log: Arc<dyn LogPort>,
     ) -> Self {
         Self {
             config: JsonStore::load(config_path),
+            providers,
             client: reqwest::Client::new(),
             bus,
             ids,
@@ -88,22 +111,41 @@ impl DecisionPlugin {
         }
     }
 
-    fn reason(config: &DecisionConfig) -> Option<String> {
+    /// Resolve the decision gateway provider. `None` provider ids follow the
+    /// gateway's active provider, exactly like image generation.
+    fn endpoint(&self, config: &DecisionConfig) -> Result<DecisionEndpoint, String> {
+        if config.model.trim().is_empty() {
+            return Err(i18n::t("The decision model is not configured"));
+        }
+        let resolved = match config
+            .provider_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+        {
+            Some(id) => self.providers.resolve_for_listing(id)?,
+            None => self
+                .providers
+                .resolve_active_for_listing()?
+                .ok_or_else(|| i18n::t("No provider is configured; add one in Settings"))?,
+        };
+        Ok(DecisionEndpoint {
+            url: decision_url(&resolved.profile.base_url),
+            model: resolved.profile.resolve_model(&config.model),
+            profile: resolved.profile,
+            api_key: resolved.api_key,
+        })
+    }
+
+    fn reason(&self, config: &DecisionConfig) -> Option<String> {
         if !config.enabled {
             return Some(i18n::t("The decision model is disabled"));
         }
-        if config.endpoint.trim().is_empty() || config.model.trim().is_empty() {
-            return Some(i18n::t("The decision model is not configured"));
+        if let Err(error) = self.endpoint(config) {
+            return Some(error);
         }
         if !config.egress_granted {
             return Some(i18n::t("Decision state egress is not granted"));
-        }
-        if config
-            .api_key
-            .as_ref()
-            .is_none_or(|key| !key.is_configured())
-        {
-            return Some(i18n::t("The decision model API key is not configured"));
         }
         None
     }
@@ -120,13 +162,20 @@ impl DecisionPlugin {
         );
     }
 
-    fn status_of(config: &DecisionConfig) -> DecisionStatus {
-        let reason = Self::reason(config);
+    fn status_of(&self, config: &DecisionConfig) -> DecisionStatus {
+        let reason = self.reason(config);
+        let endpoint = self.endpoint(config);
+        let (provider_name, url) = match endpoint {
+            Ok(endpoint) => (endpoint.profile.name, endpoint.url),
+            Err(_) => (String::new(), String::new()),
+        };
         DecisionStatus {
-            configured: !config.endpoint.trim().is_empty() && !config.model.trim().is_empty(),
+            configured: !config.model.trim().is_empty(),
             enabled: config.enabled,
             ready: reason.is_none(),
-            endpoint: config.endpoint.clone(),
+            provider_id: config.provider_id.clone(),
+            provider_name,
+            endpoint: url,
             model: config.model.clone(),
             timeout_ms: config.timeout_ms,
             triage_enabled: config.triage_enabled,
@@ -136,33 +185,28 @@ impl DecisionPlugin {
             compaction_threshold: config.compaction_threshold,
             compaction_min_chars: config.compaction_min_chars,
             egress_granted: config.egress_granted,
-            key_hint: config.api_key.as_ref().map(SecretRef::hint),
             reason,
         }
     }
 
-    fn apply_input(
-        current: &DecisionConfig,
-        input: DecisionConfigInput,
-    ) -> Result<DecisionConfig, String> {
-        let endpoint = input.endpoint.trim().trim_end_matches('/').to_string();
-        if !endpoint.is_empty()
-            && !endpoint.starts_with("http://")
-            && !endpoint.starts_with("https://")
-        {
-            return Err(i18n::t(
-                "The decision endpoint must start with http:// or https://",
-            ));
+    fn apply_input(&self, input: DecisionConfigInput) -> Result<DecisionConfig, String> {
+        let provider_id = input
+            .provider_id
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        if let Some(id) = provider_id.as_deref() {
+            if self.providers.view(id).is_none() {
+                return Err(i18n::t_args(
+                    "Unknown provider: {id}",
+                    &[("id", id.to_string())],
+                ));
+            }
         }
         if !(0.0..=1.0).contains(&input.triage_threshold)
             || !(0.0..=1.0).contains(&input.compaction_threshold)
         {
             return Err(i18n::t("Decision thresholds must be between 0 and 1"));
         }
-        let api_key = match input.api_key {
-            Some(value) => SecretRef::normalize(&value),
-            None => current.api_key.clone(),
-        };
         let mut tools: Vec<String> = input
             .triage_tools
             .into_iter()
@@ -174,8 +218,7 @@ impl DecisionPlugin {
         }
         Ok(DecisionConfig {
             enabled: input.enabled,
-            endpoint,
-            api_key,
+            provider_id,
             model: input.model.trim().to_string(),
             timeout_ms: input.timeout_ms.clamp(1_000, 30_000),
             triage_enabled: input.triage_enabled,
@@ -312,12 +355,12 @@ impl DecisionPlugin {
 #[async_trait]
 impl DecisionPort for DecisionPlugin {
     fn status(&self) -> DecisionStatus {
-        Self::status_of(&self.config.snapshot())
+        self.status_of(&self.config.snapshot())
     }
 
     fn configure(&self, input: DecisionConfigInput) -> Result<DecisionStatus, String> {
+        let next = self.apply_input(input)?;
         self.config.update(|current| {
-            let next = Self::apply_input(current, input)?;
             *current = next;
             Ok::<(), String>(())
         })??;
@@ -326,7 +369,7 @@ impl DecisionPort for DecisionPlugin {
 
     fn triage(&self) -> TriageConfig {
         let config = self.config.snapshot();
-        let usable = Self::reason(&config).is_none();
+        let usable = self.reason(&config).is_none();
         TriageConfig {
             enabled: usable && config.triage_enabled,
             threshold: config.triage_threshold,
@@ -336,7 +379,7 @@ impl DecisionPort for DecisionPlugin {
 
     fn compaction(&self) -> CompactionConfig {
         let config = self.config.snapshot();
-        let usable = Self::reason(&config).is_none();
+        let usable = self.reason(&config).is_none();
         CompactionConfig {
             enabled: usable && config.compaction_enabled,
             threshold: config.compaction_threshold,
@@ -350,14 +393,10 @@ impl DecisionPort for DecisionPlugin {
         cancel: CancellationToken,
     ) -> Result<DecisionResponse, String> {
         let config = self.config.snapshot();
-        if let Some(reason) = Self::reason(&config) {
+        if let Some(reason) = self.reason(&config) {
             return Err(reason);
         }
-        let key = config
-            .api_key
-            .as_ref()
-            .ok_or_else(|| i18n::t("The decision model API key is not configured"))?
-            .resolve()?;
+        let endpoint = self.endpoint(&config)?;
         let call_id = self.ids.new_id("dec");
         let aggregate = request
             .session_id
@@ -369,23 +408,30 @@ impl DecisionPort for DecisionPlugin {
             &DomainEvent::DecisionRequested {
                 call_id: call_id.clone(),
                 point: request.point.clone(),
-                model: config.model.clone(),
+                model: endpoint.model.clone(),
                 state_chars: request.state.chars().count() as u64,
                 session_id: request.session_id.clone(),
                 run_id: request.run_id.clone(),
             },
         );
         let body = serde_json::json!({
-            "model": config.model,
+            "model": endpoint.model,
             "state": request.state,
             "questions": request.questions,
         });
         let started = Instant::now();
-        let send = self
-            .client
-            .post(&config.endpoint)
-            .bearer_auth(key)
-            .json(&body)
+        let mut builder = self.client.post(&endpoint.url).json(&body);
+        if let Some(key) = endpoint.api_key.as_deref() {
+            builder = match endpoint.profile.auth_mode() {
+                AuthMode::Bearer => builder.bearer_auth(key),
+                AuthMode::XApiKey => builder.header("x-api-key", key),
+                AuthMode::None => builder,
+            };
+        }
+        for (key, value) in &endpoint.profile.headers {
+            builder = builder.header(key, value);
+        }
+        let send = builder
             .timeout(Duration::from_millis(config.timeout_ms))
             .send();
         let response = tokio::select! {

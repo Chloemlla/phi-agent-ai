@@ -5,7 +5,7 @@
 
 import { Show, createEffect, createSignal, on, onCleanup } from "solid-js";
 import { Button } from "@rya-ui/solid";
-import { describeModels } from "../bridge";
+import { describeModels, type Gateway } from "../bridge";
 import { t, tArgs, tPlural } from "../i18n";
 import { errorText } from "../errors";
 import { IconCheck, IconCircleAlert, IconTrash } from "../components/Icons";
@@ -26,6 +26,7 @@ import { ModelSelectionStep, WizardSteps } from "./ModelSelectionStep";
 export { protocolLabel };
 
 export function ProviderEditor(props: {
+  gateway: Gateway;
   selectionKey: string;
   draft: ProviderInput;
   view: ProviderView | null;
@@ -121,10 +122,6 @@ export function ProviderEditor(props: {
 
   function update(patch: Partial<ProviderInput>) {
     props.onChange({ ...props.draft, ...patch });
-  }
-
-  function isPrimary(model: ModelSpec): boolean {
-    return normalizeModelId(primaryId()) === normalizeModelId(model.id);
   }
 
   function removeModel(index: number) {
@@ -227,6 +224,7 @@ export function ProviderEditor(props: {
         when={step() === 1}
         fallback={
           <ModelSelectionStep
+            gateway={props.gateway}
             providerId={providerId()}
             isWizard={props.isNew}
             existing={props.view?.models.map((model) => model.id) ?? []}
@@ -324,7 +322,6 @@ export function ProviderEditor(props: {
             models={models()}
             busy={props.busy}
             canFetch={Boolean(providerId())}
-            isPrimary={isPrimary}
             keyHint={props.view?.keyHint}
             apiKey={props.draft.apiKey}
             headers={headers()}

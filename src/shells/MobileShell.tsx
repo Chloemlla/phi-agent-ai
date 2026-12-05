@@ -20,7 +20,11 @@ interface MobileShellProps {
   children: JSX.Element;
 }
 
-const EDGE = 28; // px from the left edge where an opening swipe may start
+// A swipe that starts within this band of the left edge opens the drawer.
+// Android reserves roughly the innermost 24dp of each edge for the system
+// back gesture; a wider band keeps a reachable strip outside it while the
+// app still owns the gesture.
+const EDGE = 48; // px from the left edge where an opening swipe may start
 const SLOP = 8; // px of travel before a gesture commits to an axis
 
 function drawerWidth(): number {

@@ -68,6 +68,17 @@ export function SettingsSections(props: SettingsSectionsProps) {
         <Pane visible={visible("providers")}>
           <ProvidersPage
             active={props.section === "providers" && !props.hidden}
+            gateway="main"
+            onDirtyChange={props.onProvidersDirty}
+            onRefresh={props.onRefresh}
+          />
+        </Pane>
+      </Show>
+      <Show when={props.visited.has("image-gateway")}>
+        <Pane visible={visible("image-gateway")}>
+          <ProvidersPage
+            active={props.section === "image-gateway" && !props.hidden}
+            gateway="image"
             onDirtyChange={props.onProvidersDirty}
             onRefresh={props.onRefresh}
           />
@@ -75,12 +86,22 @@ export function SettingsSections(props: SettingsSectionsProps) {
       </Show>
       <Show when={props.visited.has("image")}>
         <Pane visible={visible("image")}>
-          <ImagePage />
+          <ImagePage active={props.section === "image" && !props.hidden} />
+        </Pane>
+      </Show>
+      <Show when={props.visited.has("decision-gateway")}>
+        <Pane visible={visible("decision-gateway")}>
+          <ProvidersPage
+            active={props.section === "decision-gateway" && !props.hidden}
+            gateway="decision"
+            onDirtyChange={props.onProvidersDirty}
+            onRefresh={props.onRefresh}
+          />
         </Pane>
       </Show>
       <Show when={props.visited.has("decision")}>
         <Pane visible={visible("decision")}>
-          <DecisionPage />
+          <DecisionPage active={props.section === "decision" && !props.hidden} />
         </Pane>
       </Show>
       <Show when={props.visited.has("auxiliary")}>

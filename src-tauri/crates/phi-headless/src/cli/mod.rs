@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use phi_contracts::auxiliary::{AuxiliaryRoleInput, DecisionConfigInput, ImageConfigInput};
 use phi_contracts::memory::{ForgetSelector, MemoryAddRequest, MemoryListFilter, MemoryQuery};
-use phi_contracts::provider::ProviderInput;
+use phi_contracts::provider::{Gateway, ProviderInput};
 use phi_i18n as i18n;
 
 mod common;
@@ -114,20 +114,39 @@ pub(crate) enum Command {
     Cancel(String),
     Status(String),
     Bootstrap,
-    ProvidersList,
-    ProvidersShow(String),
+    ProvidersList {
+        gateway: Gateway,
+    },
+    ProvidersShow {
+        gateway: Gateway,
+        id: String,
+    },
     ProvidersAdd {
+        gateway: Gateway,
         input: ProviderInput,
         activate: bool,
     },
     ProvidersUpdate {
+        gateway: Gateway,
         input: ProviderInput,
         activate: bool,
     },
-    ProvidersRemove(String),
-    ProvidersUse(String),
-    ProvidersTest(Option<String>),
-    ProvidersModels(Option<String>),
+    ProvidersRemove {
+        gateway: Gateway,
+        id: String,
+    },
+    ProvidersUse {
+        gateway: Gateway,
+        id: String,
+    },
+    ProvidersTest {
+        gateway: Gateway,
+        id: Option<String>,
+    },
+    ProvidersModels {
+        gateway: Gateway,
+        id: Option<String>,
+    },
     MemoryList(MemoryListFilter),
     MemorySearch(MemoryQuery),
     MemoryShow(String),

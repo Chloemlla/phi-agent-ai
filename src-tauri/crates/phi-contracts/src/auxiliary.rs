@@ -20,11 +20,8 @@ use ts_rs::TS;
 #[serde(rename_all = "camelCase", default)]
 pub struct ImageConfigInput {
     pub enabled: bool,
-    /// `openai_images` or `gemini_images`.
-    pub provider: String,
-    pub base_url: String,
-    /// Credential reference; `None` keeps the existing key.
-    pub api_key: Option<String>,
+    /// Gateway provider id; `None` uses the active provider.
+    pub provider_id: Option<String>,
     pub model: String,
     pub size: Option<String>,
     pub quality: Option<String>,
@@ -40,8 +37,10 @@ pub struct ImageStatus {
     pub configured: bool,
     pub enabled: bool,
     pub ready: bool,
-    pub provider: String,
-    pub base_url: String,
+    /// Provider binding from `image.json`; `None` means "active provider".
+    pub provider_id: Option<String>,
+    /// Display name of the provider that serves image calls; empty when none.
+    pub provider_name: String,
     pub model: String,
     pub size: Option<String>,
     pub quality: Option<String>,
@@ -49,9 +48,6 @@ pub struct ImageStatus {
     pub max_per_turn: u32,
     pub max_bytes: u64,
     pub egress_granted: bool,
-    /// Redacted credential reference; safe to show in settings.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub key_hint: Option<String>,
     /// Localized reason when the surface is not ready.
     pub reason: Option<String>,
 }
@@ -116,6 +112,15 @@ pub trait ImagePort: Send + Sync {
     /// Copy a user-selected image into the asset store. The image plugin owns
     /// format sniffing and size limits so every shell uses the same rules.
     fn store_upload(&self, source: &Path, session_id: Option<&str>) -> Result<ImageAsset, String>;
+    /// The in-memory counterpart of [`Self::store_upload`], for shells whose
+    /// pickers hand back bytes instead of a filesystem path (Android content
+    /// URIs). `name` is only the attachment preview label.
+    fn store_upload_bytes(
+        &self,
+        bytes: Vec<u8>,
+        name: &str,
+        session_id: Option<&str>,
+    ) -> Result<ImageAsset, String>;
     /// A `data:` URL suitable for an `<img>` preview. Bytes stay local.
     fn data_url(&self, asset_id: &str) -> Result<String, String>;
 }
@@ -126,10 +131,8 @@ pub trait ImagePort: Send + Sync {
 #[serde(rename_all = "camelCase", default)]
 pub struct DecisionConfigInput {
     pub enabled: bool,
-    /// Full decisions endpoint URL supplied by the user.
-    pub endpoint: String,
-    /// Credential reference; `None` keeps the existing key.
-    pub api_key: Option<String>,
+    /// Decision-gateway provider id; `None` uses the gateway's active provider.
+    pub provider_id: Option<String>,
     pub model: String,
     pub timeout_ms: u64,
     pub triage_enabled: bool,
@@ -147,6 +150,11 @@ pub struct DecisionStatus {
     pub configured: bool,
     pub enabled: bool,
     pub ready: bool,
+    /// Provider binding from `decision.json`; `None` means "active provider".
+    pub provider_id: Option<String>,
+    /// Display name of the provider that serves decision calls; empty when none.
+    pub provider_name: String,
+    /// Decisions URL derived from the provider base URL; empty when unresolved.
     pub endpoint: String,
     pub model: String,
     pub timeout_ms: u64,
@@ -157,9 +165,6 @@ pub struct DecisionStatus {
     pub compaction_threshold: f32,
     pub compaction_min_chars: usize,
     pub egress_granted: bool,
-    /// Redacted credential reference; safe to show in settings.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub key_hint: Option<String>,
     pub reason: Option<String>,
 }
 

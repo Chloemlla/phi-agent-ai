@@ -35,7 +35,7 @@ use phi_contracts::memory::{
 use phi_contracts::ports::{
     ModelStatus, RunStatus, SandboxPort, SessionPort, StartRunRequest, ThinkingEffort,
 };
-use phi_contracts::provider::{ModelSpec, ProviderInput, ProviderTestView, ProviderView};
+use phi_contracts::provider::{Gateway, ModelSpec, ProviderInput, ProviderTestView, ProviderView};
 use phi_contracts::services::Services;
 use phi_contracts::stream::{StreamHub, StreamPort};
 use phi_domain::agent::{AgentView, WorkMode};
@@ -93,7 +93,12 @@ pub struct Node {
     kernel: Arc<Kernel>,
     services: Arc<Services>,
     config: Arc<ConfigStore>,
+    /// Main gateway: chat models and auxiliary roles (`providers.json`).
     providers: Arc<ProviderStore>,
+    /// Image gateway (`image-providers.json`); isolated from the main one.
+    image_providers: Arc<ProviderStore>,
+    /// Decision gateway (`decision-providers.json`); isolated from the rest.
+    decision_providers: Arc<ProviderStore>,
     model_gateway: Arc<ModelGateway>,
     data_dir: PathBuf,
     /// Workspace resolved for this process. An explicit `--workspace` wins over
@@ -242,6 +247,17 @@ pub fn compose(config: NodeConfig) -> Result<Arc<Node>, String> {
             ));
         }
     }
+    // The image and decision gateways are independent: their provider files
+    // are never merged into the main gateway and do not seed from the chat
+    // environment variables.
+    let image_providers = Arc::new(ProviderStore::load(
+        config.data_dir.join("image-providers.json"),
+        log.clone(),
+    ));
+    let decision_providers = Arc::new(ProviderStore::load(
+        config.data_dir.join("decision-providers.json"),
+        log.clone(),
+    ));
 
     let bus = Arc::new(EventBus::new(
         journal.clone(),
@@ -344,6 +360,7 @@ pub fn compose(config: NodeConfig) -> Result<Arc<Node>, String> {
 
     let image = Arc::new(ImagePlugin::new(
         config.data_dir.join("image.json"),
+        image_providers.clone(),
         config.data_dir.join("assets"),
         bus.clone(),
         clock.clone(),
@@ -354,6 +371,7 @@ pub fn compose(config: NodeConfig) -> Result<Arc<Node>, String> {
 
     let decision = Arc::new(DecisionPlugin::new(
         config.data_dir.join("decision.json"),
+        decision_providers.clone(),
         bus.clone(),
         ids.clone(),
         log.clone(),
@@ -443,6 +461,8 @@ pub fn compose(config: NodeConfig) -> Result<Arc<Node>, String> {
         services,
         config: app_config,
         providers,
+        image_providers,
+        decision_providers,
         model_gateway,
         data_dir: config.data_dir,
         workspace,
@@ -588,8 +608,8 @@ impl Node {
             workspace: self.config.snapshot().workspace,
             last_session_id: sessions.first().map(|session| session.id.clone()),
             sessions,
-            providers: self.provider_views(),
-            active_provider_id: self.active_provider_id(),
+            providers: self.provider_views(Gateway::Main),
+            active_provider_id: self.active_provider_id(Gateway::Main),
             language: i18n::current().code().to_string(),
             preferences: self.preferences(),
             data_dir: self.data_dir.to_string_lossy().to_string(),
@@ -637,16 +657,24 @@ impl Node {
             .unwrap_or_default()
     }
 
-    pub fn provider_views(&self) -> Vec<ProviderView> {
-        self.providers.views()
+    fn provider_store(&self, gateway: Gateway) -> &Arc<ProviderStore> {
+        match gateway {
+            Gateway::Main => &self.providers,
+            Gateway::Image => &self.image_providers,
+            Gateway::Decision => &self.decision_providers,
+        }
     }
 
-    pub fn provider_view(&self, id: &str) -> Option<ProviderView> {
-        self.providers.view(id)
+    pub fn provider_views(&self, gateway: Gateway) -> Vec<ProviderView> {
+        self.provider_store(gateway).views()
     }
 
-    pub fn active_provider_id(&self) -> Option<String> {
-        self.providers.active_id()
+    pub fn provider_view(&self, gateway: Gateway, id: &str) -> Option<ProviderView> {
+        self.provider_store(gateway).view(id)
+    }
+
+    pub fn active_provider_id(&self, gateway: Gateway) -> Option<String> {
+        self.provider_store(gateway).active_id()
     }
 
     pub fn set_language(&self, code: &str) -> Result<String, String> {
@@ -966,6 +994,21 @@ impl Node {
             .store_upload(source, session_id)
     }
 
+    /// Attachment upload for pickers that return bytes rather than a path
+    /// (Android content URIs). `name` is the picker's display name.
+    pub fn add_image_attachment_bytes(
+        &self,
+        bytes: Vec<u8>,
+        name: &str,
+        session_id: Option<&str>,
+    ) -> Result<ImageAsset, String> {
+        self.require_writable()?;
+        self.services
+            .image()
+            .ok_or_else(|| i18n::t("Image attachments are not available"))?
+            .store_upload_bytes(bytes, name, session_id)
+    }
+
     pub fn image_asset_data_url(&self, asset_id: &str) -> Result<String, String> {
         self.services
             .image()
@@ -1259,19 +1302,23 @@ impl Node {
         })
     }
 
-    pub fn save_provider(&self, input: ProviderInput) -> Result<ProviderView, String> {
+    pub fn save_provider(
+        &self,
+        gateway: Gateway,
+        input: ProviderInput,
+    ) -> Result<ProviderView, String> {
         self.require_writable()?;
-        self.providers.upsert(input)
+        self.provider_store(gateway).upsert(input)
     }
 
-    pub fn remove_provider(&self, id: &str) -> Result<bool, String> {
+    pub fn remove_provider(&self, gateway: Gateway, id: &str) -> Result<bool, String> {
         self.require_writable()?;
-        self.providers.remove(id)
+        self.provider_store(gateway).remove(id)
     }
 
-    pub fn set_active_provider(&self, id: &str) -> Result<(), String> {
+    pub fn set_active_provider(&self, gateway: Gateway, id: &str) -> Result<(), String> {
         self.require_writable()?;
-        self.providers.set_active(id)
+        self.provider_store(gateway).set_active(id)
     }
 
     /// Best-effort catalogue metadata for model ids. Pure: no I/O, no lock.
@@ -1410,18 +1457,33 @@ impl Node {
         }
     }
 
-    pub async fn test_provider(&self, id: Option<&str>) -> ProviderTestView {
-        self.model_gateway.test_provider(id).await
+    pub async fn test_provider(&self, gateway: Gateway, id: Option<&str>) -> ProviderTestView {
+        self.model_gateway
+            .test_provider_in(self.provider_store(gateway), id)
+            .await
     }
 
-    pub async fn fetch_models(&self, id: Option<&str>) -> Result<Vec<String>, String> {
-        let (_, models) = self.model_gateway.list_models(id).await?;
+    pub async fn fetch_models(
+        &self,
+        gateway: Gateway,
+        id: Option<&str>,
+    ) -> Result<Vec<String>, String> {
+        let (_, models) = self
+            .model_gateway
+            .list_models_in(self.provider_store(gateway), id)
+            .await?;
         Ok(models)
     }
 
     /// Fetch the provider's live model list without persisting it. The
     /// settings wizard previews models before the provider is saved.
-    pub async fn preview_models(&self, id: Option<&str>) -> Result<Vec<String>, String> {
-        self.model_gateway.preview_models(id).await
+    pub async fn preview_models(
+        &self,
+        gateway: Gateway,
+        id: Option<&str>,
+    ) -> Result<Vec<String>, String> {
+        self.model_gateway
+            .preview_models_in(self.provider_store(gateway), id)
+            .await
     }
 }

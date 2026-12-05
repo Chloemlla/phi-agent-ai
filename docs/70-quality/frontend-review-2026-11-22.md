@@ -4,7 +4,7 @@
 > 日期：2026-11-22
 > 范围：`src/` SolidJS 外壳、聊天界面、设置页、inline UI、样式、i18n、测试与构建
 > 性质：只记录发现与建议，不修改实现
-> 参照：`docs/design/SPEC.md`、`docs/60-frontend/multi-frontend.md`、`docs/70-quality/frontend-review-2026-11-20.md`、`AGENT.md`
+> 参照：`docs/design/SPEC.md`、`docs/60-frontend/multi-frontend.md`、`AGENT.md`
 
 本次为静态代码审查 + 工具验证；没有运行 Tauri 桌面窗口，因此没有做像素级视觉回归和真实键盘/读屏走查。已执行：`bun run test`（65 pass / 0 fail，9 个文件）、`bun run typecheck`、`bun run lint`（0 error / 47 warning）、`bun run format:check`、`bun run build`（产物 163 KB JS / gzip 51 KB，66 KB CSS / gzip 12.5 KB，字体约 3.5 MB）。
 
@@ -247,7 +247,7 @@ function currentRun(): Run | null {
 
 ### 6.3 全量快照刷新仍在
 
-每个 durable event 仍会在 120ms 防抖后重新 `get_bootstrap` + `get_session`（`ChatProvider.tsx:92-106`、`usePhiStream.ts:37-42`），后端返回整份 session。前端已经用 `reuseMessages` 和虚拟列表降低了渲染成本，但 IPC 序列化/克隆仍是 O(messages)。这是 `frontend-review-2026-11-20.md` 的 ARCH-04，当前仍开放；需要后端 cursor/增量投影才能根治。
+每个 durable event 仍会在 120ms 防抖后重新 `get_bootstrap` + `get_session`（`ChatProvider.tsx:92-106`、`usePhiStream.ts:37-42`），后端返回整份 session。前端已经用 `reuseMessages` 和虚拟列表降低了渲染成本，但 IPC 序列化/克隆仍是 O(messages)。这一项（ARCH-04）当前仍开放；需要后端 cursor/增量投影才能根治。
 
 ### 6.4 其他
 

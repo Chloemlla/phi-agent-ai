@@ -21,8 +21,6 @@
 !/README.zh-CN.md
 !/CONTRIBUTING.md
 !/SECURITY.md
-!/assets/
-!/assets/**
 !/docs/
 !/docs/**
 
@@ -33,14 +31,10 @@
 !/tsconfig.json
 !/tsconfig.node.json
 !/vite.config.ts
-!/scripts/
-!/scripts/**
 !/src/
 !/src/**
 !/tests/
 !/tests/**
-!/public/
-!/public/**
 
 # Desktop core
 !/src-tauri/

@@ -158,6 +158,87 @@ impl TestEnv {
         provider
     }
 
+    /// Point image generation at a scripted OpenAI Images endpoint through the
+    /// image gateway. The image provider lives in `image-providers.json`;
+    /// `with_chat` additionally installs the scripted chat provider in the
+    /// main gateway so one node can serve both.
+    fn with_scripted_image_provider(
+        &self,
+        with_chat: bool,
+    ) -> (Option<ScriptedProvider>, ScriptedImageProvider) {
+        let chat = if with_chat {
+            Some(ScriptedProvider::start())
+        } else {
+            None
+        };
+        let mut main = Vec::new();
+        if let Some(chat) = &chat {
+            main.push(json!({
+                "id": "scripted",
+                "name": "Scripted provider",
+                "protocol": "anthropic_messages",
+                "baseUrl": format!("http://127.0.0.1:{}", chat.port),
+                "auth": "none",
+                "model": "test-model",
+                "models": [
+                    { "id": "test-model", "scale": 5 },
+                    { "id": "small-model", "scale": 2, "name": "Small model" }
+                ]
+            }));
+        }
+        let main_file = json!({ "version": 1, "activeId": "scripted", "providers": main });
+        std::fs::write(
+            self.data_dir.join("providers.json"),
+            serde_json::to_vec_pretty(&main_file).unwrap(),
+        )
+        .unwrap();
+
+        let image = ScriptedImageProvider::start();
+        let image_file = json!({
+            "version": 1,
+            "activeId": "images",
+            "providers": [{
+                "id": "images",
+                "name": "Scripted image provider",
+                "protocol": "openai_chat",
+                "baseUrl": format!("http://127.0.0.1:{}", image.port),
+                "apiKey": "literal:test-image-key",
+                "auth": "bearer",
+                "model": "gpt-image-test",
+                "models": [{ "id": "gpt-image-test" }]
+            }]
+        });
+        std::fs::write(
+            self.data_dir.join("image-providers.json"),
+            serde_json::to_vec_pretty(&image_file).unwrap(),
+        )
+        .unwrap();
+        (chat, image)
+    }
+
+    /// Install a scripted decision provider in the isolated decision gateway.
+    fn with_decision_provider(&self, provider: &ScriptedDecisionProvider) {
+        let file = json!({
+            "version": 1,
+            "activeId": "decision",
+            "providers": [{
+                "id": "decision",
+                "name": "Scripted decision provider",
+                "protocol": "openai_chat",
+                "baseUrl": format!("http://127.0.0.1:{}", provider.port),
+                "apiKey": "literal:decision-key",
+                "auth": "bearer",
+                "model": "typesafe/jev-test",
+                "models": [{ "id": "typesafe/jev-test" }]
+            }]
+        });
+        std::fs::write(
+            self.data_dir.join("decision-providers.json"),
+            serde_json::to_vec_pretty(&file).unwrap(),
+        )
+        .unwrap();
+    }
+
     /// Poll the journal through read-only shells until the latest run reaches
     /// `wanted`. Read-only commands never take the writer lock, so this is
     /// safe while the run process is still alive.
@@ -1873,19 +1954,14 @@ fn handle_json_request(
 #[test]
 fn image_generate_writes_a_local_asset() {
     let env = TestEnv::new("image");
-    let provider = ScriptedImageProvider::start();
-    let base_url = format!("http://127.0.0.1:{}", provider.port);
+    let (_chat, provider) = env.with_scripted_image_provider(false);
     let output = env.command(&[
         "image",
         "configure",
-        "--provider",
-        "openai_images",
-        "--base-url",
-        base_url.as_str(),
+        "--provider-id",
+        "images",
         "--model",
         "gpt-image-test",
-        "--api-key",
-        "literal:test-image-key",
         "--grant-egress",
     ]);
     assert!(
@@ -1895,6 +1971,11 @@ fn image_generate_writes_a_local_asset() {
     );
     let status = last_json(&output.stdout);
     assert_eq!(status["ready"], true, "{status}");
+    assert_eq!(status["providerId"], "images", "{status}");
+    assert_eq!(
+        status["providerName"], "Scripted image provider",
+        "{status}"
+    );
 
     let out_path = env.workspace.join("generated.png");
     let output = env.command(&[
@@ -1930,20 +2011,57 @@ fn image_generate_writes_a_local_asset() {
 }
 
 #[test]
+fn gateways_keep_separate_provider_files() {
+    let env = TestEnv::new("gateway-isolation");
+    let (_chat, _image) = env.with_scripted_image_provider(true);
+
+    let main = last_json(&env.command(&["providers", "list"]).stdout);
+    assert_eq!(main["gateway"], "main", "{main}");
+    let main_ids: Vec<&str> = main["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|provider| provider["id"].as_str())
+        .collect();
+    assert_eq!(main_ids, ["scripted"], "main gateway: {main}");
+
+    let image = last_json(
+        &env.command(&["providers", "--gateway", "image", "list"])
+            .stdout,
+    );
+    assert_eq!(image["gateway"], "image", "{image}");
+    let image_ids: Vec<&str> = image["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|provider| provider["id"].as_str())
+        .collect();
+    assert_eq!(image_ids, ["images"], "image gateway: {image}");
+
+    let decision = last_json(
+        &env.command(&["providers", "--gateway", "decision", "list"])
+            .stdout,
+    );
+    assert_eq!(decision["gateway"], "decision", "{decision}");
+    assert!(
+        decision["providers"].as_array().unwrap().is_empty(),
+        "the decision gateway starts isolated: {decision}"
+    );
+}
+
+#[test]
 fn decision_triage_auto_approves_an_explicitly_enabled_shell() {
     let env = TestEnv::new("decision-triage");
     let _provider = env.with_scripted_provider();
     let decision = ScriptedDecisionProvider::start();
-    let endpoint = format!("http://127.0.0.1:{}/decisions", decision.port);
+    env.with_decision_provider(&decision);
     let output = env.command(&[
         "decision",
         "configure",
-        "--endpoint",
-        endpoint.as_str(),
+        "--provider-id",
+        "decision",
         "--model",
         "typesafe/jev-test",
-        "--api-key",
-        "literal:decision-key",
         "--grant-egress",
         "--triage",
         "--triage-threshold",
@@ -1981,16 +2099,14 @@ fn decision_compaction_replaces_long_tool_output() {
     let env = TestEnv::new("compaction");
     let _provider = env.with_scripted_provider();
     let decision = ScriptedDecisionProvider::start();
-    let endpoint = format!("http://127.0.0.1:{}/decisions", decision.port);
+    env.with_decision_provider(&decision);
     let output = env.command(&[
         "decision",
         "configure",
-        "--endpoint",
-        endpoint.as_str(),
+        "--provider-id",
+        "decision",
         "--model",
         "typesafe/jev-test",
-        "--api-key",
-        "literal:decision-key",
         "--grant-egress",
         "--compaction",
         "--compaction-threshold",
@@ -2276,20 +2392,15 @@ fn context_compaction_rewrites_only_the_request_and_records_a_resume_brief() {
 #[test]
 fn the_agent_can_invoke_image_generate() {
     let env = TestEnv::new("image-tool");
-    let provider = env.with_scripted_provider();
-    let image = ScriptedImageProvider::start();
-    let base_url = format!("http://127.0.0.1:{}", image.port);
+    let (provider, image) = env.with_scripted_image_provider(true);
+    let provider = provider.expect("chat provider");
     let output = env.command(&[
         "image",
         "configure",
-        "--provider",
-        "openai_images",
-        "--base-url",
-        base_url.as_str(),
+        "--provider-id",
+        "images",
         "--model",
         "gpt-image-test",
-        "--api-key",
-        "literal:test-image-key",
         "--grant-egress",
     ]);
     assert!(

@@ -13,7 +13,7 @@ use phi_contracts::memory::{
     ForgetReport, ForgetSelector, MemoryAddOutcome, MemoryAddRequest, MemoryHit, MemoryListFilter,
     MemoryQuery, MemoryStats,
 };
-use phi_contracts::provider::{ModelSpec, ProviderInput, ProviderTestView, ProviderView};
+use phi_contracts::provider::{Gateway, ModelSpec, ProviderInput, ProviderTestView, ProviderView};
 use phi_domain::memory::{MemoryRecord, MemoryScope, SourceTrust};
 use phi_domain::view::SessionSummary;
 use phi_i18n as i18n;
@@ -151,6 +151,30 @@ pub async fn add_image_attachment(
     session_id: Option<String>,
     path: String,
 ) -> Result<ImageAsset, String> {
+    #[cfg(target_os = "android")]
+    {
+        // Android's document picker returns content:// URIs, not paths; read
+        // the bytes through the ContentResolver and hand them to the same
+        // image store the desktop path-based upload uses.
+        if path.starts_with("content://") {
+            let uri = path.clone();
+            let (bytes, name) = tauri::async_runtime::spawn_blocking(move || {
+                crate::android::read_content_uri(&uri)
+            })
+            .await
+            .map_err(|error| {
+                i18n::t_args(
+                    "Background task failed: {error}",
+                    &[("error", error.to_string())],
+                )
+            })??;
+            return blocking(&state, move |node| {
+                node.add_image_attachment_bytes(bytes, &name, session_id.as_deref())
+            })
+            .await;
+        }
+    }
+
     blocking(&state, move |node| {
         node.add_image_attachment(Path::new(&path), session_id.as_deref())
     })
@@ -203,42 +227,71 @@ pub async fn cancel_run(state: State<'_, AppStateHandle>, run_id: String) -> Res
 
 // ─────────────────────────── providers (settings surface) ───────────────────
 
+/// Provider commands name their gateway explicitly. The image and decision
+/// gateways own separate provider files, so an id from one gateway is not
+/// valid in another. Omitting the gateway keeps the main gateway, which is
+/// what the chat/auxiliary surface and older shells use.
+fn parse_gateway(gateway: Option<String>) -> Result<Gateway, String> {
+    match gateway {
+        Some(value) => Gateway::parse(&value),
+        None => Ok(Gateway::Main),
+    }
+}
+
 #[tauri::command]
-pub async fn list_providers(app: AppHandle) -> Vec<ProviderView> {
+pub async fn list_providers(
+    app: AppHandle,
+    gateway: Option<String>,
+) -> Result<Vec<ProviderView>, String> {
+    let gateway = parse_gateway(gateway)?;
     let node = app.state::<AppStateHandle>().0.clone();
-    blocking_value(node, |node| node.provider_views()).await
+    Ok(blocking_value(node, move |node| node.provider_views(gateway)).await)
 }
 
 #[tauri::command]
 pub async fn save_provider(
     state: State<'_, AppStateHandle>,
     input: ProviderInput,
+    gateway: Option<String>,
 ) -> Result<ProviderView, String> {
-    blocking(&state, move |node| node.save_provider(input)).await
+    let gateway = parse_gateway(gateway)?;
+    blocking(&state, move |node| node.save_provider(gateway, input)).await
 }
 
 #[tauri::command]
 pub async fn remove_provider(
     state: State<'_, AppStateHandle>,
     provider_id: String,
+    gateway: Option<String>,
 ) -> Result<bool, String> {
-    blocking(&state, move |node| node.remove_provider(&provider_id)).await
+    let gateway = parse_gateway(gateway)?;
+    blocking(&state, move |node| {
+        node.remove_provider(gateway, &provider_id)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn set_active_provider(
     state: State<'_, AppStateHandle>,
     provider_id: String,
+    gateway: Option<String>,
 ) -> Result<(), String> {
-    blocking(&state, move |node| node.set_active_provider(&provider_id)).await
+    let gateway = parse_gateway(gateway)?;
+    blocking(&state, move |node| {
+        node.set_active_provider(gateway, &provider_id)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn test_provider(
     state: State<'_, AppStateHandle>,
     provider_id: Option<String>,
+    gateway: Option<String>,
 ) -> Result<ProviderTestView, String> {
-    Ok(state.0.test_provider(provider_id.as_deref()).await)
+    let gateway = parse_gateway(gateway)?;
+    Ok(state.0.test_provider(gateway, provider_id.as_deref()).await)
 }
 
 /// Preview a provider's live model list without persisting it. The settings
@@ -247,8 +300,13 @@ pub async fn test_provider(
 pub async fn preview_models(
     state: State<'_, AppStateHandle>,
     provider_id: Option<String>,
+    gateway: Option<String>,
 ) -> Result<Vec<String>, String> {
-    state.0.preview_models(provider_id.as_deref()).await
+    let gateway = parse_gateway(gateway)?;
+    state
+        .0
+        .preview_models(gateway, provider_id.as_deref())
+        .await
 }
 
 /// Catalogue suggestions for the settings page. Pure metadata; saving the

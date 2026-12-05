@@ -1,7 +1,7 @@
 # phi-agent 设计文档集
 
 > 本地优先、多端协同的 Agent 客户端 —— 架构与设计文档
-> 版本：v0.1（草稿，持续迭代） · 最后更新：2026-11-22
+> 版本：v0.1（草稿，持续迭代） · 最后更新：2026-12-04
 
 ---
 
@@ -68,7 +68,7 @@ docs/
 ├── 40-runtime/
 │   ├── agent-loop.md                # Agent 行动循环
 │   ├── multi-agent.md               # Lead-Sidekick 线程化委派
-│   ├── auxiliary-models.md          # 文本辅助角色 + 生图独立配置
+│   ├── auxiliary-models.md          # 文本辅助角色 + 生图绑定模型网关
 │   ├── decision-model.md            # Jev 类型化决策：审批分流/输出压缩
 │   ├── tools-and-skills.md          # 工具与技能
 │   ├── model-gateway.md             # 模型网关与路由
@@ -80,11 +80,11 @@ docs/
 │   ├── topology-and-sync.md         # 多端拓扑、协同、同步
 │   └── handoff.md                   # 任务换端继续（预留 R1）
 ├── 60-frontend/
-│   └── multi-frontend.md            # 多端前端与 UI 扩展
+│   ├── multi-frontend.md            # 多端前端与 UI 扩展
+│   └── form-factor-refactor-plan.md # 形态自适应重构与清理计划（2026-12-02）
 ├── 70-quality/
 │   ├── quality-attributes.md        # 质量属性与取舍
 │   ├── evaluation.md                # 评测进 CI
-│   ├── frontend-review-2026-11-20.md # UI/UX 与前端工程审查；动效/字体决策
 │   ├── frontend-review-2026-11-22.md # UI/UX 与前端工程审查；安全文案/焦点/状态
 │   └── backend-review-2026-11-22.md  # 后端架构/工程质量审查与收口顺序
 ├── 80-roadmap/
@@ -125,7 +125,7 @@ docs/
 | `30-extension/plugin-system.md` | 🌿 | 三档 ABI + 扩展点目录 + UI 内嵌模型 |
 | `40-runtime/agent-loop.md` | 🌿 | 循环/收敛/多 Agent |
 | `40-runtime/multi-agent.md` | 🌿 | Lead-Sidekick、消息线程、报告与监督 |
-| `40-runtime/auxiliary-models.md` | 🌿 | 文本辅助角色；生图独立配置 |
+| `40-runtime/auxiliary-models.md` | 🌿 | 文本辅助角色；生图绑定模型网关 |
 | `40-runtime/decision-model.md` | 🌿 | Jev 类型化决策：审批分流、输出压缩 |
 | `40-runtime/tools-and-skills.md` | 🌿 | 工具/技能/MCP/沙箱 |
 | `40-runtime/model-gateway.md` | 🌿 | 路由/缓存/计量/密钥 |
@@ -136,15 +136,15 @@ docs/
 | `50-distributed/topology-and-sync.md` | 🌿 | 对等节点/传输/attach |
 | `50-distributed/handoff.md` | 🌿 | 换端（预留 R1） |
 | `60-frontend/multi-frontend.md` | 🌿 | 外壳/区域/响应式/离线 UX |
+| `60-frontend/form-factor-refactor-plan.md` | 🌿 | 双壳/单核/三信号重构、死代码清理与 i18n 设计（2026-12-02） |
 | `design/SPEC.md` | 🌿 | 桌面 UI 视觉规格：tokens/布局/风险分级/动效 |
 | `70-quality/quality-attributes.md` | 🌿 | 质量属性场景与取舍 |
 | `70-quality/evaluation.md` | 🌿 | 评测进 CI |
-| `70-quality/frontend-review-2026-11-20.md` | 🌿 | UI/UX 与前端工程审查；reduced-motion/字体决策 |
 | `70-quality/frontend-review-2026-11-22.md` | 🌿 | UI/UX 与前端工程审查；安全文案、焦点、运行状态、设置一致性 |
 | `70-quality/backend-review-2026-11-22.md` | 🌿 | 后端架构/工程质量审查；高风险缺陷与收口顺序 |
 | `80-roadmap/evolution.md` | 🌿 | 交付边界与里程碑（MVP/v1/后续） |
 | `80-roadmap/scope-additions.md` | 🌿 | 范围增补记录（原设计之外新增/移除的能力与原因） |
-| `adr/0001`–`adr/0016` | 🌳 | 十六条关键决策（0012–0016 已接受；0008 被 0012 取代） |
+| `adr/0001`–`adr/0017` | 🌳 | 十七条关键决策（0012–0017 已接受；0008 被 0012 取代，0016 部分被 0017 取代） |
 
 ---
 

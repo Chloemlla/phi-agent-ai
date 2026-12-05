@@ -291,6 +291,9 @@ fn zh(msgid: &str) -> Option<&'static str> {
 
         // Provider store
         "Unknown provider: {id}" => "未知 provider：{id}",
+        "Unknown gateway {gateway}; expected main, image or decision" => {
+            "未知网关 {gateway}；可选 main、image、decision"
+        }
         "maxOutputTokens must be greater than 0" => "maxOutputTokens 必须大于 0",
         "temperature must be between 0 and 2" => "temperature 必须在 0 到 2 之间",
         "Provider name cannot be empty" => "provider 名称不能为空",
@@ -584,13 +587,6 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Image generation is disabled" => "生图已禁用",
         "Image generation is not configured" => "生图尚未配置",
         "Image prompt egress is not granted" => "未授予图片提示词外发授权",
-        "Image API key is not configured" => "生图 API Key 尚未配置",
-        "Unknown image provider {provider}; expected openai_images or gemini_images" => {
-            "未知生图供应商 {provider}；应为 openai_images 或 gemini_images"
-        }
-        "The image endpoint must start with http:// or https://" => {
-            "生图端点必须以 http:// 或 https:// 开头"
-        }
         "Unsupported image format {format}; expected png, jpeg, webp, gif or svg" => {
             "不支持的图片格式 {format}；应为 png、jpeg、webp、gif 或 svg"
         }
@@ -604,8 +600,9 @@ fn zh(msgid: &str) -> Option<&'static str> {
         }
         "Image data is not valid base64: {error}" => "图片数据不是有效的 base64：{error}",
         "The image provider returned no images" => "生图供应商没有返回图片",
-        "Unsupported image provider: {provider}" => "不支持的生图供应商：{provider}",
         "Failed to read the selected image: {error}" => "读取所选图片失败：{error}",
+        "The selected image is too large to read" => "所选图片过大，无法读取",
+        "The selected file could not be opened" => "无法打开所选文件",
         "Unsupported image format; use PNG, JPEG, WebP or GIF" => {
             "不支持的图片格式；请使用 PNG、JPEG、WebP 或 GIF"
         }

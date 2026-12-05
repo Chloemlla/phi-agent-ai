@@ -22,7 +22,7 @@
 | `summarizer` | 上下文 / 长工具输出压缩 | 受限调用 | 摘要文本 | 后续 |
 | `embedding` | 检索嵌入 | 受限调用 | 向量 | 后续 |
 
-> **生图不在这张表里**：它是独立的 `image.json` + `image.generate` 端口，模型由用户选择，Agent 主动调用工具；见 §6 与 ADR-0016。
+> **生图不在这张表里**：它是独立的 `image.json` + `image.generate` 端口，模型绑定到模型网关供应商、由用户选择，Agent 主动调用工具；见 §6 与 ADR-0017。
 
 角色注册表允许插件扩展，但新增角色必须同时定义：能力要求、输入裁剪规则、输出 schema、外发内容类别、超时和审计事件。
 
@@ -32,7 +32,7 @@
 
 ### 2.1 绑定
 
-- 应用级绑定，保存在 `<data-dir>/auxiliary.json`：`role -> { providerId, model, thinking?, egressGranted }`。生图与决策模型不使用这个文件（分别用 `image.json` / `decision.json`）。
+- 应用级绑定，保存在 `<data-dir>/auxiliary.json`：`role -> { providerId, model, thinking?, egressGranted }`。角色只从**主网关**（`providers.json`）解析供应商；生图与决策模型不使用这个文件，分别用 `image.json` / `decision.json` 绑定各自的隔离网关。
 - 保存时校验：模型非空、thinking 合法；provider 不存在或缺失时调用会如实失败，不回退到 Lead 或其他模型。
 - 未绑定 / 未授予外发 / 模型不可用：功能禁用，并在设置页和 headless 状态里说明原因；**不回退**到 Lead 或其他模型。
 - 第一版不做按会话覆盖；需要时以后再加 `sessionId` 维度的覆盖。
@@ -59,8 +59,8 @@
 phi-headless roles list
 phi-headless roles set session_title --provider prov_x --model gpt-6.5-luna --grant-egress
 phi-headless roles clear memory_maintenance
-# 生图使用独立配置，不走 roles
-phi-headless image configure --provider openai_images --base-url ... --model gpt-image-2.6 --grant-egress
+# roles 只使用主网关（providers.json）；生图使用生图网关的独立配置
+phi-headless image configure --provider-id <provider-id> --model gpt-image-2.6 --grant-egress
 ```
 
 `roles list` 输出绑定、能力校验、外发授权状态和最近一次调用结果（不含敏感内容）。
@@ -168,26 +168,24 @@ phi-headless image configure --provider openai_images --base-url ... --model gpt
 
 ---
 
-## 6. 生图：独立配置，用户选模型，Agent 主动调用
+## 6. 生图：绑定模型网关，用户选模型，Agent 主动调用
 
-生图不是文本辅助角色，也不进 `auxiliary.json`。它有独立的配置、端口和资产库；**模型由用户在设置中选择，Agent 不能选择或切换模型**；Agent 只在需要时主动调用 `image_generate` 工具。
+生图不是文本辅助角色，也不进 `auxiliary.json`。它有独立的配置、端口和资产库；配置只保存**生图网关的供应商绑定**与**用户选择的模型**，端点和凭据由生图网关中的供应商档案提供；Agent 不能选择或切换模型，只在需要时主动调用 `image_generate` 工具。生图网关有自己的供应商存储 `<data-dir>/image-providers.json` 和当前供应商，与主网关的 `providers.json` 完全隔离。
 
-### 6.1 独立配置 `<data-dir>/image.json`
+### 6.1 配置 `<data-dir>/image.json`
 
 | 字段 | 说明 |
 |---|---|
 | `enabled` | 是否启用生图 |
-| `provider` | 适配器：`openai_images` / `gemini_images` / 插件提供的协议 |
-| `baseUrl` | 用户填写；不复用聊天 provider 的端点 |
-| `apiKey` | 凭据引用：`env:` / `keychain:` / `literal:` |
+| `providerId` | 生图网关供应商 id；`null` 表示跟随生图网关的当前供应商 |
 | `model` | **用户选择的图片模型 id**；运行时固定使用，Agent 不可改 |
 | `size` / `quality` / `format` | 默认生成参数；`format` 属于 png / jpeg / webp / gif / svg |
 | `maxPerTurn` / `maxBytes` | 每 Turn 最多张数、单文件上限 |
 | `egressGranted` | 图片提示词外发授权（必须显式授予） |
 
-- 不复用 `providers.json` 的聊天供应商配置，允许图片和聊天使用不同厂商、不同 Key、不同端点。
-- 设置页有独立的「生图」区域：选择模型、填写端点和 Key、测试连接、查看能力（4K、蒙版编辑、参考图、GIF / SVG、速度档位）。
-- 未配置、未启用或缺少外发授权时：**不暴露** `image_generate` 工具，或调用时明确报错 `image generation is not configured`；不回退到聊天模型。
+- 端点、凭据与自定义头来自**生图网关**的供应商档案（`image-providers.json`），不从主网关的 `providers.json` 读取；图片供应商只在生图网关内管理，同一供应商不会跨网关共享。
+- 设置页有四个模型面：**Model providers**（主网关）、**Image gateway**（生图网关供应商）、**Image generation**（生图绑定）与 **Decision gateway** / **Decision model**；另外 **Auxiliary models** 绑定主网关。生图页先从生图网关选供应商，再从该供应商的模型列表中把某个模型设为该面使用的模型（星标图标按钮），或直接填写模型 id；未配置、未启用或缺少外发授权时：**不暴露** `image_generate` 工具，或调用时明确报错 `image generation is not configured`；不回退到聊天模型。
+- 线协议按生图网关供应商的 base URL 判定：Google Generative Language 主机使用原生 Gemini API `:generateContent`（自动去掉 `/v1beta/openai` 兼容基址），其余使用 OpenAI Images。端点由 base 派生：后接 `/images/generations`；若 base 已以该路径结尾则直接使用。
 - Agent 的 `image_generate` 参数里**没有 `model`**；运行时注入配置中的模型。Agent 可以决定“何时生成、提示词是什么”，不能决定“用哪个模型”。
 
 ### 6.2 模型能力与目录
@@ -235,7 +233,7 @@ pub struct ImageResponse {
 }
 ```
 
-- 可选槽位 `image.generate`；首批适配器建议 OpenAI Images 与 Gemini Images，后续可由插件提供其他协议。
+- 可选槽位 `image.generate`；线协议按供应商 base URL 自动选择 OpenAI Images 或 Gemini Images，其他协议可由插件提供。
 - 生成结果写入 `<data-dir>/assets/<assetId>`（内容寻址），记录来源模型、提示词摘要和创建时间；不热链远程 URL。
 - 大图不进模型上下文：工具结果只返回 `assetId`、尺寸和附件引用；模型需要的是“图已生成”的事实，不是像素数据。
 
@@ -259,13 +257,16 @@ pub struct ImageResponse {
 ### 6.6 headless
 
 ```bash
-phi-headless image configure --provider openai_images --base-url ... --model gpt-image-2.6
+phi-headless providers --gateway image list
+phi-headless image configure --provider-id <provider-id> --model gpt-image-2.6
 phi-headless image generate --prompt "..." --out ./out.png
 phi-headless image list --session <id>
 phi-headless image delete <asset_id>
 ```
 
-测试用脚本化 image provider，验证模型固定、MIME 校验、尺寸上限、SVG 不内联、无授权时工具不存在。
+`image configure` 的供应商来自生图网关；`--provider-id` 可省略，表示跟随生图网关的当前供应商。不提供 `--endpoint` / `--api-key`，端点与凭据由该供应商档案决定。
+
+测试用脚本化 image provider，验证模型固定、MIME 校验、尺寸上限、SVG 不内联、无授权时工具不存在，以及生图网关与主网关、决策网关的供应商 id 互不解析。
 
 ---
 
@@ -283,7 +284,8 @@ phi-headless image delete <asset_id>
 - 标题：脚本化 provider 返回合法 / 非法输出；只应用默认标题；用户改名后不再覆盖；不产生 Turn / Run。
 - 记忆整理：dry-run 提案；安全操作自动应用、危险操作待确认；准入屏障拒绝跨 scope；`forget` 不自动；审计不含正文。
 - 生图：模型固定为用户配置；无授权不暴露工具；MIME / 尺寸校验；SVG 只下载不内联；GIF 限制；资产落盘与清理；工具结果渲染。
-- 角色绑定：provider / 模型删除后禁用；能力不匹配拒绝保存；headless `roles` 命令可复现。
+- 角色绑定：provider / 模型删除后禁用；能力不匹配拒绝保存；headless `roles` 命令可复现；`roles set` 只接受主网关供应商。
+- 网关隔离：三个网关各自维护供应商文件与当前供应商；一个网关的 provider id 不能在另一个网关解析；`gateways_keep_separate_provider_files` 等 headless 测试覆盖该边界。
 - 事件：辅助调用不产生 `TurnStarted` / `RunScheduled` / `StepStarted`；用量可聚合。
 
 ---
@@ -295,7 +297,7 @@ phi-headless image delete <asset_id>
 | 标题是否自动应用 | UX | 默认标题时自动应用；用户改名后不覆盖 |
 | 记忆整理的自动化边界 | 安全 | 重复合并 / 明确替换可自动；纠正 / 失效 / 忘记需确认 |
 | 用户 scope 是否一律待确认 | 安全 | 是；可在设置中显式放宽 |
-| 生图协议首批范围 | 兼容性 | 先 OpenAI Images / Gemini Images；其他由插件提供（ADR-0016） |
+| 生图协议首批范围 | 兼容性 | 先 OpenAI Images / Gemini Images（按供应商 base URL 判定）；其他由插件提供（ADR-0017） |
 | SVG 是否允许内联 | 安全 | 只允许下载，不内联渲染 |
 | 生图模型是否支持多选 | UX | 第一版只允许一个活动模型；用户可随时切换，Agent 不可切换 |
 | 是否按会话覆盖角色绑定 | 灵活性 | 第一版不做；超级 Agent 阶段再考虑 |

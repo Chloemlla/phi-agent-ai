@@ -1,6 +1,6 @@
 # phi-agent 视觉设计规格
 
-> 版本 v1 · 2026-11-14 · 配套原型 [`visual-anchor.html`](./visual-anchor.html)
+> 版本 v1 · 2026-11-14（2026-11-29 起基础令牌与组件迁至 rya-ui）
 >
 > 本文档是桌面 UI 的唯一视觉权威来源。它定义 design tokens、组件、
 > 状态语义、安全分级与动效语言。**所有人类可见文案仍走 i18n**
@@ -305,7 +305,7 @@ phi-agent 离线可用，**三个字体都必须作为 webfont 打包进应用�
 
 | 类型 | 底 / 边 / 字 | 阴影 | 用途 |
 |---|---|---|---|
-| primary | accent / accent / 白 | `--shadow-pop` | 每屏一个主动作 |
+| primary | accent / accent / `--on-accent` | `--shadow-pop` | 每屏一个主动作 |
 | default | 白 / border-soft / primary | `xs` | 次动作 |
 | danger-soft | danger-soft / danger-border / danger | 无 | 取消、拒绝（hover 加深） |
 | icon | 透明，hover `--bg-subtle` | 无 | 工具栏、icon-only |
@@ -436,30 +436,26 @@ phi-agent 离线可用，**三个字体都必须作为 webfont 打包进应用�
 
 | 规格 | 代码位置 |
 |---|---|
-| Design tokens | `src/styles/app/tokens.css`（全部 CSS 变量，禁硬编码） |
-| 字体资产 | `src/index.tsx` 的 `@fontsource` 导入（Figtree / Noto Sans SC / Cascadia Code） |
-| 组件 | `src/components/Conversation.tsx`（正文流/活动行）、`Sidebar.tsx`（会话列表）、`Composer.tsx`（输入与上下文圆环）、`Alt.tsx`（悬浮气泡）、`SideScrollbar.tsx`（自绘滚动条）、`RichHtml.tsx`（内联界面白名单与交互）、`uiExpression.ts`（表达式） |
+| Design tokens | `@rya-ui/styles`（主令牌）+ `src/styles/theme.css`（应用专属：图表色板、CJK 行距、标题栏高度） |
+| 字体资产 | `src/index.tsx` 的 `@fontsource` 导入（Figtree + Maple Mono；中文走系统 UI 字体） |
+| 组件 | `src/components/Conversation.tsx`（正文流/活动行）、`Sidebar.tsx`（会话列表）、`Composer.tsx`（输入与上下文圆环）、`SideScrollbar.tsx`（自绘滚动条）、`RichHtml.tsx`（内联界面白名单与交互）、`uiExpression.ts`（表达式） |
+| 浮层与交互原语 | `@rya-ui/solid`（Button、Select、Menu、Dialog、AlertDialog、Tooltip、Toaster、Switch 等） |
 | 工具活动分类 | `src/components/toolActivity.ts`（read/search/list 的展示分类，不是安全边界） |
 | 上下文面板 | `src/components/ContextMeter.tsx` + `src/styles/app/context-meter.css` |
 | 图表 | `src/components/InlineChart.tsx`（表格 → SVG，bar/line/area） |
 | 动效 | `src/styles/app/motion.css` keyframes + 工具类 |
-| 自绘标题栏 | `src-tauri/tauri.conf.json` frameless + `src/components/Titlebar.tsx`；平台决定 Windows/Linux 右侧 caption 按钮、macOS 左侧红绿灯、Android/iOS 应用栏 |
+| 自绘标题栏 / 壳层 | `src-tauri/tauri.conf.json` frameless + `src/shells/DesktopShell.tsx` / `MobileShell.tsx` |
 | 模型 / 思考选择 | `src/components/ModelPicker.tsx`（悬浮子菜单，触摸内联展开） |
-| 通知 | `src/toast.ts` + `src/components/Toasts.tsx`（去重、限流、自动消失） |
+| 通知 | `src/ui/notifications.tsx` + `@rya-ui/solid` `Toaster` |
 | Markdown | `src/components/Markdown.tsx`（安全 JSX，不注入 HTML；`html` 围栏交给 `RichHtml`） |
-| 响应式 / 安全区 | `src/styles/app/responsive.css` 断点 1100/900/760/520 + `env(safe-area-inset-*)` |
+| 响应式 / 安全区 | `src/styles/app/responsive.css` + `src/styles/app/mobile.css` + `env(safe-area-inset-*)` |
 | 深色模式 | rya 的 `light-dark()` 令牌 + `<html data-theme>`；偏好由节点保存，`src/ui/theme.ts` 应用 |
 | 设置信息架构 | `src/core/settings/schema.ts`（偏好 / 模型 / 数据三组） |
-
-**实现顺序建议**：tokens → 布局骨架（titlebar/sidebar/main）→ 对话与活动行 → 上下文面板/composer → 内联界面块 → 微动画打磨。
 
 ---
 
 ## 11. 待办 / 开放问题
 
-- [ ] 获取并打包字体：Figtree、Noto Sans SC（子集化）、Cascadia Code 的 woff2 及 LICENSE，放入 `src/assets/fonts/`。
-- [ ] 浅色版配色需在真机上校验对比度（尤其 `--text-muted` 与 warn/danger soft 底）。
-- [ ] 深色模式在真机上复核对比度与图表可读性（色板已按深色底校验）。
-- [ ] Chart / 数据可视化的专用色板（接 dataviz 规范）。
-- [ ] 空会话首屏、模型未配置、崩溃待复核等**异常态**的高保真设计。
-- [ ] 品牌 logo 的正式图形（当前为占位 `φ`）。
+- [ ] 浅色与深色模式在真机上复核对比度与图表可读性。
+- [ ] 空会话首屏、模型未配置、崩溃待复核等**异常态**的视觉打磨。
+- [ ] 品牌 logo 的正式图形（当前为占位图标）。

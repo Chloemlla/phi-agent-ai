@@ -6,10 +6,10 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["dist/**", "node_modules/**", "references/**", "src-tauri/**", "src/generated/**"],
+    ignores: ["dist/**", "ui-v2/dist/**", "ui-lab/**", "node_modules/**", "references/**", "src-tauri/**", "src/generated/**"],
   },
   {
-    files: ["src/**/*.{ts,tsx}", "tests/**/*.ts"],
+    files: ["src/**/*.{ts,tsx}", "ui-v2/src/**/*.{ts,tsx}", "tests/**/*.ts"],
     extends: [
       js.configs.recommended,
       ...tseslint.configs.recommended,

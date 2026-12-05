@@ -79,6 +79,7 @@ export function getSession(sessionId: string): Promise<SessionDetail> {
 export type SendMessageInput = {
   sessionId: string;
   text: string;
+  providerId?: string;
   model?: string;
   thinking?: ThinkingLevel;
   attachmentIds?: string[];
@@ -122,29 +123,35 @@ export function cancelRun(runId: string): Promise<boolean> {
 
 // ─────────────────────────── providers (settings) ───────────────────────────
 
-export function listProviders(): Promise<ProviderView[]> {
-  return invoke<ProviderView[]>("list_providers");
+/**
+ * Independent provider stores: the chat gateway also serves auxiliary roles,
+ * while image generation and decisions bind to their own gateways.
+ */
+export type Gateway = "main" | "image" | "decision";
+
+export function listProviders(gateway: Gateway): Promise<ProviderView[]> {
+  return invoke<ProviderView[]>("list_providers", { gateway });
 }
 
-export function saveProvider(input: ProviderInput): Promise<ProviderView> {
-  return invoke<ProviderView>("save_provider", { input });
+export function saveProvider(gateway: Gateway, input: ProviderInput): Promise<ProviderView> {
+  return invoke<ProviderView>("save_provider", { input, gateway });
 }
 
-export function removeProvider(providerId: string): Promise<boolean> {
-  return invoke<boolean>("remove_provider", { providerId });
+export function removeProvider(gateway: Gateway, providerId: string): Promise<boolean> {
+  return invoke<boolean>("remove_provider", { providerId, gateway });
 }
 
-export function setActiveProvider(providerId: string): Promise<void> {
-  return invoke<void>("set_active_provider", { providerId });
+export function setActiveProvider(gateway: Gateway, providerId: string): Promise<void> {
+  return invoke<void>("set_active_provider", { providerId, gateway });
 }
 
-export function testProvider(providerId: string): Promise<ProviderTestView> {
-  return invoke<ProviderTestView>("test_provider", { providerId });
+export function testProvider(gateway: Gateway, providerId: string): Promise<ProviderTestView> {
+  return invoke<ProviderTestView>("test_provider", { providerId, gateway });
 }
 
 /** Live model ids from a saved provider, without persisting anything. */
-export function previewModels(providerId: string): Promise<string[]> {
-  return invoke<string[]>("preview_models", { providerId });
+export function previewModels(gateway: Gateway, providerId: string): Promise<string[]> {
+  return invoke<string[]>("preview_models", { providerId, gateway });
 }
 
 /** Catalogue suggestions for the given model ids. */

@@ -27,12 +27,10 @@ pub(super) fn parse_decision(rest: &[String]) -> Result<Command, String> {
             let mut custom_tools = false;
             let mut index = 0;
             while index < args.len() {
-                if let Some(value) = take_flag(args, &mut index, "--endpoint")? {
-                    input.endpoint = value;
+                if let Some(value) = take_flag(args, &mut index, "--provider-id")? {
+                    input.provider_id = Some(value);
                 } else if let Some(value) = take_flag(args, &mut index, "--model")? {
                     input.model = value;
-                } else if let Some(value) = take_flag(args, &mut index, "--api-key")? {
-                    input.api_key = Some(value);
                 } else if let Some(value) = take_flag(args, &mut index, "--timeout-ms")? {
                     input.timeout_ms = value.parse().map_err(|_| {
                         i18n::t_args(

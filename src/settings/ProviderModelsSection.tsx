@@ -12,7 +12,6 @@ export function ProviderModelsSection(props: {
   models: ModelSpec[];
   busy: boolean;
   canFetch: boolean;
-  isPrimary: (model: ModelSpec) => boolean;
   keyHint?: string;
   apiKey?: string;
   headers: { key: string; value: string }[];
@@ -63,9 +62,6 @@ export function ProviderModelsSection(props: {
                       </span>
                     </Show>
                   </span>
-                  <Show when={props.isPrimary(model)}>
-                    <span class="model-tag primary">{t("Primary")}</span>
-                  </Show>
                   <span class="model-tag" title={t("Model scale (1-5)")}>
                     S{model.scale ?? 3}
                   </span>

@@ -2,16 +2,21 @@
 // questions with calibrated probabilities. It never writes prose or executes
 // tools; the node uses it for approval triage and long tool-output compaction.
 
-import { Show, createSignal, onMount } from "solid-js";
-import { Button, Field, Input, Switch } from "@rya-ui/solid";
-import { configureDecision, getDecisionStatus, testDecision } from "../bridge";
+import { For, Show, createEffect, createMemo, createSignal, on, onMount } from "solid-js";
+import { Button, Field, IconButton, Input, Select, Switch } from "@rya-ui/solid";
+import { configureDecision, getDecisionStatus, listProviders, testDecision } from "../bridge";
 import { errorText } from "../errors";
 import { t, tArgs } from "../i18n";
-import { IconCheck } from "../components/Icons";
+import { IconCheck, IconStar } from "../components/Icons";
 import { notify } from "../ui/notifications";
-import { SecretKeyField } from "./SecretKeyField";
 import { SurfaceStatus } from "./SurfaceStatus";
-import type { DecisionConfigInput, DecisionStatus } from "./types";
+import {
+  normalizeModelId,
+  type DecisionConfigInput,
+  type DecisionStatus,
+  type ModelSpec,
+  type ProviderView,
+} from "./types";
 
 const PROBE_STATE =
   "The agent asks to write a short file inside the workspace. The path is new and the change is easy to revert.";
@@ -26,8 +31,9 @@ function statusLabel(status: DecisionStatus | null): string {
   return status.enabled ? t("Needs setup") : t("Disabled");
 }
 
-export function DecisionPage() {
+export function DecisionPage(props: { active: boolean }) {
   const [status, setStatus] = createSignal<DecisionStatus | null>(null);
+  const [providers, setProviders] = createSignal<ProviderView[]>([]);
   const [loading, setLoading] = createSignal(true);
   const [busy, setBusy] = createSignal(false);
   const [testing, setTesting] = createSignal(false);
@@ -35,7 +41,7 @@ export function DecisionPage() {
   const [testResult, setTestResult] = createSignal("");
 
   const [enabled, setEnabled] = createSignal(false);
-  const [endpoint, setEndpoint] = createSignal("");
+  const [providerId, setProviderId] = createSignal("");
   const [model, setModel] = createSignal("");
   const [timeoutMs, setTimeoutMs] = createSignal("8000");
   const [egressGranted, setEgressGranted] = createSignal(false);
@@ -45,14 +51,53 @@ export function DecisionPage() {
   const [compactionEnabled, setCompactionEnabled] = createSignal(false);
   const [compactionThreshold, setCompactionThreshold] = createSignal("0.8");
   const [compactionMinChars, setCompactionMinChars] = createSignal("8000");
-  const [keyInput, setKeyInput] = createSignal("");
-  const [clearKey, setClearKey] = createSignal(false);
+
+  const selectedProvider = createMemo<ProviderView | null>(() => {
+    const list = providers();
+    const bound = providerId();
+    if (bound) return list.find((provider) => provider.id === bound) ?? null;
+    return list.find((provider) => provider.active) ?? null;
+  });
+
+  const providerOptions = createMemo(() => {
+    const items = [{ value: "", label: t("Active provider") }];
+    const known = new Set<string>();
+    for (const provider of providers()) {
+      known.add(provider.id);
+      items.push({ value: provider.id, label: provider.name });
+    }
+    const bound = providerId();
+    if (bound && !known.has(bound)) items.push({ value: bound, label: bound });
+    return items;
+  });
+
+  /// Enabled models of the bound provider; the user can still type any wire id.
+  const modelChoices = createMemo<ModelSpec[]>(() => {
+    const provider = selectedProvider();
+    if (!provider) return [];
+    return provider.models.filter((spec) => spec.enabled);
+  });
+
+  const isPrimary = (spec: ModelSpec) => normalizeModelId(spec.id) === normalizeModelId(model());
+
+  const modelSuggestions = createMemo(() => {
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    const current = model().trim();
+    for (const id of [...modelChoices().map((spec) => spec.id), ...(current ? [current] : [])]) {
+      const key = normalizeModelId(id);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      ids.push(id);
+    }
+    return ids;
+  });
 
   function applyStatus(next: DecisionStatus | null) {
     setStatus(next);
     if (!next) return;
     setEnabled(next.enabled);
-    setEndpoint(next.endpoint);
+    setProviderId(next.providerId ?? "");
     setModel(next.model);
     setTimeoutMs(numberText(next.timeoutMs, 8000));
     setEgressGranted(next.egressGranted);
@@ -62,12 +107,19 @@ export function DecisionPage() {
     setCompactionEnabled(next.compactionEnabled);
     setCompactionThreshold(numberText(next.compactionThreshold, 0.8));
     setCompactionMinChars(String(next.compactionMinChars || 8000));
-    setKeyInput("");
-    setClearKey(false);
     setTestResult("");
   }
 
+  async function loadProviders() {
+    try {
+      setProviders(await listProviders("decision"));
+    } catch (error) {
+      notify(errorText(error), { tone: "danger" });
+    }
+  }
+
   onMount(async () => {
+    void loadProviders();
     try {
       applyStatus(await getDecisionStatus());
     } catch (error) {
@@ -77,6 +129,18 @@ export function DecisionPage() {
     }
   });
 
+  // Decision providers are edited in their own section; refresh the list when
+  // this pane becomes active so newly added providers appear here.
+  createEffect(
+    on(
+      () => props.active,
+      (active) => {
+        if (active) void loadProviders();
+      },
+      { defer: true },
+    ),
+  );
+
   function buildInput(): DecisionConfigInput {
     const parsedTimeout = Number.parseInt(timeoutMs(), 10);
     const parsedTriage = Number.parseFloat(triageThreshold());
@@ -84,8 +148,7 @@ export function DecisionPage() {
     const parsedMinChars = Number.parseInt(compactionMinChars(), 10);
     return {
       enabled: enabled(),
-      endpoint: endpoint().trim(),
-      apiKey: clearKey() ? "" : keyInput().trim() || null,
+      providerId: providerId() || null,
       model: model().trim(),
       timeoutMs: Number.isFinite(parsedTimeout) ? parsedTimeout : 8000,
       triageEnabled: triageEnabled(),
@@ -106,6 +169,7 @@ export function DecisionPage() {
     setSaved(false);
     try {
       applyStatus(await configureDecision(buildInput()));
+      await loadProviders();
       setSaved(true);
       window.setTimeout(() => setSaved(false), 1800);
     } catch (error) {
@@ -184,36 +248,77 @@ export function DecisionPage() {
           </div>
 
           <div class="surface-form">
-            <Field label={t("Endpoint")} description={t("Full URL of the decisions endpoint.")}>
+            <Field
+              label={t("Provider")}
+              description={t("Endpoint and credential come from the selected provider.")}
+            >
+              <Select
+                aria-label={t("Provider")}
+                value={providerId()}
+                items={providerOptions()}
+                onValueChange={(value) => {
+                  if (value !== null) setProviderId(value);
+                }}
+              />
+            </Field>
+            <Show when={providers().length === 0}>
+              <p class="hint">{t("No providers yet. Add one in Decision gateway.")}</p>
+            </Show>
+
+            <Field label={t("Model")}>
+              <Show when={modelChoices().length > 0}>
+                <ul class="provider-model-list image-model-list">
+                  <For each={modelChoices()}>
+                    {(spec) => (
+                      <li class="provider-model-row">
+                        <span class="provider-model-main">
+                          <span class="provider-model-id mono" title={spec.id}>
+                            {spec.id}
+                          </span>
+                          <Show when={spec.name && spec.name !== spec.id}>
+                            <span class="provider-model-name" title={spec.name}>
+                              {spec.name}
+                            </span>
+                          </Show>
+                        </span>
+                        <Show
+                          when={isPrimary(spec)}
+                          fallback={
+                            <IconButton
+                              variant="ghost"
+                              icon={<IconStar size={14} />}
+                              label={tArgs("Set {model} as primary", { model: spec.id })}
+                              title={tArgs("Set {model} as primary", { model: spec.id })}
+                              disabled={busy()}
+                              onClick={() => setModel(spec.id)}
+                            />
+                          }
+                        >
+                          <span class="model-tag primary">{t("Primary")}</span>
+                        </Show>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
               <Input
-                value={endpoint()}
-                onInput={(event) => setEndpoint(event.currentTarget.value)}
-                placeholder="https://api.example.com/v1/decisions"
-                inputmode="url"
+                value={model()}
+                onInput={(event) => setModel(event.currentTarget.value)}
+                placeholder={t("Decision model id")}
+                list="decision-model-suggestions"
                 autocomplete="off"
                 spellcheck={false}
               />
+              <datalist id="decision-model-suggestions">
+                <For each={modelSuggestions()}>{(id) => <option value={id} />}</For>
+              </datalist>
             </Field>
 
-            <SecretKeyField
-              keyHint={status()?.keyHint}
-              value={keyInput()}
-              onChange={setKeyInput}
-              clearKey={clearKey()}
-              onClear={() => setClearKey(true)}
-              onKeep={() => setClearKey(false)}
-            />
+            <Field label={t("Endpoint")} description={t("Derived from the selected provider.")}>
+              <span class="mono">{status()?.endpoint || "—"}</span>
+            </Field>
 
             <div class="surface-form-row">
-              <Field label={t("Model")}>
-                <Input
-                  value={model()}
-                  onInput={(event) => setModel(event.currentTarget.value)}
-                  placeholder={t("Decision model id")}
-                  autocomplete="off"
-                  spellcheck={false}
-                />
-              </Field>
               <Field label={t("Timeout (ms)")}>
                 <Input
                   type="number"

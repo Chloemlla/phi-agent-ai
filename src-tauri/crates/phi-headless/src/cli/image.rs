@@ -24,14 +24,10 @@ pub(super) fn parse_image(rest: &[String]) -> Result<Command, String> {
             };
             let mut index = 0;
             while index < args.len() {
-                if let Some(value) = take_flag(args, &mut index, "--provider")? {
-                    input.provider = value;
-                } else if let Some(value) = take_flag(args, &mut index, "--base-url")? {
-                    input.base_url = value;
+                if let Some(value) = take_flag(args, &mut index, "--provider-id")? {
+                    input.provider_id = Some(value);
                 } else if let Some(value) = take_flag(args, &mut index, "--model")? {
                     input.model = value;
-                } else if let Some(value) = take_flag(args, &mut index, "--api-key")? {
-                    input.api_key = Some(value);
                 } else if let Some(value) = take_flag(args, &mut index, "--size")? {
                     input.size = Some(value);
                 } else if let Some(value) = take_flag(args, &mut index, "--quality")? {

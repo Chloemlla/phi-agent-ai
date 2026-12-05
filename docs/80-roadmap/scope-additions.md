@@ -42,7 +42,7 @@
 | 21 | 文本辅助模型角色（标题/记忆整理） | 模型 + 运行时 + 界面 | 已实现（后端、CLI、桌面设置页） | `adr/0014`、`40-runtime/auxiliary-models.md` |
 | 22 | 结构化审批风险等级 | 安全 + 界面 | 已实现（2026-11-22） | `src-tauri/crates/phi-contracts`、`src/status.ts` |
 | 23 | 决策模型（Jev 类型化判断） | 模型 + 运行时 + 安全 | 已实现（后端、CLI、桌面设置页） | `adr/0015`、`40-runtime/decision-model.md` |
-| 24 | 生图独立配置（用户选模型） | 模型 + 界面 | 已实现（后端、CLI、桌面设置页） | `adr/0016`、`40-runtime/auxiliary-models.md` §6 |
+| 24 | 生图独立配置（用户选模型） | 模型 + 界面 | 已实现（后端、CLI、桌面设置页；见 ADR-0016 / 0017） | `adr/0016`、`adr/0017`、`40-runtime/auxiliary-models.md` §6 |
 | 25 | 思考强度扩展（xhigh / max） | 模型 + 界面 | 已实现（2026-11-22） | `phi-contracts`、`model_protocol.rs`、`ModelPicker.tsx` |
 | 26 | Janus 风格界面对齐 | 界面 | 已实现（2026-11-22） | `src/components/`、`src/styles/app/` |
 | 27 | 上下文占用面板 | 运行时 + 界面 | 已实现（2026-11-22） | `ContextUsageView`、`src/components/ContextMeter.tsx`、`session.rs` |
@@ -50,7 +50,6 @@
 | 29 | Agent 文件产物（artifact） | 运行时 + 界面 | 已实现（2026-11-28） | `phi-contracts/src/artifacts.rs`、`phi-plugins/src/artifact.rs`、`tools.rs`、`src/components/ArtifactCard.tsx`、`ArtifactPanel.tsx` |
 | 30 | 设置基础体验补全 | 界面 + 偏好 | 已实现（2026-11-29） | `src/core/settings/`、`src/settings/`、`src/ui/theme.ts`、`phi-adapters/src/config.rs`、`phi-node/src/node.rs` |
 | 31 | 梦整理（离线记忆巩固）与上下文压缩 | 运行时 + 记忆 | 已实现（后端、headless、测试；2026-11-29） | `phi-plugins/src/memory/dream.rs`、`phi-plugins/src/loop_plugin/compaction.rs`、`phi-contracts/src/auxiliary.rs`、`phi-node/src/node.rs` |
-| 22 | 结构化审批风险等级 | 协议 / 界面 | 已实现（2026-11-22） | `phi-contracts/src/ports.rs`、`phi-domain`、`phi-plugins`、`src/status.ts`、`src/types.ts` |
 
 ---
 
@@ -258,7 +257,7 @@
   - 恢复视觉规格中的天蓝强调色 token（`#5B9DF8` 系列）；为满足对比度，`--on-accent` 使用深色 `#0B1F33`、`--accent-ink` 使用 `#2565C7`，焦点环改用 accent-ink。
   - 设置页工作区增加目录选择器（`tauri-plugin-dialog`），不再要求手机用户手输绝对路径。
 - **取舍**：放弃系统级减少动效适配；`chinese-simplified` 单子集不覆盖繁体/生僻字，回退系统 CJK 字体。
-- **文档影响**：`design/SPEC.md` §2.1/§2.2/§7.4/§8；完整审查与后续项见 `docs/70-quality/frontend-review-2026-11-20.md`。
+- **文档影响**：`design/SPEC.md` §2.1/§2.2/§7.4/§8（后续在 2026-11-29 迁移到 rya-ui 与系统 CJK 字体 + Maple Mono）。
 
 ### 2.19 Matter 事项（取代隐式 Task）
 
@@ -328,8 +327,9 @@
   - Agent 主动调用，不是后台任务；默认只给 Lead，是否给 Sidekick 由配置决定。
   - 本地内容寻址资产库；PNG / JPEG / WebP / GIF 可渲染，SVG 只下载不内联；校验 MIME / 尺寸 / 文件大小；提示词外发需 `EgressGrant`。
   - 独立图片模型目录记录能力（4K、蒙版编辑、参考图、GIF / SVG、速度档位），不硬编码未公开分辨率。
+- **2026-11-29 修订**：按 ADR-0017，`image.json` 改为绑定模型网关供应商（`providerId` + `model`），端点、凭据与自定义头来自 `providers.json`；设置页模型行提供「设为主模型」图标按钮，供应商编辑器的模型行同样可设主模型。
 - **当前状态**：后端、CLI 与桌面设置页（设置 → 生图）均已接通；消息流内的图片渲染与资产库管理界面待接。
-- **文档影响**：`40-runtime/auxiliary-models.md` §6、ADR-0016、`00-overview/glossary.md`；后续实现时更新 `AGENT.md` 与设置页文档。
+- **文档影响**：`40-runtime/auxiliary-models.md` §6、ADR-0016 / ADR-0017、`00-overview/glossary.md`；后续实现时更新 `AGENT.md` 与设置页文档。
 
 ### 2.25 思考强度扩展（xhigh / max）
 
@@ -409,7 +409,7 @@
   - **外观**：跟随系统 / 浅色 / 深色。偏好存入 `config.json` 并经 `Bootstrap.preferences` 同步到所有外壳；`src/ui/theme.ts` 把解析后的模式写到 `<html data-theme>`，rya 的 `light-dark()` 令牌随之为整个界面换色；深色图表色板单独校验对比度；首帧读取本地缓存并在原生窗口上同步背景色，避免闪白。
   - **发送键**：Enter 发送（Shift+Enter 换行）或 Ctrl/⌘+Enter 发送；输入框占位符与键位判断读取同一偏好。
   - **关于**：显示节点版本、节点 ID、数据目录与宿主平台；桌面外壳可一键在文件管理器中定位数据目录。
-  - **生图 / 决策模型 / 辅助模型**：三个独立设置页接通既有后端端口——生图（供应商、端点、密钥、用户选定模型、默认参数、每轮上限、外发授权），决策模型（端点、密钥、模型、超时、审批分流与输出压缩阈值、连接探测），辅助角色（`session_title` / `memory_maintenance` / `summarizer` 的供应商、模型、思考强度、外发授权、解绑）。状态徽标显示就绪 / 待完善 / 关闭及后端给出的原因。桌面外壳在观察到 `RunSucceeded` 后调用 `settle_auxiliary`，让标题生成与阈值触发的记忆整理在桌面端真正生效。
+  - **生图 / 决策模型 / 辅助模型**：三个独立设置页接通既有后端端口——生图（供应商、从供应商模型列表设定的主模型、默认参数、每轮上限、外发授权），决策模型（端点、密钥、模型、超时、审批分流与输出压缩阈值、连接探测），辅助角色（`session_title` / `memory_maintenance` / `summarizer` 的供应商、模型、思考强度、外发授权、解绑）。状态徽标显示就绪 / 待完善 / 关闭及后端给出的原因。桌面外壳在观察到 `RunSucceeded` 后调用 `settle_auxiliary`，让标题生成与阈值触发的记忆整理在桌面端真正生效。
   - 生态接口补充：`ImageStatus` / `DecisionStatus` 增加 `keyHint`（仅脱敏提示）与 `maxBytes`；相关配置 DTO 由 `export-types` 生成到 `src/generated/`。
 - **测试**：`phi-headless/tests/preferences.rs` 用同一个 `Node` 验证默认值、持久化与非法值拒绝；`tests/preferences.test.ts` 覆盖主题解析与发送键判断，`tests/theme.test.ts` 覆盖 `data-theme` 应用与缓存；`tests/settingsSchema.test.ts` 覆盖新的分组与顺序。
 - **文档影响**：`AGENT.md` 的 Shell 与设置说明；`docs/design/SPEC.md` §1.7 与 §10；README / README.zh-CN 增加外观与可选模型设置的用户说明。

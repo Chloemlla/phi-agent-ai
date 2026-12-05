@@ -446,7 +446,9 @@ const ZH: Record<string, string> = {
   "Image generation is not available on this node.": "此节点不提供生图。",
   "Enable image generation": "启用生图",
   "Exposes the image tool to the agent when configured.": "配置完成后向 Agent 提供生图工具。",
-  "Used only for image generation.": "仅用于生图。",
+  "Primary model": "主模型",
+  "Set {model} as primary": "将 {model} 设为主模型",
+  "Endpoint and credential come from the selected provider.": "端点与凭据来自所选的模型供应商。",
   "The agent cannot choose or switch this model.": "Agent 不能选择或切换这个模型。",
   "Default size": "默认尺寸",
   "Default quality": "默认质量",
@@ -456,8 +458,6 @@ const ZH: Record<string, string> = {
   "Allow image prompts to leave this device": "允许图片提示词离开本机",
   "Prompts and any reference images are sent to the provider above.":
     "提示词以及参考图会发送给上方的供应商。",
-  "OpenAI Images": "OpenAI Images",
-  "Gemini Images": "Gemini Images",
   "Decision model": "决策模型",
   "An optional endpoint that answers closed questions with probabilities. It helps triage approvals and compact long tool output; failures and low confidence always fall back to you.":
     "一个可选端点，用概率回答封闭问题。它辅助审批分流与长工具输出压缩；失败或置信度不足时总是回到你。",

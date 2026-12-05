@@ -1,6 +1,6 @@
 # 架构决策记录（ADR）
 
-> 状态：🌿 · 最后更新：2026-11-22
+> 状态：🌿 · 最后更新：2026-12-04
 
 本目录存放 phi-agent 的架构决策记录。ADR 记录**难以逆转、且当时有真实取舍**的决定，让后来者知道「为什么是这样」。
 
@@ -76,7 +76,8 @@ adr/
 | [0013](0013-thread-scoped-delegation.md) | 多 Agent 采用同会话消息线程与子 Run（Lead-Sidekick） | 已接受 | 2026-11-22 |
 | [0014](0014-auxiliary-model-roles.md) | 辅助模型按角色绑定，作为服务调用而不是 Agent | 已接受 | 2026-11-22 |
 | [0015](0015-decision-model-jev.md) | 决策模型作为有界判断层（Jev），而不是文本生成器 | 已接受 | 2026-11-22 |
-| [0016](0016-image-generation-config.md) | 生图使用独立配置与端口，模型由用户选择 | 已接受 | 2026-11-22 |
+| [0016](0016-image-generation-config.md) | 生图使用独立配置与端口，模型由用户选择 | 部分被取代（0017） | 2026-11-22 |
+| [0017](0017-image-generation-gateway-binding.md) | 隔离的模型网关：main / image / decision | 已接受 | 2026-11-29 |
 
 ## 候选（尚未落定）
 

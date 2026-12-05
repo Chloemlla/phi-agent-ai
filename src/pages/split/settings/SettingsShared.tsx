@@ -27,6 +27,8 @@ export function SettingsSectionIcon(props: { id: SettingsSectionId; size?: numbe
 function SectionIcon(props: { id: SettingsSectionId; size: number }) {
   switch (props.id) {
     case "providers":
+    case "image-gateway":
+    case "decision-gateway":
       return <IconServer size={props.size} />;
     case "image":
       return <IconImage size={props.size} />;

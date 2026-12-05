@@ -365,7 +365,7 @@ CI 目前没有 clippy，这类问题不会被自动发现。建议加 `cargo cl
 多数是“可预见的悬崖”，不是当前故障：
 
 1. 每次 CLI 命令都恢复整个 journal：`open_node` 无论命令是否需要会话投影，都会 `bus.restore()` 全量解析 journal，再 `SessionPlugin::load()` 全量折叠（`node.rs:219-227`、`fs_journal.rs:59-74`）。`providers list`、`memory stats` 这类命令也被迫承担全部历史。journal 没有快照、分段或压缩，启动成本随历史线性增长。
-2. 每个事件触发整份 session 快照：桌面端 `scheduleRefresh` 120ms 防抖后调用 `get_session`，返回所有消息和 blocks（`usePhiStream.ts:37-42`、`session.rs:471-515`）。前端已用 `reuseMessages` 缓解渲染，但 IPC 序列化和克隆仍是 O(消息数)。`docs/70-quality/frontend-review-2026-11-20.md:85` 已把“没有 cursor/增量”记为 ARCH-04。
+2. 每个事件触发整份 session 快照：桌面端 `scheduleRefresh` 120ms 防抖后调用 `get_session`，返回所有消息和 blocks（`usePhiStream.ts:37-42`、`session.rs:471-515`）。前端已用 `reuseMessages` 缓解渲染，但 IPC 序列化和克隆仍是 O(消息数)。`docs/70-quality/frontend-review-2026-11-22.md` §6.3 已将“没有 cursor/增量”记录为开放项（ARCH-04）。
 3. 无界缓存：`SessionPlugin.blocks` 以 `content_ref` 为 key 永久缓存（`session.rs:137`、`704-720`）；`ImagePlugin.turn_counts` 以 `session:turn` 为 key 永久累积（`image.rs:83`、`666-671`）。
 4. 全局 publish 锁包住 sink：`EventBus::append_raw` 在持有 `publish_lock` 时同步调用所有 sink（`event_bus.rs:96-132`），包括 Tauri emit 和 stdout 写入。慢 sink 会阻塞所有事件发布；如果将来某个 sink 内部再 `publish`，会死锁。
 5. O(sessions) 扫描：`sync_agent_status/progress/add_agent_tokens` 每个事件都遍历所有 session 找 run（`session.rs:1092-1146`）；`find_run`、`agent`、`active_run_for_agent` 同样是跨 session 扫描。

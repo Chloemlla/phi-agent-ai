@@ -16,6 +16,7 @@ import {
   saveProvider,
   setActiveProvider,
   testProvider,
+  type Gateway,
 } from "../bridge";
 import { t, tPlural } from "../i18n";
 import { errorText } from "../errors";
@@ -159,6 +160,7 @@ function mergeModelSpecs(existing: ModelSpec[], selected: ModelSpec[]): ModelSpe
 
 export function ProvidersPage(props: {
   active: boolean;
+  gateway: Gateway;
   onDirtyChange?: (dirty: boolean) => void;
   onRefresh: () => Promise<void>;
 }) {
@@ -177,6 +179,35 @@ export function ProvidersPage(props: {
   const isNew = () => mode() === "new";
   const selectedView = () => providers().find((provider) => provider.id === selectedId()) ?? null;
 
+  /// Each gateway owns its own store, so the list chrome names the gateway.
+  const gatewayCopy = () => {
+    if (props.gateway === "image") {
+      return {
+        title: t("Image gateway"),
+        description: t(
+          "Endpoints and models available to image generation. Providers here are separate from the chat gateway.",
+        ),
+        empty: t("Add a provider for image generation."),
+      };
+    }
+    if (props.gateway === "decision") {
+      return {
+        title: t("Decision gateway"),
+        description: t(
+          "Endpoints and models available to the decision model. Providers here are separate from the chat gateway.",
+        ),
+        empty: t("Add a provider for the decision model."),
+      };
+    }
+    return {
+      title: t("Model providers"),
+      description: t(
+        "Configure endpoints, credentials and the models each provider offers. One provider is active at a time.",
+      ),
+      empty: t("Add a provider to call a model. The agent cannot run without one."),
+    };
+  };
+
   /// Draft differs from the selected saved provider, or a new form has content.
   function isDirty(): boolean {
     const current = draft();
@@ -192,7 +223,7 @@ export function ProvidersPage(props: {
   createEffect(() => props.onDirtyChange?.(isDirty()));
 
   async function refreshList(): Promise<ProviderView[]> {
-    const list = await listProviders();
+    const list = await listProviders(props.gateway);
     setProviders(list);
     return list;
   }
@@ -237,7 +268,7 @@ export function ProvidersPage(props: {
   onCleanup(() => {
     const id = isNew() && createdInWizard() ? draft()?.id : undefined;
     if (id) {
-      void removeProvider(id).catch(() => undefined);
+      void removeProvider(props.gateway, id).catch(() => undefined);
     }
   });
 
@@ -267,7 +298,7 @@ export function ProvidersPage(props: {
       const id = draft()?.id ?? selectedId();
       if (id) {
         try {
-          await removeProvider(id);
+          await removeProvider(props.gateway, id);
         } catch {
           // A leftover empty draft is harmless; the list refresh hides it.
         }
@@ -281,7 +312,7 @@ export function ProvidersPage(props: {
       const id = draft()?.id ?? selectedId();
       if (id) {
         try {
-          await removeProvider(id);
+          await removeProvider(props.gateway, id);
         } catch {
           // Keep going: the user asked to leave.
         }
@@ -316,7 +347,7 @@ export function ProvidersPage(props: {
     if (!current) return null;
     try {
       const input = buildConnection(current, selectedView(), true);
-      const saved = await saveProvider(input);
+      const saved = await saveProvider(props.gateway, input);
       if (!current.id) setCreatedInWizard(true);
       upsertProvider(saved);
       setSelectedId(saved.id);
@@ -356,7 +387,7 @@ export function ProvidersPage(props: {
       input.models = nextModels;
       input.model = (current.model ?? "").trim() || nextModels[0]?.id || "";
 
-      const saved = await saveProvider(input);
+      const saved = await saveProvider(props.gateway, input);
       upsertProvider(saved);
       setSelectedId(saved.id);
       setDraft(viewToDraft(saved));
@@ -413,12 +444,12 @@ export function ProvidersPage(props: {
       input.models = merged;
       input.model = primary;
 
-      const saved = await saveProvider(input);
+      const saved = await saveProvider(props.gateway, input);
       if (wasNew) {
         // The user just finished onboarding this provider; make it the one the
         // composer uses instead of silently keeping the previous provider.
         try {
-          await setActiveProvider(saved.id);
+          await setActiveProvider(props.gateway, saved.id);
         } catch {
           // Activation can fail for a keyless remote provider; the explicit
           // "Set as active" action remains available.
@@ -463,7 +494,7 @@ export function ProvidersPage(props: {
     try {
       const saved = await persistEdit();
       if (!saved) return;
-      const result = await testProvider(saved.id);
+      const result = await testProvider(props.gateway, saved.id);
       setTestResult(result);
       if (!result.ok) {
         notify(result.error || t("Something went wrong."), { tone: "danger" });
@@ -482,7 +513,7 @@ export function ProvidersPage(props: {
     if (!id) return;
     setBusy(true);
     try {
-      await setActiveProvider(id);
+      await setActiveProvider(props.gateway, id);
       await refreshList();
       await props.onRefresh().catch(() => undefined);
       notify(t("Provider is now active."), { tone: "success" });
@@ -498,7 +529,7 @@ export function ProvidersPage(props: {
     if (!view) return;
     setBusy(true);
     try {
-      await removeProvider(view.id);
+      await removeProvider(props.gateway, view.id);
       exitToList();
       await refreshList();
       await props.onRefresh().catch(() => undefined);
@@ -540,6 +571,7 @@ export function ProvidersPage(props: {
             <Show when={draft()} fallback={<div class="loading">{t("Loading…")}</div>}>
               {(current) => (
                 <ProviderEditor
+                  gateway={props.gateway}
                   selectionKey={isNew() ? `new-${newToken()}` : (selectedId() ?? "none")}
                   draft={current()}
                   view={selectedView()}
@@ -565,12 +597,8 @@ export function ProvidersPage(props: {
       >
         <div class="settings-page-head">
           <div>
-            <h1>{t("Model providers")}</h1>
-            <p class="settings-subtitle">
-              {t(
-                "Configure endpoints, credentials and the models each provider offers. One provider is active at a time.",
-              )}
-            </p>
+            <h1>{gatewayCopy().title}</h1>
+            <p class="settings-subtitle">{gatewayCopy().description}</p>
           </div>
           <Show when={providers().length > 0}>
             <Button variant="primary" type="button" onClick={() => void startNew()}>
@@ -605,9 +633,7 @@ export function ProvidersPage(props: {
             fallback={
               <div class="providers-empty">
                 <p class="empty-lead">{t("No providers yet")}</p>
-                <p class="hint">
-                  {t("Add a provider to call a model. The agent cannot run without one.")}
-                </p>
+                <p class="hint">{gatewayCopy().empty}</p>
                 <Button variant="primary" type="button" onClick={() => void startNew()}>
                   <IconPlus size={15} />
                   {t("Add provider")}

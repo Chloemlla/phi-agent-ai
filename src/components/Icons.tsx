@@ -35,6 +35,7 @@ export {
   Settings as IconSettings,
   Sparkles as IconSparkles,
   Square as IconStop,
+  Star as IconStar,
   Trash2 as IconTrash,
   TriangleAlert as IconAlert,
   Wrench as IconWrench,

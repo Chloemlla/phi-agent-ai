@@ -1,17 +1,24 @@
-// Image generation settings: the user picks the provider, endpoint, credential
-// and model; the agent can only decide when to generate and with which prompt.
-// The page writes the full `image.json` through the node, which validates it.
+// Image generation settings: the user binds the image tool to one model served
+// by a model-gateway provider. The provider owns the endpoint and credential,
+// exactly like auxiliary roles; the agent can only decide when to generate and
+// with which prompt. The page writes the full `image.json` through the node,
+// which validates it.
 
-import { For, Show, createSignal, onMount } from "solid-js";
-import { Button, Field, Input, Select, Switch } from "@rya-ui/solid";
-import { configureImage, getImageStatus } from "../bridge";
+import { For, Show, createEffect, createMemo, createSignal, on, onMount } from "solid-js";
+import { Button, Field, IconButton, Input, Select, Switch } from "@rya-ui/solid";
+import { configureImage, getImageStatus, listProviders } from "../bridge";
 import { errorText } from "../errors";
-import { t } from "../i18n";
-import { IconCheck } from "../components/Icons";
+import { t, tArgs } from "../i18n";
+import { IconCheck, IconStar } from "../components/Icons";
 import { notify } from "../ui/notifications";
-import { SecretKeyField } from "./SecretKeyField";
+import {
+  normalizeModelId,
+  type ImageConfigInput,
+  type ImageStatus,
+  type ModelSpec,
+  type ProviderView,
+} from "./types";
 import { SurfaceStatus } from "./SurfaceStatus";
-import type { ImageConfigInput, ImageStatus } from "./types";
 
 const FORMATS = ["png", "jpeg", "webp", "gif", "svg"] as const;
 const MODEL_SUGGESTIONS = [
@@ -33,15 +40,16 @@ function statusLabel(status: ImageStatus | null): string {
   return status.enabled ? t("Needs setup") : t("Disabled");
 }
 
-export function ImagePage() {
+export function ImagePage(props: { active: boolean }) {
   const [status, setStatus] = createSignal<ImageStatus | null>(null);
+  const [providers, setProviders] = createSignal<ProviderView[]>([]);
   const [loading, setLoading] = createSignal(true);
   const [busy, setBusy] = createSignal(false);
   const [saved, setSaved] = createSignal(false);
 
   const [enabled, setEnabled] = createSignal(false);
-  const [provider, setProvider] = createSignal("openai_images");
-  const [baseUrl, setBaseUrl] = createSignal("");
+  // "" binds to the active provider; the backend resolves it at call time.
+  const [providerId, setProviderId] = createSignal("");
   const [model, setModel] = createSignal("");
   const [size, setSize] = createSignal("");
   const [quality, setQuality] = createSignal("");
@@ -49,15 +57,59 @@ export function ImagePage() {
   const [maxPerTurn, setMaxPerTurn] = createSignal("4");
   const [maxMb, setMaxMb] = createSignal(String(DEFAULT_MAX_MB));
   const [egressGranted, setEgressGranted] = createSignal(false);
-  const [keyInput, setKeyInput] = createSignal("");
-  const [clearKey, setClearKey] = createSignal(false);
+
+  const selectedProvider = createMemo<ProviderView | null>(() => {
+    const list = providers();
+    const bound = providerId();
+    if (bound) return list.find((provider) => provider.id === bound) ?? null;
+    return list.find((provider) => provider.active) ?? null;
+  });
+
+  const providerOptions = createMemo(() => {
+    const items = [{ value: "", label: t("Active provider") }];
+    const known = new Set<string>();
+    for (const provider of providers()) {
+      known.add(provider.id);
+      items.push({ value: provider.id, label: provider.name });
+    }
+    const bound = providerId();
+    if (bound && !known.has(bound)) items.push({ value: bound, label: bound });
+    return items;
+  });
+
+  /// Enabled models of the bound provider; the provider primary model is a
+  /// sensible default but the user can still type any wire id below.
+  const modelChoices = createMemo<ModelSpec[]>(() => {
+    const provider = selectedProvider();
+    if (!provider) return [];
+    return provider.models.filter((spec) => spec.enabled);
+  });
+
+  const isPrimary = (spec: ModelSpec) => normalizeModelId(spec.id) === normalizeModelId(model());
+
+  const modelSuggestions = createMemo(() => {
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    const current = model().trim();
+    const candidates = [
+      ...modelChoices().map((spec) => spec.id),
+      ...MODEL_SUGGESTIONS,
+      ...(current ? [current] : []),
+    ];
+    for (const id of candidates) {
+      const key = normalizeModelId(id);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      ids.push(id);
+    }
+    return ids;
+  });
 
   function applyStatus(next: ImageStatus | null) {
     setStatus(next);
     if (!next) return;
     setEnabled(next.enabled);
-    setProvider(next.provider || "openai_images");
-    setBaseUrl(next.baseUrl);
+    setProviderId(next.providerId ?? "");
     setModel(next.model);
     setSize(next.size ?? "");
     setQuality(next.quality ?? "");
@@ -65,11 +117,18 @@ export function ImagePage() {
     setMaxPerTurn(String(next.maxPerTurn || 4));
     setMaxMb(megabytes(next.maxBytes));
     setEgressGranted(next.egressGranted);
-    setKeyInput("");
-    setClearKey(false);
+  }
+
+  async function loadProviders() {
+    try {
+      setProviders(await listProviders("image"));
+    } catch (error) {
+      notify(errorText(error), { tone: "danger" });
+    }
   }
 
   onMount(async () => {
+    void loadProviders();
     try {
       applyStatus(await getImageStatus());
     } catch (error) {
@@ -79,6 +138,18 @@ export function ImagePage() {
     }
   });
 
+  // Image providers are edited in their own section; refresh the list when
+  // this pane becomes active so newly added providers appear here.
+  createEffect(
+    on(
+      () => props.active,
+      (active) => {
+        if (active) void loadProviders();
+      },
+      { defer: true },
+    ),
+  );
+
   async function save() {
     setBusy(true);
     setSaved(false);
@@ -86,9 +157,7 @@ export function ImagePage() {
     const parsedMb = Number.parseFloat(maxMb());
     const input: ImageConfigInput = {
       enabled: enabled(),
-      provider: provider(),
-      baseUrl: baseUrl().trim(),
-      apiKey: clearKey() ? "" : keyInput().trim() || null,
+      providerId: providerId() || null,
       model: model().trim(),
       size: size().trim() || null,
       quality: quality().trim() || null,
@@ -101,6 +170,7 @@ export function ImagePage() {
     };
     try {
       applyStatus(await configureImage(input));
+      await loadProviders();
       setSaved(true);
       window.setTimeout(() => setSaved(false), 1800);
     } catch (error) {
@@ -150,44 +220,62 @@ export function ImagePage() {
           </div>
 
           <div class="surface-form">
-            <Field label={t("Provider")}>
+            <Field
+              label={t("Provider")}
+              description={t("Endpoint and credential come from the selected provider.")}
+            >
               <Select
                 aria-label={t("Provider")}
-                value={provider()}
-                items={[
-                  { value: "openai_images", label: t("OpenAI Images") },
-                  { value: "gemini_images", label: t("Gemini Images") },
-                ]}
+                value={providerId()}
+                items={providerOptions()}
                 onValueChange={(value) => {
-                  if (value) setProvider(value);
+                  if (value !== null) setProviderId(value);
                 }}
               />
             </Field>
-
-            <Field label={t("Base URL")} description={t("Used only for image generation.")}>
-              <Input
-                value={baseUrl()}
-                onInput={(event) => setBaseUrl(event.currentTarget.value)}
-                placeholder="https://api.example.com/v1"
-                inputmode="url"
-                autocomplete="off"
-                spellcheck={false}
-              />
-            </Field>
-
-            <SecretKeyField
-              keyHint={status()?.keyHint}
-              value={keyInput()}
-              onChange={setKeyInput}
-              clearKey={clearKey()}
-              onClear={() => setClearKey(true)}
-              onKeep={() => setClearKey(false)}
-            />
+            <Show when={providers().length === 0}>
+              <p class="hint">{t("No providers yet. Add one in Image gateway.")}</p>
+            </Show>
 
             <Field
-              label={t("Model")}
+              label={t("Primary model")}
               description={t("The agent cannot choose or switch this model.")}
             >
+              <Show when={modelChoices().length > 0}>
+                <ul class="provider-model-list image-model-list">
+                  <For each={modelChoices()}>
+                    {(spec) => (
+                      <li class="provider-model-row">
+                        <span class="provider-model-main">
+                          <span class="provider-model-id mono" title={spec.id}>
+                            {spec.id}
+                          </span>
+                          <Show when={spec.name && spec.name !== spec.id}>
+                            <span class="provider-model-name" title={spec.name}>
+                              {spec.name}
+                            </span>
+                          </Show>
+                        </span>
+                        <Show
+                          when={isPrimary(spec)}
+                          fallback={
+                            <IconButton
+                              variant="ghost"
+                              icon={<IconStar size={14} />}
+                              label={tArgs("Set {model} as primary", { model: spec.id })}
+                              title={tArgs("Set {model} as primary", { model: spec.id })}
+                              disabled={busy()}
+                              onClick={() => setModel(spec.id)}
+                            />
+                          }
+                        >
+                          <span class="model-tag primary">{t("Primary")}</span>
+                        </Show>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
               <Input
                 value={model()}
                 onInput={(event) => setModel(event.currentTarget.value)}
@@ -197,7 +285,7 @@ export function ImagePage() {
                 spellcheck={false}
               />
               <datalist id="image-model-suggestions">
-                <For each={MODEL_SUGGESTIONS}>{(id) => <option value={id} />}</For>
+                <For each={modelSuggestions()}>{(id) => <option value={id} />}</For>
               </datalist>
             </Field>
 

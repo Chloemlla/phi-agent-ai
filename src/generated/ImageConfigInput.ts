@@ -3,12 +3,8 @@
 /**
  * Full replacement input for `image.json`.
  */
-export type ImageConfigInput = { enabled: boolean, 
+export type ImageConfigInput = { enabled: boolean,
 /**
- * `openai_images` or `gemini_images`.
+ * Gateway provider id; `None` uses the active provider.
  */
-provider: string, baseUrl: string, 
-/**
- * Credential reference; `None` keeps the existing key.
- */
-apiKey: string | null, model: string, size: string | null, quality: string | null, format: string, maxPerTurn: number, maxBytes: number, egressGranted: boolean, };
+providerId: string | null, model: string, size: string | null, quality: string | null, format: string, maxPerTurn: number, maxBytes: number, egressGranted: boolean, };

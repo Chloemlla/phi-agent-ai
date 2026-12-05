@@ -219,16 +219,17 @@ export function Sidebar(props: SidebarProps) {
     >
       <div class="sidebar-inner">
         <Show when={props.modal}>
-          <label class="side-search">
-            <IconSearch size={18} />
-            <input
+          <div class="side-search">
+            <IconSearch size={18} class="side-search-icon" aria-hidden="true" />
+            <Input
               type="search"
+              size="lg"
               value={query()}
               placeholder={t("Search sessions…")}
               aria-label={t("Search sessions…")}
               onInput={(event) => setQuery(event.currentTarget.value)}
             />
-          </label>
+          </div>
         </Show>
         <div class="side-head">
           <span class="side-label">{t("Sessions")}</span>
@@ -420,8 +421,8 @@ export function Sidebar(props: SidebarProps) {
               </Button>
             }
           >
-            <button
-              type="button"
+            <Button
+              variant="ghost"
               class="side-profile"
               onClick={() => {
                 props.onNavigate();
@@ -433,7 +434,7 @@ export function Sidebar(props: SidebarProps) {
               </span>
               <span class="side-profile-name">Phi Agent</span>
               <IconSettings size={18} />
-            </button>
+            </Button>
           </Show>
         </div>
       </div>

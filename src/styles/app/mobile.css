@@ -1,14 +1,18 @@
 /* ─────────────────────────── mobile push drawer ───────────────────────────
-   The session list sits underneath on the plain surface. The stage (app bar
-   + page) slides right by the drawer width, rounds its corners, lifts with a
-   soft shadow and fades under a light scrim. `--drawer-p` (0..1) is the
-   single source of truth: settled states transition it via classes, a
-   finger drag writes it inline every frame. */
+   The session list sits underneath on the window tone, like the desktop rail;
+   the stage (app bar + page) is the surface canvas. It slides right by the
+   drawer width, rounds its corners, lifts with a soft shadow and fades under
+   a light scrim. `--drawer-p` (0..1) is the single source of truth: settled
+   states transition it via classes, a finger drag writes it inline every
+   frame. */
 
 :root[data-shell="mobile"] {
   --drawer-w: min(80vw, 340px);
   --drawer-ease: cubic-bezier(0.32, 0.72, 0, 1);
   --drawer-dur: 380ms;
+  /* The app is a fixed workspace, not a document: pinch and double-tap zoom
+     stay off, ordinary panning keeps its native behaviour. */
+  touch-action: pan-x pan-y;
 }
 
 .app.mobile {
@@ -30,7 +34,9 @@
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  background: var(--rya-color-background-surface);
+  /* Same material pair as the desktop rail: the list sits on the window tone,
+     the stage is the surface canvas. */
+  background: var(--rya-color-background-body);
   visibility: visible;
   /* a short parallax: the list drifts in from a little behind the stage */
   transform: translateX(calc((var(--drawer-p) - 1) * 18%));
@@ -132,43 +138,42 @@
   color: var(--rya-color-text-primary);
 }
 
-/* ---- drawer content: DeepSeek-style list ---- */
+/* ---- drawer content: the app's list language ---- */
 
 .side-search {
-  display: flex;
+  position: relative;
   flex: none;
-  height: 48px;
-  align-items: center;
-  gap: 10px;
   margin: 0 16px 10px;
-  padding: 0 18px;
-  border-radius: var(--rya-radius-full);
-  background: var(--rya-color-background-muted);
+}
+
+/* The search icon floats over the library Input's own field frame. */
+.side-search-icon {
+  position: absolute;
+  z-index: 1;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
   color: var(--rya-color-icon-secondary);
-  transition: background-color var(--rya-motion-duration-feedback) var(--rya-ease-standard);
+  pointer-events: none;
 }
 
-.side-search:focus-within {
-  background: var(--rya-color-overlay-pressed);
+/* Finger-sized search row; the library's tallest field is 36px. The frame
+   keeps the shared hover lift, focus edge and radius behaviour. */
+.side-search .rya-input {
+  block-size: 48px;
+  padding-inline: 42px 12px;
+  border-radius: var(--rya-radius-container);
 }
 
-.side-search input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--rya-color-text-primary);
-  font: inherit;
+.side-search .rya-input__control {
   font-size: 1rem;
 }
 
-.side-search input::placeholder {
+.side-search .rya-input__control::placeholder {
   color: var(--rya-color-text-tertiary, var(--rya-color-text-secondary));
 }
 
-.side-search input::-webkit-search-cancel-button {
+.side-search .rya-input__control::-webkit-search-cancel-button {
   display: none;
 }
 
@@ -188,19 +193,19 @@
 }
 
 .app.mobile .session-row {
-  border-radius: 16px;
+  border-radius: var(--rya-radius-container);
 }
 
 .app.mobile .session-select {
   min-height: 52px;
   gap: 10px;
   padding: 0 6px 0 16px;
-  border-radius: 16px;
+  border-radius: var(--rya-radius-container);
 }
 
 .app.mobile .session-title {
   color: var(--rya-color-text-primary);
-  font-size: 1rem;
+  font-size: 0.9375rem;
 }
 
 .app.mobile .session-state-dot[data-tone="idle"],
@@ -209,8 +214,8 @@
 }
 
 .app.mobile .session-state-dot[data-tone="live"] {
-  background: var(--rya-focus-outline-color);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rya-focus-outline-color) 20%, transparent);
+  background: var(--rya-color-icon-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rya-color-icon-accent) 18%, transparent);
 }
 
 /* Touch scrolling shows its own indicator; the desktop rail thumb is noise. */
@@ -218,22 +223,12 @@
   display: none;
 }
 
-.app.mobile .session-row:hover {
+.app.mobile .session-row:hover:not(.active) {
   background: transparent;
 }
 
 .app.mobile .session-row:active {
-  background: var(--rya-color-overlay-hover);
-}
-
-.app.mobile .session-row.active {
-  background: color-mix(in srgb, var(--rya-focus-outline-color) 9%, transparent);
-  box-shadow: none;
-}
-
-.app.mobile .session-row.active .session-title {
-  color: var(--rya-focus-outline-color);
-  font-weight: 500;
+  background: var(--rya-color-overlay-pressed);
 }
 
 .app.mobile .session-more {
@@ -243,34 +238,26 @@
   color: var(--rya-color-icon-secondary);
 }
 
-.app.mobile .session-row.active .session-more {
-  color: var(--rya-focus-outline-color);
-}
-
 .app.mobile .sidebar-foot {
   padding: 8px 12px 0;
 }
 
-.side-profile {
-  display: flex;
+/* The footer is the library ghost Button with the profile row's layout;
+   hover, press and focus come from rya's shared button states. */
+.side-profile.rya-button {
   width: 100%;
   min-height: 56px;
-  align-items: center;
+  justify-content: flex-start;
   gap: 12px;
   padding: 0 14px 0 12px;
-  border-radius: 16px;
+  border-radius: var(--rya-radius-container);
   color: var(--rya-color-icon-secondary);
   text-align: left;
-  transition: background-color var(--rya-motion-duration-feedback) var(--rya-ease-standard);
 }
 
-.side-profile:active {
-  background: var(--rya-color-overlay-hover);
-}
-
-.side-profile:focus-visible {
-  outline: var(--rya-focus-outline-width) solid var(--rya-focus-outline-color);
-  outline-offset: -2px;
+.side-profile .rya-button__content {
+  flex: 1;
+  min-width: 0;
 }
 
 .side-avatar {
@@ -291,7 +278,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--rya-color-text-primary);
-  font-size: 1.0625rem;
+  font-size: 0.9375rem;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;

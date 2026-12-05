@@ -16,14 +16,14 @@ Commands:
   sessions delete <id>
   agents list <session-id>
   agents show <agent-id>
-  image configure --provider openai_images|gemini_images --base-url URL
-      --model MODEL [--api-key REF] [--size S] [--quality Q] [--format F]
+  image configure [--provider-id ID] --model MODEL
+      [--size S] [--quality Q] [--format F]
       [--max-per-turn N] [--max-bytes N] [--grant-egress] [--disabled]
   image show
   image generate --prompt TEXT [--session ID] [--size S] [--count N] [--out PATH]
   image list [--session ID]
   image delete <asset-id>
-  decision configure --endpoint URL --model MODEL [--api-key REF]
+  decision configure [--provider-id ID] --model MODEL
       [--timeout-ms N] [--triage] [--triage-threshold F] [--triage-tool TOOL]...
       [--compaction] [--compaction-threshold F] [--compaction-min-chars N]
       [--grant-egress] [--disabled]
@@ -36,19 +36,19 @@ Commands:
   cancel <run-id>
   status <run-id>
   bootstrap
-  providers list
-  providers show <id>
-  providers add --name NAME --protocol P --base-url URL --model MODEL
+  providers [--gateway main|image|decision] list
+  providers [--gateway ...] show <id>
+  providers [--gateway ...] add --name NAME --protocol P --base-url URL --model MODEL
       [--api-key env:NAME|literal:VALUE|VALUE] [--auth x_api_key|bearer|none]
       [--max-output-tokens N]
       [--temperature N] [--models a,b] [--model-map role=model]
       [--icon NAME] [--icon-color #hex] [--website URL] [--notes TEXT]
       [--sort-index N] [--activate] [--disabled]
-  providers update <id> [same flags]
-  providers remove <id>
-  providers use <id>
-  providers test [id]
-  providers models [id]
+  providers [--gateway ...] update <id> [same flags]
+  providers [--gateway ...] remove <id>
+  providers [--gateway ...] use <id>
+  providers [--gateway ...] test [id]
+  providers [--gateway ...] models [id]
   memory list [--text TEXT] [--scope user|project|agent|run] [--state STATE]
       [--project ID] [--run ID] [--limit N] [--offset N]
   memory search QUERY [--scope SCOPE] [--limit N] [--min-score N]

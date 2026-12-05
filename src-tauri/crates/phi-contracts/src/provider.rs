@@ -12,6 +12,39 @@ use ts_rs::TS;
 
 use phi_i18n as i18n;
 
+/// Independent model gateways. Each gateway owns a separate provider file and
+/// an independent active provider: a provider configured for chat is invisible
+/// to image generation and vice versa. The main gateway also serves auxiliary
+/// roles; the decision gateway serves the typed decision model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gateway {
+    Main,
+    Image,
+    Decision,
+}
+
+impl Gateway {
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value.trim() {
+            "main" => Ok(Gateway::Main),
+            "image" => Ok(Gateway::Image),
+            "decision" => Ok(Gateway::Decision),
+            other => Err(i18n::t_args(
+                "Unknown gateway {gateway}; expected main, image or decision",
+                &[("gateway", other.to_string())],
+            )),
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Gateway::Main => "main",
+            Gateway::Image => "image",
+            Gateway::Decision => "decision",
+        }
+    }
+}
+
 /// Wire protocol used by a provider endpoint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]

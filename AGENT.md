@@ -75,19 +75,14 @@ dependency direction at compile time:
 
 ### Desktop UI foundation (rya-ui)
 
-The frontend is built on the rya-ui design system: `@rya-ui/styles` provides the
-tokens, base reset and component CSS; `@rya-ui/solid` provides the interaction
-components (Button, IconButton, Input, Textarea, Field, Select, Menu, Dialog,
-AlertDialog, Toaster, Tooltip, Spinner, Switch). App CSS is unlayered and may
-override rya layers; new UI should reference `--rya-*` roles and the rya
-components instead of adding parallel primitives. `src/styles/theme.css` holds
-only app-specific roles (chart palette, CJK leading, window chrome).
-
-While the design system lives in the sibling checkout, `package.json` points at
-`file:../rya-ui/packages/solid` and `file:../rya-ui/packages/styles`, and the
-`overrides` entry exists because the rya packages use the `workspace:` protocol
-internally. When rya-ui is published, replace those two `file:` dependencies
-with the published versions and delete the `overrides` block.
+The frontend is built on the rya-ui design system (`@rya-ui/styles` and
+`@rya-ui/solid` from npm): `@rya-ui/styles` provides the tokens, base reset and
+component CSS; `@rya-ui/solid` provides the interaction components (Button,
+IconButton, Input, Textarea, Field, Select, Menu, Dialog, AlertDialog, Toaster,
+Tooltip, Spinner, Switch). App CSS is unlayered and may override rya layers; new
+UI should reference `--rya-*` roles and the rya components instead of adding
+parallel primitives. `src/styles/theme.css` holds only app-specific roles (chart
+palette, CJK leading, window chrome).
 
 The dependency direction is enforced where it matters: `phi-kernel` and
 `phi-domain` are leaves; `phi-contracts` depends on `phi-domain`; `phi-plugins`
@@ -135,12 +130,23 @@ exclusive lock (`<data-dir>/phi.lock`). Read-only commands (`sessions show`,
 `<data-dir>/control/`, because a separate CLI invocation cannot reach another
 process's memory.
 
-Providers are durable profiles in `<data-dir>/providers.json`. Credentials are
-references (`env:NAME`, `literal:VALUE`, `keychain:NAME`). Read APIs only ever
-return a redacted hint. The keychain adapter is not implemented yet and fails
-honestly.
+Model access is split into three isolated gateways, each with its own durable
+provider file and its own active provider: the main gateway
+(`<data-dir>/providers.json`, chat models and auxiliary roles), the image
+gateway (`<data-dir>/image-providers.json`) and the decision gateway
+(`<data-dir>/decision-providers.json`). A provider id from one gateway never
+resolves in another. Credentials are references (`env:NAME`, `literal:VALUE`,
+`keychain:NAME`). Read APIs only ever return a redacted hint. The keychain
+adapter is not implemented yet and fails honestly.
 
 ## Model gateway
+
+The main gateway covers chat and text auxiliary roles. Image generation and
+typed decisions use their own gateways: separate provider stores, separate
+active providers and separate credentials. Providers are not shared across
+gateways, so configuring an image endpoint never changes chat routing and a
+decision provider id cannot be used by a chat model. The rationale and
+trade-offs are recorded in ADR-0017.
 
 Three wire protocols are supported: `anthropic_messages`, `openai_chat` and
 `openai_responses`, each with SSE streaming. Streaming deltas are transient and
@@ -174,11 +180,19 @@ the same values. Writes go through `set_language`, `set_theme` and
 `phi-headless/tests/preferences.rs`.
 
 The desktop settings information architecture lives in
-`src/core/settings/schema.ts`: Preferences (General), Models (providers, image
-generation, decision model, auxiliary models) and Data (memory). The optional
-model pages are thin forms over the node commands; a page must show the
-backend's `reason` verbatim rather than inventing readiness, and credentials
-are write-only (status exposes only `keyHint`).
+`src/core/settings/schema.ts`: Preferences (General), Models (Model providers,
+Image gateway, Image generation, Decision gateway, Decision model, Auxiliary
+models) and Data (memory). The main, image and decision gateways each expose
+their own provider list and active provider; auxiliary roles are bound to the
+main gateway. A surface page (image generation, decision model) lists the
+models of the selected gateway provider and uses a star icon button to set the
+model that serves that surface. The main gateway has no per-model "set as
+primary" action: the composer model picker groups every main-gateway provider's
+models under provider headings, and choosing a model also chooses its provider
+(`send_message` carries `providerId`). The optional model pages are thin forms
+over the node commands; a page must show the backend's `reason` verbatim rather
+than inventing readiness, and credentials are write-only (status exposes only
+`keyHint`).
 
 Theme reaches the DOM as `data-theme` on `<html>` (`src/ui/theme.ts`);
 rya-ui's `light-dark()` tokens do the rest. The resolved mode is cached in
@@ -225,7 +239,7 @@ Multi-agent supervision is implemented in the backend but has no desktop
 surface yet. The optional model surfaces (image generation, decision model,
 auxiliary roles) are configured in desktop settings and in headless mode. See
 `docs/40-runtime/multi-agent.md`, `docs/40-runtime/auxiliary-models.md`,
-`docs/40-runtime/decision-model.md` and ADR-0012–0016. Key entry points:
+`docs/40-runtime/decision-model.md` and ADR-0012–0017. Key entry points:
 
 - Delegation: `AgentCreated/AgentStatusChanged/AgentReported`, per-agent
   `threadId`, `RunScheduled.parentRunId`, `SessionView.agents`, and the
@@ -234,15 +248,31 @@ auxiliary roles) are configured in desktop settings and in headless mode. See
   provider roster and `ModelSpec.scale` caps it. `shared` subagents take the
   single workspace write lease; `read_only` subagents never see write tools.
 - Image generation: `<data-dir>/image.json`, the optional `image.generate`
-  port and the `image_generate` tool. The user selects the model; the tool has
-  no model parameter. Assets are content-addressed under
-  `<data-dir>/assets/`. Headless: `image configure|show|generate|list|delete`.
+  port and the `image_generate` tool. `image.json` binds an image-gateway
+  provider (`providerId`; `null` = the image gateway's active provider), one
+  model and the surface parameters; endpoint and credential come from the
+  image gateway's provider store (`image-providers.json`), never from the main
+  gateway. The endpoint derives as the provider base plus
+  `/images/generations` (or the base itself when it already ends there). The
+  wire API is chosen from the base URL: OpenAI Images by default, Gemini's
+  native API for `generativelanguage.googleapis.com`. The tool has no model
+  parameter. Assets are content-addressed under `<data-dir>/assets/`.
+  Headless: `providers --gateway image ...` and
+  `image configure|show|generate|list|delete`.
 - Decisions: `<data-dir>/decision.json`, the optional `decision.evaluate` port
   (Jev-compatible `noul`/`choice`/`score`), approval triage and long tool-output
-  compaction. Failures and low confidence always fall back to the human or to
-  deterministic head/tail truncation. Headless: `decision configure|show|test`.
+  compaction. `decision.json` binds a decision-gateway provider (`providerId`),
+  one model, the timeout, triage/compaction settings and the egress grant; it
+  stores no endpoint or key. The decisions URL derives as the provider base
+  plus `/decisions` (or the base itself when it already ends with `/decisions`),
+  and the credential and auth mode (bearer / x-api-key / none) come from the
+  decision gateway's provider store (`decision-providers.json`). Failures and
+  low confidence always fall back to the human or to deterministic head/tail
+  truncation. Headless: `providers --gateway decision ...` and
+  `decision configure|show|test`.
 - Text auxiliary roles: `<data-dir>/auxiliary.json`, `session_title`,
-  `memory_maintenance`, `summarizer`. They are service calls, not Runs.
+  `memory_maintenance`, `summarizer`. They resolve models through the main
+  gateway only and are service calls, not Runs.
   `Node::settle_auxiliary` runs title generation and, when due, a dreaming pass;
   plain `maintain_memory` remains the manual path and the fallback when only the
   older threshold gate applies. Headless `run` calls it directly, and the

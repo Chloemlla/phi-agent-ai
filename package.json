@@ -15,6 +15,8 @@
     "types:generate": "cargo run --manifest-path src-tauri/Cargo.toml -p phi-node --bin export-types",
     "test": "bun --conditions=browser test --preload ./tests/dom.setup.ts --path-ignore-patterns='references/**'",
     "check": "bun run typecheck && bun run build",
+    "ui-v2": "vite --config ui-v2/vite.config.ts",
+    "ui-v2:build": "vite build --config ui-v2/vite.config.ts",
     "tauri": "tauri"
   },
   "license": "GPL-3.0-only",

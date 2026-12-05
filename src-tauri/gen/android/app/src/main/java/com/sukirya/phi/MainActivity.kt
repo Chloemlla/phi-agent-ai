@@ -2,6 +2,7 @@ package com.sukirya.phi
 
 import android.graphics.Color
 import android.os.Bundle
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
 
@@ -17,5 +18,14 @@ class MainActivity : TauriActivity() {
       isAppearanceLightStatusBars = true
       isAppearanceLightNavigationBars = true
     }
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    // The app is a fixed workspace, not a document: pinch zooming only
+    // misaligns the shell. Accessibility text scaling is unaffected.
+    webView.settings.setSupportZoom(false)
+    webView.settings.builtInZoomControls = false
+    webView.settings.displayZoomControls = false
   }
 }

@@ -4,7 +4,14 @@
 
 export type SettingsScope = "desktop" | "mobile";
 export type SettingsSectionId =
-  "general" | "providers" | "image" | "decision" | "auxiliary" | "memory";
+  | "general"
+  | "providers"
+  | "image-gateway"
+  | "image"
+  | "decision-gateway"
+  | "decision"
+  | "auxiliary"
+  | "memory";
 export type SettingsGroupId = "preferences" | "models" | "data";
 
 export interface SettingsSectionSpec {
@@ -43,10 +50,26 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionSpec[] = [
     scope: "all",
   },
   {
+    id: "image-gateway",
+    group: "models",
+    label: "Image gateway",
+    description:
+      "Endpoints and models available to image generation. Providers here are separate from the chat gateway.",
+    scope: "all",
+  },
+  {
     id: "image",
     group: "models",
     label: "Image generation",
     description: "Let the agent generate images with a model you choose.",
+    scope: "all",
+  },
+  {
+    id: "decision-gateway",
+    group: "models",
+    label: "Decision gateway",
+    description:
+      "Endpoints and models available to the decision model. Providers here are separate from the chat gateway.",
     scope: "all",
   },
   {

@@ -419,6 +419,13 @@
   flex: 1;
 }
 
+/* The image page reuses the model rows inside a Field, above the manual id
+   input; the field control is a gap-less grid, so the list needs its own
+   separation. */
+.image-model-list {
+  margin-bottom: var(--rya-space-2);
+}
+
 /* custom headers */
 
 .map-editor {
