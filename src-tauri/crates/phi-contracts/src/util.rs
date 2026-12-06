@@ -117,6 +117,32 @@ pub fn action_digest(
     hex::encode(hash)
 }
 
+/// Map an absolute path that points inside the workspace to a
+/// workspace-relative path.
+///
+/// Models trained on shell-first coding agents often send absolute paths,
+/// while the sandbox only accepts workspace-relative input. Paths outside the
+/// workspace are returned unchanged so the sandbox can still reject them.
+pub fn workspace_relative(workspace: &Path, requested: &str) -> String {
+    let requested = requested.trim();
+    let path = Path::new(requested);
+    if !path.is_absolute() {
+        return requested.to_string();
+    }
+    let Ok(workspace) = workspace.canonicalize() else {
+        return requested.to_string();
+    };
+    if let Ok(relative) = path.strip_prefix(&workspace) {
+        return relative.to_string_lossy().to_string();
+    }
+    if let Ok(canonical) = path.canonicalize() {
+        if let Ok(relative) = canonical.strip_prefix(&workspace) {
+            return relative.to_string_lossy().to_string();
+        }
+    }
+    requested.to_string()
+}
+
 pub fn truncate_chars(text: &str, max_chars: usize) -> String {
     if text.chars().count() <= max_chars {
         return text.to_string();
@@ -131,7 +157,7 @@ pub fn args_preview(tool_id: &str, args: &Value) -> Value {
     // A shell command is approved as a whole: truncating its tail would let a
     // human approve text they cannot read. Other tools may carry large file
     // content, so only their preview is shortened.
-    if tool_id == "shell_exec" {
+    if tool_id == "Bash" {
         return args.clone();
     }
     let text = serde_json::to_string(args).unwrap_or_default();
@@ -151,39 +177,89 @@ mod tests {
     #[test]
     fn shell_command_preview_is_never_truncated() {
         let command = "x".repeat(4000);
-        let preview = args_preview("shell_exec", &json!({ "command": command }));
+        let preview = args_preview("Bash", &json!({ "command": command }));
         assert_eq!(preview["command"].as_str().unwrap().chars().count(), 4000);
     }
 
     #[test]
     fn file_content_preview_is_truncated() {
         let content = "x".repeat(4000);
-        let preview = args_preview("fs_write", &json!({ "path": "a.txt", "content": content }));
+        let preview = args_preview(
+            "Write",
+            &json!({ "file_path": "a.txt", "content": content }),
+        );
         assert!(preview.is_string());
+    }
+
+    #[test]
+    fn workspace_relative_passes_relative_paths_through() {
+        let ws = PathBuf::from("C:/workspace");
+        assert_eq!(workspace_relative(&ws, "src/main.rs"), "src/main.rs");
+        assert_eq!(workspace_relative(&ws, " ../a.txt "), "../a.txt");
+    }
+
+    #[test]
+    fn workspace_relative_strips_an_absolute_path_inside_the_workspace() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("phi-util-{unique}"));
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("src/main.rs"), "").unwrap();
+        let absolute = dir.join("src/main.rs");
+        let relative = workspace_relative(&dir, &absolute.to_string_lossy());
+        assert_eq!(relative.replace('\\', "/"), "src/main.rs");
+        let outside = std::env::temp_dir().join("outside.txt");
+        assert_eq!(
+            workspace_relative(&dir, &outside.to_string_lossy()),
+            outside.to_string_lossy()
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn digest_is_stable_for_key_order() {
         let ws = PathBuf::from("C:/workspace");
-        let a = action_digest("fs_write", &json!({"path":"a.txt","content":"x"}), &ws, &[]);
-        let b = action_digest("fs_write", &json!({"content":"x","path":"a.txt"}), &ws, &[]);
+        let a = action_digest(
+            "Write",
+            &json!({"file_path":"a.txt","content":"x"}),
+            &ws,
+            &[],
+        );
+        let b = action_digest(
+            "Write",
+            &json!({"content":"x","file_path":"a.txt"}),
+            &ws,
+            &[],
+        );
         assert_eq!(a, b);
     }
 
     #[test]
     fn digest_changes_with_args() {
         let ws = PathBuf::from("C:/workspace");
-        let a = action_digest("fs_write", &json!({"path":"a.txt","content":"x"}), &ws, &[]);
-        let b = action_digest("fs_write", &json!({"path":"a.txt","content":"y"}), &ws, &[]);
+        let a = action_digest(
+            "Write",
+            &json!({"file_path":"a.txt","content":"x"}),
+            &ws,
+            &[],
+        );
+        let b = action_digest(
+            "Write",
+            &json!({"file_path":"a.txt","content":"y"}),
+            &ws,
+            &[],
+        );
         assert_ne!(a, b);
     }
 
     #[test]
     fn digest_changes_when_resource_content_changes() {
         let ws = PathBuf::from("C:/workspace");
-        let args = json!({"path":"a.txt","content":"x"});
+        let args = json!({"file_path":"a.txt","content":"x"});
         let before = action_digest(
-            "fs_write",
+            "Write",
             &args,
             &ws,
             &[ResourceIdentity {
@@ -194,7 +270,7 @@ mod tests {
             }],
         );
         let after = action_digest(
-            "fs_write",
+            "Write",
             &args,
             &ws,
             &[ResourceIdentity {

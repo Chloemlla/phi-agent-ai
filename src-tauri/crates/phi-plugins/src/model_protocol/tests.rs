@@ -45,7 +45,7 @@ fn request() -> ModelRequest {
                 role: Role::Assistant,
                 blocks: vec![ContentBlock::ToolUse {
                     id: "call_1".into(),
-                    name: "fs_list".into(),
+                    name: "Glob".into(),
                     input: json!({"path": "."}),
                 }],
             },
@@ -55,8 +55,8 @@ fn request() -> ModelRequest {
             },
         ],
         tools: vec![ToolDefinition {
-            id: "fs_list".into(),
-            name: "fs_list".into(),
+            id: "Glob".into(),
+            name: "Glob".into(),
             description: "list files".into(),
             input_schema: json!({"type": "object"}),
             side_effect: phi_contracts::ports::SideEffect::None,
@@ -155,7 +155,7 @@ fn responses_request_uses_function_call_items() {
             .any(|item| item["type"] == "function_call_output")
     );
     assert_eq!(plan.body["instructions"], "be helpful");
-    assert_eq!(plan.body["tools"][0]["name"], "fs_list");
+    assert_eq!(plan.body["tools"][0]["name"], "Glob");
 }
 
 #[test]
@@ -223,7 +223,7 @@ fn parses_chat_tool_calls() {
                 "tool_calls": [{
                     "id": "call_9",
                     "type": "function",
-                    "function": {"name": "fs_list", "arguments": "{\"path\":\".\"}"}
+                    "function": {"name": "Glob", "arguments": "{\"path\":\".\"}"}
                 }]
             },
             "finish_reason": "tool_calls"
@@ -252,7 +252,7 @@ fn responses_incomplete_output_cap_is_truncation() {
         "output": [{
             "type": "function_call",
             "call_id": "call_truncated",
-            "name": "fs_write",
+            "name": "Write",
             "arguments": "{\"path\":"
         }],
         "usage": { "input_tokens": 5, "output_tokens": 2 }
@@ -278,7 +278,7 @@ fn parses_responses_function_call() {
         "status": "completed",
         "output": [
             {"type": "message", "content": [{"type": "output_text", "text": "hi"}]},
-            {"type": "function_call", "call_id": "call_2", "name": "fs_read", "arguments": "{\"path\":\"a.txt\"}"}
+            {"type": "function_call", "call_id": "call_2", "name": "Read", "arguments": "{\"path\":\"a.txt\"}"}
         ],
         "usage": {"input_tokens": 7, "output_tokens": 3}
     });
@@ -287,7 +287,7 @@ fn parses_responses_function_call() {
     match &response.blocks[1] {
         ContentBlock::ToolUse { id, name, .. } => {
             assert_eq!(id, "call_2");
-            assert_eq!(name, "fs_read");
+            assert_eq!(name, "Read");
         }
         other => panic!("unexpected {other:?}"),
     }
@@ -319,7 +319,7 @@ fn anthropic_sse_collects_text_and_tool_json() {
         ),
         (
             "content_block_start",
-            json!({"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"call_1","name":"fs_list"}}),
+            json!({"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"call_1","name":"Glob"}}),
         ),
         (
             "content_block_delta",
@@ -438,7 +438,7 @@ fn chat_sse_collects_text_and_tool_call() {
     let chunks = vec![
         json!({"choices":[{"delta":{"content":"Hel"}}]}),
         json!({"choices":[{"delta":{"content":"lo"}}]}),
-        json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_3","function":{"name":"fs_list","arguments":"{\"path\""}}]}}]}),
+        json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_3","function":{"name":"Glob","arguments":"{\"path\""}}]}}]}),
         json!({"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":":\".\"}"}}]},"finish_reason":"tool_calls"}]}),
         json!({"usage":{"prompt_tokens":3,"completion_tokens":4}}),
     ];
@@ -599,7 +599,7 @@ fn malformed_chat_arguments_keep_text_and_emit_a_block() {
                 "tool_calls": [{
                     "id": "call_bad",
                     "type": "function",
-                    "function": {"name": "fs_write", "arguments": "{\"path\": src/main.rs}"}
+                    "function": {"name": "Write", "arguments": "{\"path\": src/main.rs}"}
                 }]
             },
             "finish_reason": "tool_calls"
@@ -620,7 +620,7 @@ fn malformed_chat_arguments_keep_text_and_emit_a_block() {
     }
     assert_eq!(response.invalid_tool_calls.len(), 1);
     assert_eq!(response.invalid_tool_calls[0].id, "call_bad");
-    assert_eq!(response.invalid_tool_calls[0].name, "fs_write");
+    assert_eq!(response.invalid_tool_calls[0].name, "Write");
     assert!(!response.invalid_tool_calls[0].error.is_empty());
 }
 
@@ -638,7 +638,7 @@ fn fenced_and_wrapped_json_arguments_are_recovered() {
                     "tool_calls": [{
                         "id": "call_ok",
                         "type": "function",
-                        "function": {"name": "fs_list", "arguments": arguments}
+                        "function": {"name": "Glob", "arguments": arguments}
                     }]
                 },
                 "finish_reason": "tool_calls"
@@ -672,7 +672,7 @@ fn chat_sse_malformed_arguments_do_not_fail_the_response() {
                 "delta":{"tool_calls":[{
                     "index":0,
                     "id":"call_bad",
-                    "function":{"name":"fs_write","arguments":"{\"path\": src/main.rs}"}
+                    "function":{"name":"Write","arguments":"{\"path\": src/main.rs}"}
                 }]},
                 "finish_reason":"tool_calls"
             }]})
@@ -696,7 +696,7 @@ fn anthropic_sse_malformed_arguments_do_not_fail_the_response() {
         json!({"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}),
         json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Working."}}),
         json!({"type":"content_block_stop","index":0}),
-        json!({"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"call_bad","name":"fs_write"}}),
+        json!({"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"call_bad","name":"Write"}}),
         json!({"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"path\": src/main.rs}"}}),
         json!({"type":"content_block_stop","index":1}),
         json!({"type":"message_stop"}),

@@ -19,7 +19,7 @@ pub(super) fn parse_decision(rest: &[String]) -> Result<Command, String> {
                 enabled: true,
                 timeout_ms: 8_000,
                 triage_threshold: 0.92,
-                triage_tools: vec!["fs_write".to_string()],
+                triage_tools: vec!["Bash".to_string(), "Write".to_string()],
                 compaction_threshold: 0.8,
                 compaction_min_chars: 8_000,
                 ..Default::default()

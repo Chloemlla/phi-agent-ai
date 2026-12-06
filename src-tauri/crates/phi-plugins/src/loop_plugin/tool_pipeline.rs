@@ -10,6 +10,7 @@ use phi_contracts::ports::{
 };
 use phi_contracts::util::{
     ResourceIdentity, action_digest, args_preview, resource_identity, truncate_chars,
+    workspace_relative,
 };
 use phi_domain::agent::AgentStatus;
 use phi_domain::events::DomainEvent;
@@ -615,13 +616,19 @@ pub(super) fn head_tail(content: &str, blob_ref: &str) -> String {
 /// different target invalidates an earlier approval.
 pub(super) fn action_digest_for(ctx: &RunContext, call: &ToolCall) -> String {
     let mut resources = Vec::new();
-    if let Some(requested) = call.input.get("path").and_then(|value| value.as_str()) {
+    if let Some(requested) = call
+        .input
+        .get("file_path")
+        .or_else(|| call.input.get("path"))
+        .and_then(|value| value.as_str())
+    {
+        let requested = workspace_relative(&ctx.workspace, requested);
         let (resolved, kind, content_hash) = match ctx.services.sandbox() {
-            Some(sandbox) => match sandbox.resolve_path(&ctx.workspace, requested) {
+            Some(sandbox) => match sandbox.resolve_path(&ctx.workspace, &requested) {
                 Ok(path) => {
                     // Only writes bind file contents; reading a large file must
                     // not pay for a content hash the approval never uses.
-                    let hash_contents = call.tool_id == "fs_write";
+                    let hash_contents = matches!(call.tool_id.as_str(), "Write" | "Edit");
                     let (kind, content_hash) = resource_identity(&path, hash_contents);
                     (path.to_string_lossy().to_string(), kind, content_hash)
                 }
@@ -630,7 +637,7 @@ pub(super) fn action_digest_for(ctx: &RunContext, call: &ToolCall) -> String {
             None => ("<no-sandbox>".to_string(), "unknown", None),
         };
         resources.push(ResourceIdentity {
-            requested: requested.to_string(),
+            requested,
             resolved,
             kind,
             content_hash,
@@ -836,7 +843,7 @@ mod tests {
 
     #[test]
     fn other_tool_previews_are_unchanged() {
-        let preview = journal_args_preview("fs_read", &json!({ "path": "src/main.rs" }));
+        let preview = journal_args_preview("Read", &json!({ "path": "src/main.rs" }));
         assert_eq!(preview["path"], "src/main.rs");
     }
 
@@ -844,25 +851,25 @@ mod tests {
     fn invalid_call_matching_survives_a_generated_id() {
         let mut invalid = vec![InvalidToolCall {
             id: String::new(),
-            name: "fs_write".to_string(),
+            name: "Write".to_string(),
             block_index: 0,
             raw_arguments: "{bad".to_string(),
             error: "expected value".to_string(),
         }];
-        let matched = take_invalid_call(&mut invalid, "call_generated", "fs_write", true)
+        let matched = take_invalid_call(&mut invalid, "call_generated", "Write", true)
             .expect("a generated id must still match its malformed entry");
-        assert_eq!(matched.name, "fs_write");
+        assert_eq!(matched.name, "Write");
         assert!(invalid.is_empty());
 
         // A valid call must not consume an entry that belongs to another call.
         let mut invalid = vec![InvalidToolCall {
             id: String::new(),
-            name: "fs_write".to_string(),
+            name: "Write".to_string(),
             block_index: 0,
             raw_arguments: String::new(),
             error: "bad".to_string(),
         }];
-        assert!(take_invalid_call(&mut invalid, "call_valid", "fs_write", false).is_none());
+        assert!(take_invalid_call(&mut invalid, "call_valid", "Write", false).is_none());
         assert_eq!(invalid.len(), 1);
     }
 
@@ -870,7 +877,7 @@ mod tests {
     fn invalid_tool_message_redacts_secrets() {
         let call = InvalidToolCall {
             id: "call_bad".to_string(),
-            name: "fs_write".to_string(),
+            name: "Write".to_string(),
             block_index: 0,
             raw_arguments: "{\"content\":\"sk-test0000000000000000\"".to_string(),
             error: "expected value".to_string(),
@@ -887,13 +894,13 @@ mod tests {
     fn invalid_tool_message_bounds_the_raw_arguments() {
         let call = InvalidToolCall {
             id: "call_bad".to_string(),
-            name: "fs_write".to_string(),
+            name: "Write".to_string(),
             block_index: 0,
             raw_arguments: "x".repeat(10_000),
             error: "expected value at line 1 column 2".to_string(),
         };
         let message = invalid_tool_message(&call);
-        assert!(message.contains("fs_write"));
+        assert!(message.contains("Write"));
         assert!(message.contains("expected value"));
         assert!(
             message.chars().count() < 2_500,

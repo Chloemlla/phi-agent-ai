@@ -466,11 +466,53 @@ fn scripted_response(request: &Value) -> Value {
             vec![json!({
                 "type": "tool_use",
                 "id": next_id(),
-                "name": "fs_read",
-                "input": { "path": "LARGE.txt" }
+                "name": "Read",
+                "input": { "file_path": "LARGE.txt" }
             })],
             "tool_use",
         );
+    }
+
+    // Exercise the Claude Code style file tools end to end: Glob finds the
+    // note, Grep reads it and Edit rewrites the marker.
+    if lower.contains("search and edit the notes") {
+        return match tool_use_count {
+            0 => message_response(
+                vec![json!({
+                    "type": "tool_use",
+                    "id": next_id(),
+                    "name": "Glob",
+                    "input": { "pattern": "**/*.md" }
+                })],
+                "tool_use",
+            ),
+            1 => message_response(
+                vec![json!({
+                    "type": "tool_use",
+                    "id": next_id(),
+                    "name": "Grep",
+                    "input": { "pattern": "TODO", "glob": "*.md", "output_mode": "content" }
+                })],
+                "tool_use",
+            ),
+            2 => message_response(
+                vec![json!({
+                    "type": "tool_use",
+                    "id": next_id(),
+                    "name": "Edit",
+                    "input": {
+                        "file_path": "NOTES.md",
+                        "old_string": "TODO: ship the release",
+                        "new_string": "DONE: shipped the release"
+                    }
+                })],
+                "tool_use",
+            ),
+            _ => message_response(
+                vec![json!({ "type": "text", "text": "Notes updated." })],
+                "end_turn",
+            ),
+        };
     }
 
     if let Some(result) = last_tool_result.as_deref() {
@@ -495,11 +537,12 @@ fn scripted_response(request: &Value) -> Value {
             vec![json!({
                 "type": "tool_use",
                 "id": next_id(),
-                "name": "delegate",
+                "name": "Agent",
                 "input": {
+                    "description": "Capability check",
+                    "prompt": "This model is larger than the lead",
                     "model": "test-model",
-                    "work_mode": "read_only",
-                    "brief": { "objective": "This model is larger than the lead" }
+                    "work_mode": "read_only"
                 }
             })],
             "tool_use",
@@ -522,15 +565,13 @@ fn scripted_response(request: &Value) -> Value {
             vec![json!({
                 "type": "tool_use",
                 "id": next_id(),
-                "name": "delegate",
+                "name": "Agent",
                 "input": {
+                    "description": "Inspect the workspace",
+                    "prompt": "Inspect the workspace and produce a short report.\n\nAcceptance criteria: A report naming what was inspected.",
                     "model": "small-model",
                     "work_mode": "read_only",
-                    "wait": false,
-                    "brief": {
-                        "objective": "Inspect the workspace and produce a short report",
-                        "acceptance": "A report naming what was inspected"
-                    }
+                    "wait": false
                 }
             })],
             "tool_use",
@@ -546,8 +587,8 @@ fn scripted_response(request: &Value) -> Value {
                 json!({
                     "type": "tool_use",
                     "id": next_id(),
-                    "name": "fs_list",
-                    "input": { "path": "." }
+                    "name": "Glob",
+                    "input": { "pattern": "**/*" }
                 }),
             ],
             "length",
@@ -577,9 +618,9 @@ fn scripted_response(request: &Value) -> Value {
                 json!({
                     "type": "tool_use",
                     "id": next_id(),
-                    "name": "fs_write",
+                    "name": "Write",
                     "input": {
-                        "path": "PHI_TRUNCATED.md",
+                        "file_path": "PHI_TRUNCATED.md",
                         "content": "This must never be written."
                     }
                 }),
@@ -622,8 +663,8 @@ fn scripted_response(request: &Value) -> Value {
                 vec![json!({
                     "type": "tool_use",
                     "id": next_id(),
-                    "name": "fs_list",
-                    "input": { "path": "." }
+                    "name": "Glob",
+                    "input": { "pattern": "**/*" }
                 })],
                 "tool_use",
             );
@@ -656,14 +697,14 @@ fn scripted_response(request: &Value) -> Value {
 
     if lower.contains("unsafe shell") {
         // Not on the safe whitelist, so this call must go through approval (or
-        // decision triage when configured).
-        let command = if cfg!(windows) { "ver" } else { "uname -s" };
+        // decision triage when configured). `whoami` exists in Git Bash and
+        // cmd.exe alike, so the test holds on machines without Git.
         return message_response(
             vec![json!({
                 "type": "tool_use",
                 "id": next_id(),
-                "name": "shell_exec",
-                "input": { "command": command, "timeout_secs": 30 }
+                "name": "Bash",
+                "input": { "command": "whoami", "timeout": 30000 }
             })],
             "tool_use",
         );
@@ -671,16 +712,16 @@ fn scripted_response(request: &Value) -> Value {
 
     let (name, input) = if lower.contains("write") {
         (
-            "fs_write",
+            "Write",
             json!({
-                "path": "PHI_DEMO.md",
+                "file_path": "PHI_DEMO.md",
                 "content": "# phi-agent demo\n\nWritten for the approval test.\n"
             }),
         )
     } else if lower.contains("shell") || lower.contains("echo") {
         (
-            "shell_exec",
-            json!({ "command": "echo phi-agent-shell-demo", "timeout_secs": 30 }),
+            "Bash",
+            json!({ "command": "echo phi-agent-shell-demo", "timeout": 30000 }),
         )
     } else if lower.contains("remember") {
         (
@@ -690,7 +731,7 @@ fn scripted_response(request: &Value) -> Value {
     } else if lower.contains("recall") {
         ("memory_search", json!({ "query": "deploy target" }))
     } else {
-        ("fs_list", json!({ "path": "." }))
+        ("Glob", json!({ "pattern": "**/*" }))
     };
     message_response(
         vec![
@@ -881,8 +922,8 @@ fn handle_malformed_request(
                         "id": "call_bad",
                         "type": "function",
                         "function": {
-                            "name": "fs_write",
-                            "arguments": "{\"path\": src/main.rs, \"content\": \"must not run\"}"
+                            "name": "Write",
+                            "arguments": "{\"file_path\": src/main.rs, \"content\": \"must not run\"}"
                         }
                     }]
                 },
@@ -946,6 +987,37 @@ fn workspace_writes_run_without_approval() {
     assert!(path.is_file(), "workspace write should create {path:?}");
     let content = std::fs::read_to_string(path).unwrap();
     assert!(content.contains("# phi-agent demo"));
+}
+
+#[test]
+fn claude_code_style_file_tools_work_end_to_end() {
+    let env = TestEnv::new("cc-file-tools");
+    std::fs::write(
+        env.workspace.join("NOTES.md"),
+        "# Notes\n\nTODO: ship the release\n",
+    )
+    .unwrap();
+    let _provider = env.with_scripted_provider();
+    let result = env.run("search and edit the notes", &["--approval", "deny"]);
+    assert_eq!(result["run"]["state"], "Succeeded", "{result}");
+
+    let session = env.show(result["sessionId"].as_str().unwrap());
+    let results = tool_result_text(&session);
+    assert!(
+        results.contains("NOTES.md"),
+        "Glob output missing: {results}"
+    );
+    assert!(
+        results.contains("NOTES.md:3:TODO: ship the release"),
+        "Grep content output missing: {results}"
+    );
+    assert!(
+        results.contains("The file NOTES.md has been updated."),
+        "Edit confirmation missing: {results}"
+    );
+    let content = std::fs::read_to_string(env.workspace.join("NOTES.md")).unwrap();
+    assert!(content.contains("DONE: shipped the release"), "{content}");
+    assert!(!content.contains("TODO: ship the release"), "{content}");
 }
 
 #[test]
@@ -1262,7 +1334,7 @@ fn malformed_tool_arguments_keep_text_and_do_not_execute_the_tool() {
         "the tool result must explain the parse failure: {results}"
     );
     assert!(
-        results.contains("fs_write"),
+        results.contains("Write"),
         "the tool result must name the tool: {results}"
     );
 
@@ -1420,8 +1492,8 @@ fn unsafe_shell_runs_after_approval() {
     let session = env.show(result["sessionId"].as_str().unwrap());
     let results = tool_result_text(&session);
     assert!(
-        results.contains("Windows") || results.contains("Linux") || results.contains("Darwin"),
-        "approved shell command output missing: {results}"
+        results.contains("exit code: 0"),
+        "approved shell command did not run: {results}"
     );
 }
 
@@ -1433,7 +1505,7 @@ fn denying_unsafe_shell_does_not_run_the_command() {
     let session = env.show(result["sessionId"].as_str().unwrap());
     let results = tool_result_text(&session);
     assert!(
-        !results.contains("Windows") && !results.contains("Linux") && !results.contains("Darwin"),
+        !results.contains("exit code: 0"),
         "denied shell command must not run: {results}"
     );
     assert!(
@@ -1784,10 +1856,7 @@ fn delegates_work_to_a_subagent_in_its_own_thread() {
         .flatten()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
-    assert!(
-        lead_tools.contains(&"delegate"),
-        "lead tools: {lead_tools:?}"
-    );
+    assert!(lead_tools.contains(&"Agent"), "lead tools: {lead_tools:?}");
     assert!(
         lead_tools.contains(&"wait_for_agents"),
         "lead tools: {lead_tools:?}"
@@ -1804,23 +1873,25 @@ fn delegates_work_to_a_subagent_in_its_own_thread() {
         .filter_map(|tool| tool["name"].as_str())
         .collect();
     assert!(
-        !child_tools.contains(&"delegate"),
-        "subagents must not see delegate: {child_tools:?}"
+        !child_tools.contains(&"Agent"),
+        "subagents must not see Agent: {child_tools:?}"
     );
     assert!(
         !child_tools.contains(&"wait_for_agents"),
         "subagents must not block-wait: {child_tools:?}"
     );
     assert!(
-        !child_tools.contains(&"cancel_agent"),
+        !child_tools.contains(&"TaskStop"),
         "subagents must not cancel peers: {child_tools:?}"
     );
     assert!(
-        child_tools.contains(&"send_message"),
+        child_tools.contains(&"SendMessage"),
         "subagents can send directed messages: {child_tools:?}"
     );
     assert!(
-        !child_tools.contains(&"fs_write") && !child_tools.contains(&"shell_exec"),
+        !child_tools.contains(&"Write")
+            && !child_tools.contains(&"Edit")
+            && !child_tools.contains(&"Bash"),
         "read_only subagents must not see write tools: {child_tools:?}"
     );
 }
@@ -2067,7 +2138,7 @@ fn decision_triage_auto_approves_an_explicitly_enabled_shell() {
         "--triage-threshold",
         "0.9",
         "--triage-tool",
-        "shell_exec",
+        "Bash",
     ]);
     assert!(
         output.status.success(),
@@ -2085,13 +2156,13 @@ fn decision_triage_auto_approves_an_explicitly_enabled_shell() {
     let session = env.show(result["sessionId"].as_str().unwrap());
     let results = tool_result_text(&session);
     assert!(
-        results.contains("Windows") || results.contains("Linux") || results.contains("Darwin"),
-        "triaged shell command output missing: {results}"
+        results.contains("exit code: 0"),
+        "triaged shell command did not run: {results}"
     );
     let requests = decision.requests.lock().unwrap();
     assert!(!requests.is_empty());
     let state = requests[0]["state"].as_str().unwrap_or_default();
-    assert!(state.contains("shell_exec"), "{state}");
+    assert!(state.contains("Bash"), "{state}");
 }
 
 #[test]

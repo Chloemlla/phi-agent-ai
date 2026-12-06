@@ -262,7 +262,7 @@ three auxiliary roles) and Data (Memory). The main, image and decision gateways
 each expose their own provider list and active provider; auxiliary roles are
 bound to the main gateway. The composer model picker (`src/scenes/chat/ModelMenu.tsx`)
 groups every main-gateway provider's enabled models under provider headings,
-and choosing a model also chooses its provider (`send_message` carries
+and choosing a model also chooses its provider (`SendMessage` carries
 `providerId`). The optional role detail forms are thin views over the node
 commands; each shows the backend's `reason` verbatim rather than inventing
 readiness, and credentials are write-only (status exposes only `keyHint`).
@@ -293,8 +293,8 @@ Two failure modes are deliberately recoverable rather than fatal:
   fails honestly and names the token limit.
 
 If a model call fails after some text was already streamed, that partial text is
-persisted instead of being dropped. `shell_exec` keeps its own per-command
-timeout (default 120s, max 300s); the HTTP client keeps its request timeout.
+persisted instead of being dropped. `Bash` keeps its own per-command
+timeout (default 120s, max 600s); the HTTP client keeps its request timeout.
 
 Context compaction is layered and request-local
 (`crates/phi-plugins/src/loop_plugin/compaction.rs`). When the assembled history
@@ -317,7 +317,7 @@ auxiliary roles) are configured in desktop settings and in headless mode. See
 
 - Delegation: `AgentCreated/AgentStatusChanged/AgentReported`, per-agent
   `threadId`, `RunScheduled.parentRunId`, `SessionView.agents`, and the
-  `delegate` / `wait_for_agents` / `send_message` / `cancel_agent` tools. Depth
+  `Agent` / `wait_for_agents` / `SendMessage` / `TaskStop` tools. Depth
   is 1; a subagent cannot delegate. Lead chooses the model from the active
   provider roster and `ModelSpec.scale` caps it. `shared` subagents take the
   single workspace write lease; `read_only` subagents never see write tools.
@@ -491,7 +491,7 @@ plus optional `title` and `description`; it resolves the path through the
 sandbox and returns an `ArtifactSummary` JSON tool result
 (`phi-contracts/src/artifacts.rs`). The result is metadata only — name, MIME,
 kind, byte count — so file bodies never enter the model context or the
-journal. New deliverables are written with `fs_write` first and published
+journal. New deliverables are written with `Write` first and published
 afterwards; publishing itself never reads or changes the file.
 
 `phi-plugins/src/artifact.rs` classifies by extension and a NUL/UTF-8 sniff

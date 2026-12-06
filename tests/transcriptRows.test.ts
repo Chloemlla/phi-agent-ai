@@ -48,7 +48,7 @@ function approval(overrides: Partial<PendingApprovalView> = {}): PendingApproval
     sessionId: "s1",
     runId: "run-1",
     invocationId: "inv-1",
-    toolId: "shell_exec",
+    toolId: "Bash",
     argsPreview: { command: "ls" },
     actionDigest: "sha256:abc",
     risk: "Low risk",
@@ -84,7 +84,7 @@ describe("createTranscriptProjection", () => {
         message("m1", "user", 0, [{ type: "text", text: "run it" }]),
         message("m2", "assistant", 5, [
           { type: "thinking", thinking: "plan", signature: "" },
-          { type: "tool_use", id: "tu1", name: "fs_read", input: { path: "a" } },
+          { type: "tool_use", id: "tu1", name: "Read", input: { file_path: "a" } },
           { type: "text", text: "Reading." },
         ]),
         message("m3", "user", 8, [
@@ -137,7 +137,7 @@ describe("createTranscriptProjection", () => {
     const firstGroup = groupOf(first);
 
     const tool = message("m2", "assistant", 1, [
-      { type: "tool_use", id: "tu1", name: "fs_read", input: {} },
+      { type: "tool_use", id: "tu1", name: "Read", input: {} },
     ]);
     const second = projection.rows(detail([think, tool]), {
       streamVisible: false,

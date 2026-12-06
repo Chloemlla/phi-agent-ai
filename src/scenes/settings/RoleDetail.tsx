@@ -361,7 +361,7 @@ function DecisionRoleDetail(props: { page: Page }) {
     egressGranted: false,
     triageEnabled: false,
     triageThreshold: "0.92",
-    triageTools: "shell_exec, fs_write",
+    triageTools: "Bash, Write",
     compactionEnabled: false,
     compactionThreshold: "0.8",
     compactionMinChars: "8000",
@@ -568,7 +568,7 @@ function DecisionRoleDetail(props: { page: Page }) {
                     value={draft.triageTools}
                     onInput={(value) => setDraft("triageTools", value)}
                     mono
-                    placeholder="fs_write"
+                    placeholder="Write"
                     aria-label={t("roles.eligibleTools")}
                   />
                 </FieldRow>

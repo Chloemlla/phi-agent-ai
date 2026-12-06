@@ -209,6 +209,15 @@ where
 fn build_command(command: &str) -> Command {
     #[cfg(windows)]
     {
+        // Claude Code runs Windows commands through Git Bash, and models are
+        // trained on that POSIX environment (`ls`, `grep`, `$VAR`, ...). Use
+        // Git Bash whenever it can be found; fall back to cmd.exe only on
+        // machines without Git for Windows.
+        if let Some(bash) = git_bash() {
+            let mut cmd = Command::new(bash);
+            cmd.arg("-c").arg(command);
+            return cmd;
+        }
         let mut cmd = Command::new("cmd");
         cmd.arg("/C").arg(command);
         cmd
@@ -226,6 +235,50 @@ fn build_command(command: &str) -> Command {
         }
         cmd
     }
+}
+
+#[cfg(windows)]
+fn git_bash() -> Option<&'static std::path::Path> {
+    static GIT_BASH: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    GIT_BASH.get_or_init(detect_git_bash).as_deref()
+}
+
+#[cfg(windows)]
+fn detect_git_bash() -> Option<PathBuf> {
+    // An explicit override wins, e.g. for portable Git installations.
+    if let Ok(explicit) = std::env::var("PHI_GIT_BASH") {
+        let path = PathBuf::from(explicit.trim());
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    let mut candidates = Vec::new();
+    for variable in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Ok(root) = std::env::var(variable) {
+            candidates.push(PathBuf::from(root).join("Git").join("bin").join("bash.exe"));
+        }
+    }
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        candidates.push(
+            PathBuf::from(local)
+                .join("Programs")
+                .join("Git")
+                .join("bin")
+                .join("bash.exe"),
+        );
+    }
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        candidates.push(
+            PathBuf::from(profile)
+                .join("scoop")
+                .join("apps")
+                .join("git")
+                .join("current")
+                .join("bin")
+                .join("bash.exe"),
+        );
+    }
+    candidates.into_iter().find(|path| path.is_file())
 }
 
 async fn kill_process_tree(pid: Option<u32>, child: &mut tokio::process::Child) {
@@ -322,5 +375,17 @@ mod tests {
             .await
             .unwrap();
         assert!(out.stdout.contains("phi-sandbox-ok"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn detects_git_bash_when_installed() {
+        if let Some(path) = git_bash() {
+            assert!(path.is_file());
+            assert_eq!(
+                path.file_name().unwrap().to_string_lossy().to_lowercase(),
+                "bash.exe"
+            );
+        }
     }
 }

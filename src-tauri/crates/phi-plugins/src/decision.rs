@@ -54,7 +54,7 @@ impl Default for DecisionConfig {
             timeout_ms: 8_000,
             triage_enabled: false,
             triage_threshold: 0.92,
-            triage_tools: vec!["shell_exec".to_string(), "fs_write".to_string()],
+            triage_tools: vec!["Bash".to_string(), "Write".to_string()],
             compaction_enabled: false,
             compaction_threshold: 0.8,
             compaction_min_chars: 8_000,
@@ -214,7 +214,7 @@ impl DecisionPlugin {
             .filter(|tool| !tool.is_empty())
             .collect();
         if tools.is_empty() {
-            tools.push("fs_write".to_string());
+            tools.push("Write".to_string());
         }
         Ok(DecisionConfig {
             enabled: input.enabled,

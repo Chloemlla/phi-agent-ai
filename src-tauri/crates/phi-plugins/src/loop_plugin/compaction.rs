@@ -572,7 +572,7 @@ mod tests {
         for index in 0..rounds {
             messages.push(assistant(vec![call(
                 &format!("fill_call_{index}"),
-                "fs_list",
+                "Glob",
                 json!({ "path": format!("fill-{index}") }),
             )]));
             messages.push(user(vec![result_block(
@@ -590,7 +590,7 @@ mod tests {
         for index in 0..3 {
             messages.push(assistant(vec![call(
                 &format!("read_{index}"),
-                "fs_read",
+                "Read",
                 json!({ "path": "Cargo.toml" }),
             )]));
             messages.push(user(vec![result_block(
@@ -632,7 +632,7 @@ mod tests {
         for index in 0..3 {
             messages.push(assistant(vec![call(
                 &format!("fail_{index}"),
-                "shell_exec",
+                "Bash",
                 json!({ "command": "cargo build" }),
             )]));
             messages.push(user(vec![result_block(
@@ -667,13 +667,13 @@ mod tests {
         let mut messages = vec![ChatMessage::user_text("fix the failing test")];
         messages.push(assistant(vec![
             thinking.clone(),
-            call("old_call", "fs_read", json!({ "path": "src/lib.rs" })),
+            call("old_call", "Read", json!({ "path": "src/lib.rs" })),
         ]));
         messages.push(user(vec![result_block("old_call", "file body", false)]));
         messages.push(assistant(vec![ContentBlock::text("I will run the test.")]));
         messages.push(assistant(vec![call(
             "new_call",
-            "shell_exec",
+            "Bash",
             json!({ "command": "cargo test" }),
         )]));
         messages.push(user(vec![result_block(
@@ -695,7 +695,7 @@ mod tests {
             "{}",
             compacted.resume
         );
-        assert!(compacted.resume.contains("shell_exec"));
+        assert!(compacted.resume.contains("Bash"));
         assert!(compacted.resume.contains("Forget:"));
         assert!(!compacted.messages.iter().any(|message| {
             message

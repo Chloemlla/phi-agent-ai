@@ -44,7 +44,7 @@
   "timeoutMs": 8000,
   "triageEnabled": true,
   "triageThreshold": 0.92,
-  "triageTools": ["fs_write"],
+  "triageTools": ["Write"],
   "compactionEnabled": true,
   "compactionThreshold": 0.8,
   "compactionMinChars": 8000,
@@ -55,7 +55,7 @@
 - `endpoint` 是**完整的 Decisions API URL**，由用户填写（OpenRouter 代理或 TypeSafe 直连），客户端不自动拼接路径。
 - 凭据只存引用（`env:` / `keychain:` / `literal:`），读接口只返回脱敏提示。
 - 模型 id 可固定版本以保证可复现，也可用 `jev-latest` 跟踪。
-- 审批分流与输出压缩各自有开关和阈值；`triageTools` 默认只有 `fs_write`，`shell_exec` 默认不在其中。
+- 审批分流与输出压缩各自有开关和阈值；`triageTools` 默认包含 `Bash` 与 `Write`，且 triage 本身默认关闭。
 - 第一版只实现 `approval_triage` 与 `tool_output_compaction`；循环终止 / 路由仍是后续项。
 - 设置页提供「测试连接」和一条示例决策，显示概率与延迟，不显示密钥。
 
@@ -155,7 +155,7 @@ pub trait DecisionPort: Send + Sync {
    - 宿主风险等级为 `low`（不采信模型自报的高/低作为唯一依据）；
    - `approve.probability >= threshold` 且 `risk.choice == "low"`、`risk.confidence >= threshold`；
    - 决策响应完整、未超时、动作摘要未变化。
-5. 否则：显示审批卡，由人决定。默认**不**自动放行 `shell_exec`；只有用户显式加入 `commandPatterns`（精确 command 或受限模式）才进入决策；不可逆命令永远人工。
+5. 否则：显示审批卡，由人决定。默认**不**自动放行 `Bash`；只有用户显式加入 `commandPatterns`（精确 command 或受限模式）才进入决策；不可逆命令永远人工。
 6. 自动放行时：
    - 发布 `DecisionAutoApproved`，记录 `callId`、模型、问题、概率、阈值、工具、动作摘要、风险等级；
    - 审批记录仍写入 `ToolInvokeDecided { decision: "allow", rationale: "decision-model" }`；
@@ -245,7 +245,7 @@ pub trait DecisionPort: Send + Sync {
 
 - 「决策模型」独立区域：base URL、Key、模型、超时、测试连接。
 - 决策点开关与阈值：审批分流、长工具输出；每个点显示最近调用、自动放行次数、人工比例。
-- 「智能审批」作用域：允许的工具、命令模式、风险等级；默认只开低风险文件 / 记忆写入，`shell_exec` 默认关闭。
+- 「智能审批」作用域：允许的工具、命令模式、风险等级；默认只开低风险文件 / 记忆写入，`Bash` 默认关闭。
 - 审批历史：自动放行记录、概率、阈值、动作摘要、撤销入口。
 
 ### 8.2 审批卡
@@ -284,7 +284,7 @@ phi-headless approvals policy show
 
 | 问题 | 影响 | 倾向 |
 |---|---|---|
-| 首批是否自动放行 `shell_exec` | 安全 | 默认否；只允许用户显式命令白名单，且不可逆命令永远人工 |
+| 首批是否自动放行 `Bash` | 安全 | 默认否；只允许用户显式命令白名单，且不可逆命令永远人工 |
 | 阈值校准工具做到什么程度 | 可用性 | 第一版手工；后续加样例校准命令 |
 | 压缩策略是否允许模型选择 `keep_full` | 成本 | 允许，但受上下文预算上限约束 |
 | 决策模型不可用时是否允许用户配置「默认放行」 | 安全 | 不允许；失败一律更保守 |

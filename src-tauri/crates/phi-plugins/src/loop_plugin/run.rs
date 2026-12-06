@@ -747,7 +747,7 @@ pub(super) async fn run_inner(ctx: &RunContext) -> RunOutcome {
                         ));
                     }
                     continuation_prompt = Some(i18n::t_args(
-                        "You still have active subagents: {agents}. Call wait_for_agents to collect their reports, or cancel_agent to stop them, before finishing.",
+                        "You still have active subagents: {agents}. Call wait_for_agents to collect their reports, or TaskStop to stop them, before finishing.",
                         &[("agents", active.join(", "))],
                     ));
                     continue;

@@ -29,10 +29,12 @@ impl DefaultPolicyPlugin {
     fn inside(&self, input: &PolicyInput) -> Result<(), String> {
         let requested = input
             .args
-            .get("path")
+            .get("file_path")
+            .or_else(|| input.args.get("path"))
             .and_then(|v| v.as_str())
             .unwrap_or(".");
-        self.sandbox.resolve_path(&input.workspace, requested)?;
+        let requested = phi_contracts::util::workspace_relative(&input.workspace, requested);
+        self.sandbox.resolve_path(&input.workspace, &requested)?;
         Ok(())
     }
 }
@@ -750,12 +752,13 @@ mod tests {
 
     fn input(tool: &str, args: Value) -> PolicyInput {
         let capabilities = match tool {
-            "fs_list" | "fs_read" => vec![ToolCapability::WorkspaceRead],
-            "fs_write" => vec![ToolCapability::WorkspaceWrite],
-            "shell_exec" => vec![ToolCapability::Shell],
+            "Read" | "Glob" | "Grep" | "fs_list" | "fs_read" => vec![ToolCapability::WorkspaceRead],
+            "Write" | "Edit" | "fs_write" => vec![ToolCapability::WorkspaceWrite],
+            "Bash" | "shell_exec" => vec![ToolCapability::Shell],
             "memory_search" => vec![ToolCapability::MemoryRead],
             "memory_write" => vec![ToolCapability::MemoryWrite],
-            "delegate" | "wait_for_agents" | "send_message" | "cancel_agent" => {
+            "Agent" | "wait_for_agents" | "SendMessage" | "TaskStop" | "delegate"
+            | "send_message" | "cancel_agent" => {
                 vec![ToolCapability::AgentControl]
             }
             "image_generate" => vec![
@@ -775,20 +778,43 @@ mod tests {
 
     #[test]
     fn read_inside_is_allowed() {
-        let d = policy().evaluate(&input("fs_read", json!({"path": "a.txt"})));
+        let d = policy().evaluate(&input("Read", json!({"file_path": "a.txt"})));
+        assert_eq!(d.effect, PolicyEffect::Allow);
+        let d = policy().evaluate(&input("Glob", json!({"pattern": "**/*.rs", "path": "src"})));
+        assert_eq!(d.effect, PolicyEffect::Allow);
+        let d = policy().evaluate(&input("Grep", json!({"pattern": "TODO", "path": "src"})));
         assert_eq!(d.effect, PolicyEffect::Allow);
     }
 
     #[test]
     fn read_outside_is_denied() {
-        let d = policy().evaluate(&input("fs_read", json!({"path": "../a.txt"})));
+        let d = policy().evaluate(&input("Read", json!({"file_path": "../a.txt"})));
+        assert_eq!(d.effect, PolicyEffect::Deny);
+        let d = policy().evaluate(&input("Grep", json!({"pattern": "x", "path": "../src"})));
         assert_eq!(d.effect, PolicyEffect::Deny);
     }
 
     #[test]
-    fn write_inside_is_allowed() {
-        let d = policy().evaluate(&input("fs_write", json!({"path": "a.txt", "content": "x"})));
+    fn write_and_edit_inside_are_allowed() {
+        let d = policy().evaluate(&input(
+            "Write",
+            json!({"file_path": "a.txt", "content": "x"}),
+        ));
         assert_eq!(d.effect, PolicyEffect::Allow);
+        let d = policy().evaluate(&input(
+            "Edit",
+            json!({"file_path": "a.txt", "old_string": "x", "new_string": "y"}),
+        ));
+        assert_eq!(d.effect, PolicyEffect::Allow);
+    }
+
+    #[test]
+    fn write_outside_is_denied() {
+        let d = policy().evaluate(&input(
+            "Edit",
+            json!({"file_path": "../a.txt", "old_string": "x", "new_string": "y"}),
+        ));
+        assert_eq!(d.effect, PolicyEffect::Deny);
     }
 
     #[test]
@@ -800,7 +826,7 @@ mod tests {
             "git status",
             "cat a.txt | head -5",
         ] {
-            let d = policy().evaluate(&input("shell_exec", json!({"command": command})));
+            let d = policy().evaluate(&input("Bash", json!({"command": command})));
             assert_eq!(d.effect, PolicyEffect::Allow, "command: {command}");
         }
     }
@@ -808,7 +834,7 @@ mod tests {
     #[test]
     fn verification_shell_is_allowed() {
         for command in ["cargo test", "cargo check", "bun run build", "npm test"] {
-            let d = policy().evaluate(&input("shell_exec", json!({"command": command})));
+            let d = policy().evaluate(&input("Bash", json!({"command": command})));
             assert_eq!(d.effect, PolicyEffect::Allow, "command: {command}");
         }
     }
@@ -816,7 +842,7 @@ mod tests {
     #[test]
     fn unknown_shell_asks() {
         for command in ["python script.py", "rm -rf ./dist", "git branch -D topic"] {
-            let d = policy().evaluate(&input("shell_exec", json!({"command": command})));
+            let d = policy().evaluate(&input("Bash", json!({"command": command})));
             assert_eq!(d.effect, PolicyEffect::Ask, "command: {command}");
         }
     }
@@ -824,7 +850,7 @@ mod tests {
     #[test]
     fn redirection_and_substitution_ask() {
         for command in ["cat a.txt > b.txt", "echo $(rm x)", "ls `pwd`"] {
-            let d = policy().evaluate(&input("shell_exec", json!({"command": command})));
+            let d = policy().evaluate(&input("Bash", json!({"command": command})));
             assert_eq!(d.effect, PolicyEffect::Ask, "command: {command}");
         }
     }
@@ -844,7 +870,7 @@ mod tests {
             "sort -o/tmp/out file",
             "cat --file=/etc/passwd",
         ] {
-            let d = policy().evaluate(&input("shell_exec", json!({"command": command})));
+            let d = policy().evaluate(&input("Bash", json!({"command": command})));
             assert_eq!(d.effect, PolicyEffect::Ask, "command: {command}");
         }
     }
@@ -865,7 +891,7 @@ mod tests {
             "/tmp/cat a.txt",
             "./cat a.txt",
         ] {
-            let d = policy().evaluate(&input("shell_exec", json!({"command": command})));
+            let d = policy().evaluate(&input("Bash", json!({"command": command})));
             assert_eq!(d.effect, PolicyEffect::Ask, "command: {command}");
         }
     }
@@ -873,14 +899,14 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_root_relative_paths_ask() {
-        let d = policy().evaluate(&input("shell_exec", json!({"command": "cat \\secret.txt"})));
+        let d = policy().evaluate(&input("Bash", json!({"command": "cat \\secret.txt"})));
         assert_eq!(d.effect, PolicyEffect::Ask);
     }
 
     #[cfg(windows)]
     #[test]
     fn windows_switches_are_not_mistaken_for_paths() {
-        let d = policy().evaluate(&input("shell_exec", json!({"command": "dir /b"})));
+        let d = policy().evaluate(&input("Bash", json!({"command": "dir /b"})));
         assert_eq!(d.effect, PolicyEffect::Allow);
     }
 
@@ -898,14 +924,14 @@ mod tests {
             "tree src",
             "bash -c \"cargo test\"",
         ] {
-            let d = policy().evaluate(&input("shell_exec", json!({"command": command})));
+            let d = policy().evaluate(&input("Bash", json!({"command": command})));
             assert_eq!(d.effect, PolicyEffect::Allow, "command: {command}");
         }
     }
 
     #[test]
     fn destructive_shell_is_denied() {
-        let d = policy().evaluate(&input("shell_exec", json!({"command": "rm -rf /"})));
+        let d = policy().evaluate(&input("Bash", json!({"command": "rm -rf /"})));
         assert_eq!(d.effect, PolicyEffect::Deny);
     }
 

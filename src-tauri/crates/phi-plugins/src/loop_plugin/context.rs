@@ -51,11 +51,11 @@ pub(super) fn role_prompt(
             let mut prompt = String::from(
                 "## Delegation\n\
                  You are the lead agent and the only agent that talks to the user.\n\
-                 You may delegate separable work to subagents with the delegate tool. Each subagent runs in its own message thread; you only receive its report, not its full trajectory.\n\
+                 You may delegate separable work to subagents with the Agent tool. Each subagent runs in its own message thread; you only receive its report, not its full trajectory.\n\
                  Choose the subagent model yourself from the list below. A subagent must not be more capable than you (scale must be <= your scale). The runtime rejects invalid choices; it never silently falls back.\n\
                  You may run several subagents at once (at most 4 active). A subagent cannot delegate to another subagent.\n\
                  Call wait_for_agents to collect reports before you finish. If you try to finish while subagents are active, the runtime will ask you to wait or cancel them. Never claim a subagent finished unless you have its report.\n\
-                 Use send_message only for directed questions; never broadcast.\n\nAvailable models:\n",
+                 Use SendMessage only for directed questions; never broadcast.\n\nAvailable models:\n",
             );
             let roster = ctx
                 .services
@@ -89,7 +89,7 @@ pub(super) fn role_prompt(
                  You are a subagent working for the lead agent ({}). This thread contains your brief and your work.\n\
                  - Work only on this brief; do not address the user directly.\n\
                  - You cannot delegate to another subagent.\n\
-                 - Use send_message to ask a sibling agent a directed question. Do not block waiting for a reply; continue with what you can verify.\n\
+                 - Use SendMessage to ask a sibling agent a directed question. Do not block waiting for a reply; continue with what you can verify.\n\
                  - Workspace writes, read-only commands and project verification commands run automatically; other shell commands require human approval. Never claim a file changed without a tool call.\n\
                  - When finished, reply with a concise report: what you did, files changed, verification results, and open questions. This final text is delivered to the lead.\n",
                 ctx.report_to.clone().unwrap_or_else(|| "lead".to_string())

@@ -52,19 +52,27 @@ const disclosureState = new Map<string, boolean>();
 
 function toolIcon(name: string) {
   switch (name) {
+    case "Read":
     case "fs_read":
       return <IconFileText />;
+    case "Glob":
     case "fs_list":
       return <IconFolder />;
-    case "fs_write":
-      return <IconFilePen />;
+    case "Grep":
     case "fs_search":
       return <IconFileSearch />;
+    case "Write":
+    case "Edit":
+    case "fs_write":
+      return <IconFilePen />;
+    case "Bash":
     case "shell_exec":
       return <IconTerminal />;
     case "memory_search":
     case "memory_write":
       return <IconDatabase />;
+    case "Agent":
+    case "SendMessage":
     case "delegate":
       return <IconUsers />;
     default:
@@ -74,18 +82,29 @@ function toolIcon(name: string) {
 
 function toolTitle(name: string): string {
   switch (name) {
+    case "Read":
     case "fs_read":
       return t("activity.readFile");
+    case "Glob":
+      return t("activity.findFiles");
     case "fs_list":
       return t("activity.listDirectory");
+    case "Grep":
+      return t("activity.searchFiles");
+    case "Write":
     case "fs_write":
       return t("activity.writeFile");
+    case "Edit":
+      return t("activity.editFile");
+    case "Bash":
     case "shell_exec":
       return t("activity.runCommand");
     case "memory_search":
       return t("activity.searchMemory");
     case "memory_write":
       return t("activity.writeMemory");
+    case "Agent":
+    case "SendMessage":
     case "delegate":
       return t("activity.delegate");
     case "artifact_publish":
@@ -98,7 +117,16 @@ function toolTitle(name: string): string {
 function toolTarget(input: unknown): string {
   if (!input || typeof input !== "object") return "";
   const record = input as Record<string, unknown>;
-  for (const key of ["path", "command", "query", "pattern", "fact", "task", "prompt"]) {
+  for (const key of [
+    "file_path",
+    "path",
+    "command",
+    "query",
+    "pattern",
+    "fact",
+    "task",
+    "prompt",
+  ]) {
     const value = record[key];
     if (typeof value === "string" && value.trim()) return value.trim();
   }

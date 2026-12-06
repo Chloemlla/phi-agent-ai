@@ -1340,7 +1340,7 @@ mod tests {
                 Role::Assistant,
                 vec![ContentBlock::ToolUse {
                     id: "call-1".to_string(),
-                    name: "fs_list".to_string(),
+                    name: "Glob".to_string(),
                     input: json!({ "path": "." }),
                 }],
             )
@@ -1392,7 +1392,7 @@ mod tests {
                 Role::Assistant,
                 vec![ContentBlock::ToolUse {
                     id: "call-1".to_string(),
-                    name: "fs_list".to_string(),
+                    name: "Glob".to_string(),
                     input: json!({ "path": "." }),
                 }],
             )

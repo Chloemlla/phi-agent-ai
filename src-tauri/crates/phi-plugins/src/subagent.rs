@@ -21,7 +21,6 @@ use phi_contracts::services::Services;
 use phi_domain::agent::{AgentRole, AgentStatus, AgentView, MessageKind, WorkMode};
 use phi_domain::events::DomainEvent;
 use phi_domain::message::{ContentBlock, Role};
-use phi_i18n as i18n;
 use phi_kernel::event_bus::EventBus;
 use phi_kernel::lifecycle::{Plugin, PluginContext};
 use phi_kernel::ports::{IdPort, LogPort};
@@ -68,12 +67,7 @@ impl SubagentToolsPlugin {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|value| !value.is_empty())
-            .ok_or_else(|| {
-                i18n::t_args(
-                    "Missing required argument: {key}",
-                    &[("key", key.to_string())],
-                )
-            })
+            .ok_or_else(|| format!("Missing required argument: {key}"))
     }
 
     async fn delegate(
@@ -83,38 +77,56 @@ impl SubagentToolsPlugin {
         cancel: CancellationToken,
     ) -> Result<ToolOutput, String> {
         if ctx.role != AgentRole::Lead {
-            return Self::bad(i18n::t("Only the lead agent can delegate to a subagent"));
+            return Self::bad("Only the lead agent can delegate to a subagent".to_string());
         }
         let Some(session) = self.services.session() else {
-            return Self::bad(i18n::t("Session store is not available"));
+            return Self::bad("Session store is not available".to_string());
         };
         let Some(model) = self.services.model() else {
-            return Self::bad(i18n::t("Model gateway is not available"));
+            return Self::bad("Model gateway is not available".to_string());
         };
         let Some(runtime) = self.services.runtime() else {
-            return Self::bad(i18n::t("Runtime is not available"));
+            return Self::bad("Runtime is not available".to_string());
         };
 
         let model_id = Self::required_str(&call.input, "model")?;
-        let brief = call.input.get("brief").unwrap_or(&call.input);
-        let objective = brief
-            .get("objective")
+        let description = call
+            .input
+            .get("description")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|value| !value.is_empty())
-            .ok_or_else(|| i18n::t("Missing required argument: brief.objective"))?;
+            .unwrap_or("Subagent task");
+        // Claude Code's Agent tool carries a free-form prompt. The legacy
+        // structured `brief` object remains accepted as a fallback.
+        let prompt = call
+            .input
+            .get("prompt")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
+        let brief = call.input.get("brief");
+        let objective = match prompt {
+            Some(prompt) => prompt,
+            None => brief
+                .and_then(|brief| brief.get("objective"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "Missing required argument: prompt".to_string())?,
+        };
         let constraints = brief
-            .get("constraints")
+            .and_then(|brief| brief.get("constraints"))
             .and_then(Value::as_str)
             .unwrap_or_default()
             .trim();
         let acceptance = brief
-            .get("acceptance")
+            .and_then(|brief| brief.get("acceptance"))
             .and_then(Value::as_str)
             .unwrap_or_default()
             .trim();
         let context = brief
-            .get("context")
+            .and_then(|brief| brief.get("context"))
             .and_then(Value::as_str)
             .unwrap_or_default()
             .trim();
@@ -122,9 +134,8 @@ impl SubagentToolsPlugin {
             Some(value) if !value.trim().is_empty() => match ThinkingEffort::parse(value) {
                 Some(thinking) => Some(thinking),
                 None => {
-                    return Self::bad(i18n::t_args(
-                        "Unknown thinking effort {effort}; expected off, low, medium, high, xhigh or max",
-                        &[("effort", value.to_string())],
+                    return Self::bad(format!(
+                        "Unknown thinking effort {value}; expected off, low, medium, high, xhigh or max"
                     ));
                 }
             },
@@ -134,9 +145,8 @@ impl SubagentToolsPlugin {
             Some(value) if !value.trim().is_empty() => match WorkMode::parse(value) {
                 Some(mode) => mode,
                 None => {
-                    return Self::bad(i18n::t_args(
-                        "Unknown work mode {mode}; expected shared or read_only",
-                        &[("mode", value.to_string())],
+                    return Self::bad(format!(
+                        "Unknown work mode {value}; expected shared or read_only"
                     ));
                 }
             },
@@ -154,9 +164,8 @@ impl SubagentToolsPlugin {
             .filter(|agent| agent.role == AgentRole::Subagent && agent.status.is_active())
             .count();
         if active >= MAX_ACTIVE_SUBAGENTS {
-            return Self::bad(i18n::t_args(
-                "Too many active subagents ({count}); wait for one to finish or cancel it first",
-                &[("count", active.to_string())],
+            return Self::bad(format!(
+                "Too many active subagents ({active}); wait for one to finish or cancel it first"
             ));
         }
 
@@ -171,26 +180,20 @@ impl SubagentToolsPlugin {
                 .map(|candidate| candidate.id.as_str())
                 .collect::<Vec<_>>()
                 .join(", ");
-            return Self::bad(i18n::t_args(
-                "Unknown subagent model: {model}. Available models: {available}",
-                &[("model", resolved_model), ("available", available)],
+            return Self::bad(format!(
+                "Unknown subagent model: {resolved_model}. Available models: {available}"
             ));
         };
         if spec.scale > ctx.lead_scale {
-            return Self::bad(i18n::t_args(
-                "Subagent model {model} (scale {scale}) is more capable than the lead model (scale {lead}); choose a smaller or equal model",
-                &[
-                    ("model", resolved_model),
-                    ("scale", spec.scale.to_string()),
-                    ("lead", ctx.lead_scale.to_string()),
-                ],
+            return Self::bad(format!(
+                "Subagent model {resolved_model} (scale {}) is more capable than the lead model (scale {}); choose a smaller or equal model",
+                spec.scale, ctx.lead_scale
             ));
         }
         if work_mode == WorkMode::Shared {
             if let Some(holder) = session.write_lease_holder(&ctx.session_id) {
-                return Self::bad(i18n::t_args(
-                    "Another agent holds the workspace write lease ({agent}); wait for it to finish or use read_only",
-                    &[("agent", holder)],
+                return Self::bad(format!(
+                    "Another agent holds the workspace write lease ({holder}); wait for it to finish or use read_only"
                 ));
             }
         }
@@ -215,14 +218,11 @@ impl SubagentToolsPlugin {
                 spawned_by_run_id: ctx.run_id.clone(),
             },
         ) {
-            return Self::bad(i18n::t_args(
-                "Failed to record the subagent: {error}",
-                &[("error", error)],
-            ));
+            return Self::bad(format!("Failed to record the subagent: {error}"));
         }
 
         let brief_text = format!(
-            "Brief from the lead agent.\nObjective:\n{objective}\n\nConstraints:\n{}\n\nAcceptance criteria:\n{}\n\nContext:\n{}\n\nYou are a subagent: work only on this brief, do not address the user, and reply with a concise report (what you did, files changed, verification results, open questions). This final text is delivered to the lead.",
+            "Brief from the lead agent: {description}\n\nObjective:\n{objective}\n\nConstraints:\n{}\n\nAcceptance criteria:\n{}\n\nContext:\n{}\n\nYou are a subagent: work only on this brief, do not address the user, and reply with a concise report (what you did, files changed, verification results, open questions). This final text is delivered to the lead.",
             if constraints.is_empty() {
                 "(none)"
             } else {
@@ -259,10 +259,7 @@ impl SubagentToolsPlugin {
                     note: Some(error.clone()),
                 },
             );
-            return Self::bad(i18n::t_args(
-                "Failed to save the subagent brief: {error}",
-                &[("error", error)],
-            ));
+            return Self::bad(format!("Failed to save the subagent brief: {error}"));
         }
 
         let request = StartRunRequest {
@@ -292,10 +289,7 @@ impl SubagentToolsPlugin {
                         note: Some(error.clone()),
                     },
                 );
-                return Self::bad(i18n::t_args(
-                    "Failed to start the subagent: {error}",
-                    &[("error", error)],
-                ));
+                return Self::bad(format!("Failed to start the subagent: {error}"));
             }
         };
         self.log.info(&format!(
@@ -327,7 +321,7 @@ impl SubagentToolsPlugin {
         cancel: CancellationToken,
     ) -> Result<ToolOutput, String> {
         if ctx.role != AgentRole::Lead {
-            return Self::bad(i18n::t("Only the lead agent can wait for subagents"));
+            return Self::bad("Only the lead agent can wait for subagents".to_string());
         }
         let ids: Vec<String> = call
             .input
@@ -344,12 +338,12 @@ impl SubagentToolsPlugin {
             })
             .unwrap_or_default();
         if ids.is_empty() {
-            return Self::bad(i18n::t(
-                "The agent_ids argument must contain at least one agent id",
-            ));
+            return Self::bad(
+                "The agent_ids argument must contain at least one agent id".to_string(),
+            );
         }
         let Some(session) = self.services.session() else {
-            return Self::bad(i18n::t("Session store is not available"));
+            return Self::bad("Session store is not available".to_string());
         };
         for id in &ids {
             match session.agent(id) {
@@ -357,16 +351,10 @@ impl SubagentToolsPlugin {
                     if agent.session_id == ctx.session_id
                         && agent.root_agent_id == ctx.root_agent_id => {}
                 Some(_) => {
-                    return Self::bad(i18n::t_args(
-                        "Agent {agent} is not part of this delegation family",
-                        &[("agent", id.clone())],
-                    ));
+                    return Self::bad(format!("Agent {id} is not part of this delegation family"));
                 }
                 None => {
-                    return Self::bad(i18n::t_args(
-                        "Unknown agent: {agent}",
-                        &[("agent", id.clone())],
-                    ));
+                    return Self::bad(format!("Unknown agent: {id}"));
                 }
             }
         }
@@ -393,7 +381,7 @@ impl SubagentToolsPlugin {
         cancel: CancellationToken,
     ) -> Result<ToolOutput, String> {
         let Some(session) = self.services.session() else {
-            return Self::bad(i18n::t("Session store is not available"));
+            return Self::bad("Session store is not available".to_string());
         };
         let deadline = Instant::now() + Duration::from_secs(timeout_secs);
         loop {
@@ -433,28 +421,30 @@ impl SubagentToolsPlugin {
 
     fn send_message(&self, call: &ToolCall, ctx: &ToolContext) -> Result<ToolOutput, String> {
         let Some(session) = self.services.session() else {
-            return Self::bad(i18n::t("Session store is not available"));
+            return Self::bad("Session store is not available".to_string());
         };
-        let to_agent_id = Self::required_str(&call.input, "to_agent_id")?;
+        let to_agent_id = call
+            .input
+            .get("to")
+            .or_else(|| call.input.get("to_agent_id"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "Missing required argument: to".to_string())?;
         let message = Self::required_str(&call.input, "message")?;
         let Some(sender) = session.agent(&ctx.agent_id) else {
-            return Self::bad(i18n::t("The sending agent is not known"));
+            return Self::bad("The sending agent is not known".to_string());
         };
         let Some(recipient) = session.agent(to_agent_id) else {
-            return Self::bad(i18n::t_args(
-                "Unknown agent: {agent}",
-                &[("agent", to_agent_id.to_string())],
-            ));
+            return Self::bad(format!("Unknown agent: {to_agent_id}"));
         };
         if recipient.id == sender.id {
-            return Self::bad(i18n::t("An agent cannot send a message to itself"));
+            return Self::bad("An agent cannot send a message to itself".to_string());
         }
         if recipient.session_id != sender.session_id
             || recipient.root_agent_id != sender.root_agent_id
         {
-            return Self::bad(i18n::t(
-                "The recipient is not part of this delegation family",
-            ));
+            return Self::bad("The recipient is not part of this delegation family".to_string());
         }
         let thread_id = recipient.thread_id.clone();
         if let Err(error) = session.append_message_in_thread(
@@ -471,10 +461,7 @@ impl SubagentToolsPlugin {
                 sender_id = sender.id
             ))],
         ) {
-            return Self::bad(i18n::t_args(
-                "Failed to deliver the message: {error}",
-                &[("error", error)],
-            ));
+            return Self::bad(format!("Failed to deliver the message: {error}"));
         }
 
         let running = session.active_run_for_agent(&recipient.id).is_some();
@@ -489,17 +476,17 @@ impl SubagentToolsPlugin {
             });
         }
         if recipient.role == AgentRole::Lead {
-            return Self::bad(i18n::t(
-                "The lead is not running; start a new turn to talk to it",
-            ));
+            return Self::bad(
+                "The lead is not running; start a new turn to talk to it".to_string(),
+            );
         }
         let Some(runtime) = self.services.runtime() else {
-            return Self::bad(i18n::t("Runtime is not available"));
+            return Self::bad("Runtime is not available".to_string());
         };
         if session.active_root_run(&recipient.session_id).is_none() {
-            return Self::bad(i18n::t(
-                "The turn is already closed; start a new turn to wake this subagent",
-            ));
+            return Self::bad(
+                "The turn is already closed; start a new turn to wake this subagent".to_string(),
+            );
         }
         let thinking = recipient
             .thinking
@@ -529,34 +516,33 @@ impl SubagentToolsPlugin {
                 .to_string(),
                 is_error: false,
             }),
-            Err(error) => Self::bad(i18n::t_args(
-                "Failed to wake the subagent: {error}",
-                &[("error", error)],
-            )),
+            Err(error) => Self::bad(format!("Failed to wake the subagent: {error}")),
         }
     }
 
     fn cancel_agent(&self, call: &ToolCall, ctx: &ToolContext) -> Result<ToolOutput, String> {
         if ctx.role != AgentRole::Lead {
-            return Self::bad(i18n::t("Only the lead agent can cancel a subagent"));
+            return Self::bad("Only the lead agent can cancel a subagent".to_string());
         }
         let Some(session) = self.services.session() else {
-            return Self::bad(i18n::t("Session store is not available"));
+            return Self::bad("Session store is not available".to_string());
         };
-        let agent_id = Self::required_str(&call.input, "agent_id")?;
+        let agent_id = call
+            .input
+            .get("task_id")
+            .or_else(|| call.input.get("agent_id"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "Missing required argument: task_id".to_string())?;
         let Some(agent) = session.agent(agent_id) else {
-            return Self::bad(i18n::t_args(
-                "Unknown agent: {agent}",
-                &[("agent", agent_id.to_string())],
-            ));
+            return Self::bad(format!("Unknown agent: {agent_id}"));
         };
         if agent.role != AgentRole::Subagent {
-            return Self::bad(i18n::t("Only subagents can be cancelled"));
+            return Self::bad("Only subagents can be cancelled".to_string());
         }
         if agent.root_agent_id != ctx.root_agent_id {
-            return Self::bad(i18n::t(
-                "The subagent is not part of this delegation family",
-            ));
+            return Self::bad("The subagent is not part of this delegation family".to_string());
         }
         let reason = call
             .input
@@ -614,25 +600,17 @@ impl ToolPort for SubagentToolsPlugin {
     fn definitions(&self) -> Vec<ToolDefinition> {
         vec![
             tool(
-                "delegate",
-                "Create a subagent for a separable piece of work. The subagent runs in its own message thread; you receive a report, not its full trajectory. Choose a model whose scale is no larger than yours. Subagents cannot delegate further. Use wait=true to block for the first report, or wait_for_agents to collect several.",
+                "Agent",
+                "Launch a subagent for a separable piece of work. The subagent runs in its own message thread; you receive a report, not its full trajectory. Choose a model whose scale is no larger than yours. Subagents cannot delegate further. Use wait=true to block for the first report, or wait_for_agents to collect several.",
                 json!({
+                    "description": { "type": "string", "description": "A short (3-5 word) description of the task" },
+                    "prompt": { "type": "string", "description": "The task for the subagent: objective, constraints, acceptance criteria and any context it needs" },
                     "model": { "type": "string", "description": "Model id from the available roster" },
                     "thinking": { "type": "string", "enum": ["off", "low", "medium", "high", "xhigh", "max"] },
                     "work_mode": { "type": "string", "enum": ["read_only", "shared"], "description": "read_only (default) hides write tools; shared takes the workspace write lease" },
-                    "wait": { "type": "boolean", "description": "Block until the subagent's first report" },
-                    "brief": {
-                        "type": "object",
-                        "properties": {
-                            "objective": { "type": "string" },
-                            "constraints": { "type": "string" },
-                            "acceptance": { "type": "string" },
-                            "context": { "type": "string" }
-                        },
-                        "required": ["objective"]
-                    }
+                    "wait": { "type": "boolean", "description": "Block until the subagent's first report" }
                 }),
-                vec!["model", "brief"],
+                vec!["description", "prompt", "model"],
                 SideEffect::None,
                 vec![ToolCapability::AgentControl],
             ),
@@ -649,24 +627,24 @@ impl ToolPort for SubagentToolsPlugin {
                 vec![ToolCapability::AgentControl],
             ),
             tool(
-                "send_message",
+                "SendMessage",
                 "Send a directed message to another agent in this delegation family. There is no broadcast. The recipient sees it in its own thread; if it is idle and the turn is still open, it is woken for a new run.",
                 json!({
-                    "to_agent_id": { "type": "string" },
+                    "to": { "type": "string", "description": "Agent id of the recipient" },
                     "message": { "type": "string" }
                 }),
-                vec!["to_agent_id", "message"],
+                vec!["to", "message"],
                 SideEffect::None,
                 vec![ToolCapability::AgentMessaging],
             ),
             tool(
-                "cancel_agent",
+                "TaskStop",
                 "Cancel a subagent's active run and release its workspace write lease. Only the lead agent may cancel.",
                 json!({
-                    "agent_id": { "type": "string" },
+                    "task_id": { "type": "string", "description": "Agent id to cancel" },
                     "reason": { "type": "string" }
                 }),
-                vec!["agent_id"],
+                vec!["task_id"],
                 SideEffect::None,
                 vec![ToolCapability::AgentControl],
             ),
@@ -680,14 +658,11 @@ impl ToolPort for SubagentToolsPlugin {
         cancel: CancellationToken,
     ) -> Result<ToolOutput, String> {
         match call.tool_id.as_str() {
-            "delegate" => self.delegate(call, ctx, cancel).await,
+            "Agent" => self.delegate(call, ctx, cancel).await,
             "wait_for_agents" => self.wait_for_agents(call, ctx, cancel).await,
-            "send_message" => self.send_message(call, ctx),
-            "cancel_agent" => self.cancel_agent(call, ctx),
-            other => Self::bad(i18n::t_args(
-                "Unknown agent tool: {tool}",
-                &[("tool", other.to_string())],
-            )),
+            "SendMessage" => self.send_message(call, ctx),
+            "TaskStop" => self.cancel_agent(call, ctx),
+            other => Self::bad(format!("Unknown agent tool: {other}")),
         }
     }
 }

@@ -71,7 +71,7 @@ Matter（可选，长期）
 
 ## 3. AgentInstance：持久委派事实
 
-每次 `delegate` 创建一个 `AgentInstance`，而不是一次匿名函数调用。
+每次 `Agent` 创建一个 `AgentInstance`，而不是一次匿名函数调用。
 
 | 字段 | 说明 |
 |---|---|
@@ -136,41 +136,36 @@ Fusion 省钱的机制是「两套稳定上下文各自命中缓存」。因此�
 
 | 工具 | Lead | Sidekick | 说明 |
 |---|---|---|---|
-| `delegate` | ✅ | ❌ | 创建 Sidekick，返回 `agentId`；可等待首份报告 |
+| `Agent` | ✅ | ❌ | 创建 Sidekick，返回 `agentId`；可等待首份报告 |
 | `wait_for_agents` | ✅ | ❌ | 等待指定 Agent 的报告或状态变化；只有 Lead 能阻塞等待，避免 Sidekick 互相等待死锁 |
-| `send_message` | ✅ | ✅ | 定向发消息；不能发给用户 |
-| `cancel_agent` | ✅ | ❌ | 收回控制权 |
+| `SendMessage` | ✅ | ✅ | 定向发消息；不能发给用户 |
+| `TaskStop` | ✅ | ❌ | 收回控制权 |
 | `image_generate` | ✅（生图配置完成时） | ❌ | 独立生图工具，用户选模型，见 `auxiliary-models.md` §6 |
-| `fs_*` / `shell_exec` / `memory_*` | ✅ | ✅（受 work mode 与策略约束） | 权限不放大 |
+| `Read` / `Write` / `Edit` / `Glob` / `Grep` / `Bash` / `memory_*` | ✅ | ✅（受 work mode 与策略约束） | 权限不放大 |
 
-Sidekick **没有** `delegate`，因此深度固定为 1。
+Sidekick **没有** `Agent`，因此深度固定为 1。
 
-### 5.2 `delegate`
+### 5.2 `Agent`
 
 ```json
 {
+  "description": "实现登录页 remember-me",
+  "prompt": "实现登录页的 remember-me，并补测试。约束：不要改 public API，复用现有 session 表。验收：cargo test 通过；手动验证勾选后 7 天内免登录。上下文：src/login、src/session；以 workspace 当前状态为基线。报告：摘要 + 改动文件 + 测试结果 + 未决问题。",
   "model": "gpt-6.5-luna",
   "thinking": "medium",
   "work_mode": "shared",
-  "wait": false,
-  "brief": {
-    "objective": "实现登录页的 remember-me，并补测试",
-    "constraints": ["不要改 public API", "复用现有 session 表"],
-    "acceptance": ["cargo test 通过", "手动验证勾选后 7 天内免登录"],
-    "context_paths": ["src/login", "src/session"],
-    "base": "workspace 当前状态",
-    "report": "摘要 + 改动文件 + 测试结果 + 未决问题"
-  }
+  "wait": false
 }
 ```
 
+- `description` / `prompt` 必填，命名与 Claude Code 的 `Agent` 工具一致；`prompt` 写清目标、约束、验收与上下文（旧的 `brief` 结构化对象仍作为兼容回退）。
 - `model` 必填。候选来自运行开始时固定的 ModelRoster；Lead 自己不能选 scale 高于自己的模型（`may_delegate_to`）。
 - `thinking` 可选；缺省用 provider 默认。
 - `work_mode` 可选；`shared` 需要写租约，`read_only` 不提供写工具。
 - `wait` 默认 `false`，便于一次派发多个 Sidekick；`true` 等同派发后立即 `wait_for_agents`。
 - 无效模型、越级、写租约被占用都**明确报错**，不回退到其他模型。
 
-`delegate` 返回：
+`Agent` 返回：
 
 ```json
 { "agentId": "agent_abc", "threadId": "agent:agent_abc", "status": "running" }
@@ -186,10 +181,10 @@ Sidekick **没有** `delegate`，因此深度固定为 1。
 
 返回每个 Agent 的状态、report（若已终态）、用量摘要；超时返回 `running` / `waiting_approval`，不假装完成。默认超时有上限（建议 600 秒），避免工具调用无限挂起。
 
-### 5.4 `send_message`
+### 5.4 `SendMessage`
 
 ```json
-{ "to_agent_id": "agent_def", "message": "登录页的组件在 src/auth/Login.tsx，别重复实现", "mode": "steer" }
+{ "to": "agent_def", "message": "登录页的组件在 src/auth/Login.tsx，别重复实现" }
 ```
 
 - 只能发给同一 `rootAgentId` 家族内的其他 Agent；不能发给用户，不能广播。
@@ -207,8 +202,8 @@ Sidekick **没有** `delegate`，因此深度固定为 1。
 
 ### 5.6 扇出与收尾
 
-- 每个 Turn 的 Sidekick 数量上限可配置（建议默认 4，硬上限 8）；超过时 `delegate` 明确失败。
-- 根 Run 不能在还有活跃子 Run 时直接成功收尾。运行时会注入一条系统提示，要求 Lead `wait_for_agents` 或 `cancel_agent`；这是循环保护，不是模型自律。
+- 每个 Turn 的 Sidekick 数量上限可配置（建议默认 4，硬上限 8）；超过时 `Agent` 明确失败。
+- 根 Run 不能在还有活跃子 Run 时直接成功收尾。运行时会注入一条系统提示，要求 Lead `wait_for_agents` 或 `TaskStop`；这是循环保护，不是模型自律。
 - 根 Run 进入终态后，遗留子 Run 在宽限期内递归取消（`I-3-6`）；无法确认停止的，标记 `OutcomeUnknown` 并写停止确认。
 
 ---
@@ -220,24 +215,24 @@ Sidekick **没有** `delegate`，因此深度固定为 1。
 - Sidekick 的每次工具调用同样经过 `policy.evaluate`、审批和沙箱；`AgentInstance` 不携带任何额外权限。
 - 人类仍是唯一审批者。审批卡标注 Agent id / role / model；Lead **不能**通过工具代批。
 - `SandboxPort` 的路径解析、审批摘要绑定、结果未知处理全部复用现有链路。
-- Sidekick 不能调用 `delegate`、`cancel_agent`、审批接口或 shell 之外的越权通道。
+- Sidekick 不能调用 `Agent`、`TaskStop`、审批接口或 shell 之外的越权通道。
 
 ### 6.2 工作模式与写租约
 
 | 模式 | 能力 | 说明 |
 |---|---|---|
-| `read_only` | `fs_list` / `fs_read` / `memory_search` | 不暴露 `fs_write` 与 `shell_exec`；用于调研、审查、并行只读任务 |
+| `read_only` | `Read` / `Glob` / `Grep` / `memory_search` | 不暴露 `Write` / `Edit` 与 `Bash`；用于调研、审查、并行只读任务 |
 | `shared` | 全部工具 | 必须持有该 Session / workspace 的**写租约**；同一时刻只有一个持有者 |
 | `isolated_write` | 预留 | worktree 分叉 + 合并，第一版不做 |
 
-- 写租约在 `delegate` 时申请；被占用则明确失败，Lead 可以等持有者结束、取消它，或改用 `read_only`。
+- 写租约在 `Agent` 时申请；被占用则明确失败，Lead 可以等持有者结束、取消它，或改用 `read_only`。
 - 租约在子 Run 终态、取消或失败后释放；释放前不允许另一个 shared Agent 写入。
-- `shell_exec` 视为写操作，受租约约束；`read_only` Agent 连 shell 也不暴露，避免用 shell 绕过。
+- `Bash` 视为写操作，受租约约束；`read_only` Agent 连 Bash 也不暴露，避免用 shell 绕过。
 - 这是第一版的诚实边界：**并行只读安全，并行写不安全**。真正并行写要等 worktree + 合并语义。
 
 ### 6.3 取消
 
-- 人类或 Lead（`cancel_agent`）取消一个 Sidekick：取消其活动 Run，AgentInstance 进入 `cancelled`，报告写「被收回」，便于 Lead 重新规划。
+- 人类或 Lead（`TaskStop`）取消一个 Sidekick：取消其活动 Run，AgentInstance 进入 `cancelled`，报告写「被收回」，便于 Lead 重新规划。
 - 根 Run 取消：递归取消所有活跃子 Run；宽限期后仍无法确认停止的，写 `OutcomeUnknown` 和停止确认，不自动重试。
 - 审批等待中的 Sidekick 也要能被取消；审批卡应随之失效。
 
@@ -303,7 +298,7 @@ phi-headless agents cancel <agent_id>
 ```
 
 - stdout JSONL 的每个事件带 `agentId` / `threadId` / `parentRunId`（适用时）。
-- 测试通过脚本化 provider 验证：Lead 调 `delegate` → Sidekick 写文件 → 报告回到 Lead；Lead 上下文不含 Sidekick 轨迹。
+- 测试通过脚本化 provider 验证：Lead 调 `Agent` → Sidekick 写文件 → 报告回到 Lead；Lead 上下文不含 Sidekick 轨迹。
 
 ### 9.2 桌面 UI
 
@@ -320,8 +315,8 @@ phi-headless agents cancel <agent_id>
 | 阶段 | 内容 | 验收 |
 |---|---|---|
 | P0 | 本文件 + ADR-0012/0013/0014；事件与契约草案 | 文档评审通过 |
-| P1 | 消息线程、`AgentInstance`、子 Run、同步 `delegate`、模型 roster 与 scale 校验 | headless 集成测试：单 Sidekick 完成写文件并回报 |
-| P2 | 异步 `delegate`、多 Sidekick、`wait_for_agents`、`send_message`、`cancel_agent`、写租约 | 并发只读 / 单写者 / 取消传播测试 |
+| P1 | 消息线程、`AgentInstance`、子 Run、同步 `Agent`、模型 roster 与 scale 校验 | headless 集成测试：单 Sidekick 完成写文件并回报 |
+| P2 | 异步 `Agent`、多 Sidekick、`wait_for_agents`、`SendMessage`、`TaskStop`、写租约 | 并发只读 / 单写者 / 取消传播测试 |
 | P3 | 桌面监督界面、协作面板、按 Agent 的用量面板、审批标注 | 手动验收 + UI 测试 |
 | P4 | Matter 与超级 Agent：看板、日程、长期委派、主动性 | 后续单独设计 |
 
@@ -333,8 +328,8 @@ phi-headless agents cancel <agent_id>
 
 - **可见性**：Lead 的请求上下文不含 Sidekick 的工具轨迹；Sidekick 的上下文不含 main 历史。
 - **缓存**：同一 Sidekick 多次 brief，请求前缀保持稳定，只追加新消息。
-- **模型上限**：`delegate` 选更大 scale 的模型被拒绝；无效模型不回退。
-- **深度**：Sidekick 的工具列表中没有 `delegate`。
+- **模型上限**：`Agent` 选更大 scale 的模型被拒绝；无效模型不回退。
+- **深度**：Sidekick 的工具列表中没有 `Agent`。
 - **审批**：Sidekick 的写 / shell 需要人类审批，审批卡标注 Agent；Lead 不能代批。
 - **取消**：根 Run 取消 → 子 Run 取消并写停止确认；单子 Run 取消 → 报告「被收回」。
 - **租约**：两个 shared writer 不能同时运行；`read_only` 看不到写工具。

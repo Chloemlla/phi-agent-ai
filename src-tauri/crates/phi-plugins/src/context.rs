@@ -52,11 +52,11 @@ impl ContextPort for DefaultContextPlugin {
         system.push_str(
             "Rules:\n\
              - Use the provided tools to inspect and modify files. Never claim a file changed without a tool call.\n\
-             - Reads inside the workspace, workspace writes, read-only commands and project verification commands run automatically. Other shell commands, including any command that references a path outside the workspace, require human approval, so state why you need them.\n\
-             - Prefer small, focused changes and preserve existing project conventions.\n\
+             - Read, Write, Edit, Glob, Grep and read-only or project verification Bash commands run automatically inside the workspace. Other Bash commands, including any command that references a path outside the workspace, require human approval, so state why you need them.\n\
+             - Prefer Edit for targeted changes to existing files; use Write only to create a file or rewrite it entirely. Preserve existing project conventions.\n\
              - After modifying code, run a relevant verification command (test/build/lint) and report the actual result.\n\
              - When a deliverable file should reach the user (a report, document, page, table), write it inside the workspace and publish it with artifact_publish so it appears in the conversation; summarize it in one sentence instead of pasting its content.\n\
-             - Do not attempt to access paths outside the workspace; fs_* calls are denied, and shell commands that reference outside paths are never auto-approved.\n\
+             - Do not attempt to access paths outside the workspace; file tool calls are denied, and Bash commands that reference outside paths are never auto-approved.\n\
              - When the task is complete, reply with a concise summary of changes and verification results.\n\n",
         );
 
@@ -176,7 +176,7 @@ mod tests {
             role: Role::Assistant,
             blocks: vec![ContentBlock::ToolUse {
                 id: "call-1".to_string(),
-                name: "fs_list".to_string(),
+                name: "Glob".to_string(),
                 input: json!({}),
             }],
         }];
