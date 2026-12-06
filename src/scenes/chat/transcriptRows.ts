@@ -17,6 +17,7 @@ export type TranscriptRow =
   | { key: string; kind: "generated"; toolUseId: string }
   | { key: string; kind: "group"; items: ActivityItemRow[] }
   | { key: string; kind: "stream" }
+  | { key: string; kind: "pending" }
   | {
       key: string;
       kind: "approval";
@@ -31,6 +32,7 @@ type GroupRow = Extract<TranscriptRow, { kind: "group" }>;
 type ApprovalRow = Extract<TranscriptRow, { kind: "approval" }>;
 
 const STREAM_ROW: TranscriptRow = { key: "stream", kind: "stream" };
+const PENDING_ROW: TranscriptRow = { key: "pending", kind: "pending" };
 const RUN_ROW: TranscriptRow = { key: "run", kind: "run" };
 const FAILED_STATES = new Set(["AwaitingReconciliation", "Failed", "Aborted"]);
 
@@ -132,6 +134,8 @@ export function estimateTranscriptRow(row: TranscriptRow): number {
       return 36;
     case "stream":
       return 72;
+    case "pending":
+      return 30;
     case "approval":
       return 180;
     case "run":
@@ -141,6 +145,7 @@ export function estimateTranscriptRow(row: TranscriptRow): number {
 
 export interface ProjectionOptions {
   streamVisible: boolean;
+  runActive: boolean;
   failedRun: boolean;
 }
 
@@ -170,9 +175,20 @@ export function createTranscriptProjection() {
       const messages = detail.session.messages;
 
       const toolUseIds = new Set<string>();
+      const toolResultIds = new Set<string>();
       for (const message of messages) {
         for (const block of message.blocks) {
           if (block.type === "tool_use") toolUseIds.add(block.id);
+          else if (block.type === "tool_result") toolResultIds.add(block.tool_use_id);
+        }
+      }
+      // A tool call without its result is still executing; its activity group
+      // already shows the live mark, so a separate waiting row would duplicate.
+      let runningTool = false;
+      for (const id of toolUseIds) {
+        if (!toolResultIds.has(id)) {
+          runningTool = true;
+          break;
         }
       }
 
@@ -248,6 +264,11 @@ export function createTranscriptProjection() {
       for (const id of approvalRows.keys()) {
         if (!liveApprovals.has(id)) approvalRows.delete(id);
       }
+
+      // Waiting for the model: the run is live, no text is streaming, no tool
+      // is executing and no approval is blocking it.
+      if (options.runActive && !options.streamVisible && !runningTool && liveApprovals.size === 0)
+        compressed.push(PENDING_ROW);
 
       if (options.failedRun) compressed.push(RUN_ROW);
       return compressed;

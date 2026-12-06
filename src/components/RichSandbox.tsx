@@ -157,7 +157,9 @@ function escapeHtml(value: string): string {
   });
 }
 
-/** Parse inertly, drop active content, and return body markup. */
+/** Parse inertly, drop active content, and return body markup. Styles that the
+ * parser moved into `<head>` (any full document, or a fragment that starts with
+ * `<style>`) are carried over in front of the body. */
 export function sanitizeRichHtml(html: string, maxChars: number = MAX_RICH_CHARS): string {
   if (html.length > maxChars) return "";
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -181,7 +183,8 @@ export function sanitizeRichHtml(html: string, maxChars: number = MAX_RICH_CHARS
       }
     }
   }
-  return doc.body.innerHTML;
+  const headStyles = Array.from(doc.head.querySelectorAll("style"), (style) => style.outerHTML);
+  return headStyles.join("") + doc.body.innerHTML;
 }
 
 /** Wrap sanitized body markup in the script-disabled sandbox document. */

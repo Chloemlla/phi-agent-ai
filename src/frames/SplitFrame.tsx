@@ -4,15 +4,29 @@
 //   - chat mode: collapsible session sidebar + chat scene + optional artifact side panel
 //   - settings mode: settings navigation sidebar + centered content column (<= 680px)
 //
-// Uses View Transitions for entering/leaving settings and drill-in/drill-out;
-// section switches stay instant (0ms).
+// Uses View Transitions for entering/leaving settings, drill-in/drill-out and
+// settings section switches; artifacts open and close in an inline side pane.
 
-import { Show, createMemo, onCleanup, type JSX } from "solid-js";
+import {
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  untrack,
+  type JSX,
+} from "solid-js";
 import { isSettingsPage, nav, type Page, type SectionId } from "../app/nav";
 import { SessionList } from "../scenes/sessions/SessionList";
 import { SettingsNav } from "../scenes/settings/SettingsNav";
 
-type TransitionKind = "settings-enter" | "settings-leave" | "drill-in" | "drill-out" | null;
+type TransitionKind =
+  "settings-enter" | "settings-leave" | "drill-in" | "drill-out" | "section" | null;
+
+type ArtifactPage = Extract<Page, { kind: "artifact" }>;
+
+/** Sidebar order; a change of section is a content-panel transition. */
+const SECTION_ORDER: readonly SectionId[] = ["general", "providers", "roles", "memory"];
 
 function classifyTransition(from: readonly Page[], to: readonly Page[]): TransitionKind {
   const fromSettings = from.some(isSettingsPage);
@@ -26,6 +40,15 @@ function classifyTransition(from: readonly Page[], to: readonly Page[]): Transit
   const isDetail = (p?: Page) => p?.kind === "provider" || p?.kind === "role";
   if (!isDetail(fromTop) && isDetail(toTop)) return "drill-in";
   if (isDetail(fromTop) && !isDetail(toTop)) return "drill-out";
+  const sectionIndex = (p?: Page) =>
+    p?.kind === "section"
+      ? SECTION_ORDER.indexOf(p.section)
+      : p?.kind === "settings"
+        ? SECTION_ORDER.indexOf("general")
+        : -1;
+  const fromSection = sectionIndex(fromTop);
+  const toSection = sectionIndex(toTop);
+  if (fromSection >= 0 && toSection >= 0 && fromSection !== toSection) return "section";
   return null;
 }
 
@@ -82,9 +105,37 @@ export function SplitFrame(props: SplitFrameProps) {
     return "general";
   });
 
-  const artifactPage = createMemo(() => {
+  const artifactPage = createMemo<ArtifactPage | null>(() => {
     const found = nav.pages().find((page) => page.kind === "artifact");
     return found?.kind === "artifact" ? found : null;
+  });
+
+  // Keep the pane mounted for one exit transition when the page goes away.
+  const [visibleArtifact, setVisibleArtifact] = createSignal<ArtifactPage | null>(null);
+  const [artifactClosing, setArtifactClosing] = createSignal(false);
+  let artifactTimer: number | undefined;
+  createEffect(() => {
+    const page = artifactPage();
+    if (page) {
+      if (artifactTimer !== undefined) {
+        window.clearTimeout(artifactTimer);
+        artifactTimer = undefined;
+      }
+      setArtifactClosing(false);
+      setVisibleArtifact(page);
+      return;
+    }
+    if (!untrack(visibleArtifact)) return;
+    setArtifactClosing(true);
+    if (artifactTimer !== undefined) window.clearTimeout(artifactTimer);
+    artifactTimer = window.setTimeout(() => {
+      artifactTimer = undefined;
+      setVisibleArtifact(null);
+      setArtifactClosing(false);
+    }, 220);
+  });
+  onCleanup(() => {
+    if (artifactTimer !== undefined) window.clearTimeout(artifactTimer);
   });
 
   const effectivelyCollapsed = () => !inSettings() && props.collapsed;
@@ -111,8 +162,12 @@ export function SplitFrame(props: SplitFrameProps) {
             <div class="split-workspace">
               <div class="split-chat-pane">{props.chat}</div>
 
-              <Show when={artifactPage()}>
-                {(art) => <div class="split-artifact-pane">{props.renderPage(art())}</div>}
+              <Show when={visibleArtifact()}>
+                {(art) => (
+                  <div class="split-artifact-pane" data-closing={artifactClosing() || undefined}>
+                    {props.renderPage(art())}
+                  </div>
+                )}
               </Show>
             </div>
           }

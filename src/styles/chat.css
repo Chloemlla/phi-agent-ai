@@ -1,6 +1,15 @@
 /* Sessions sidebar/drawer + Chat scene, transcript, prose, activity,
  * approvals, artifacts, message images, composer, model menu, context meter. */
 
+/* Breathing value for the still-growing tail of a streaming reply. Registered
+ * so it can be animated on the row and read by the tail block, which Solid
+ * re-creates as text arrives; the animation itself never restarts. */
+@property --stream-pulse {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
 @layer scene {
   .image-open {
     display: block;
@@ -134,6 +143,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    contain: layout paint;
     overscroll-behavior: contain;
     padding: 0 8px 12px;
   }
@@ -573,6 +583,7 @@
     width: 100%;
     height: 100%;
     overflow-y: auto;
+    contain: layout paint;
     overscroll-behavior: contain;
     outline: none;
   }
@@ -593,6 +604,7 @@
     position: absolute;
     inset-inline: 0;
     top: 0;
+    contain: layout style;
   }
 
   .scroll-bottom-btn {
@@ -636,6 +648,8 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 4px;
+  }
+  .row-user[data-fresh] {
     animation: msg-in var(--dur-enter) var(--ease-out) both;
   }
   .user-bubble {
@@ -838,28 +852,99 @@
     overflow-wrap: normal;
   }
 
-  .stream-dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: var(--r-full);
-    background: var(--accent);
-    vertical-align: middle;
-    animation: breathe 1.2s ease-in-out infinite;
+  /* ── Streaming reply ────────────────────────────────────────────── */
+  .row-streaming {
+    animation: msg-in var(--dur-enter) var(--ease-out) both;
   }
-  :root[data-motion="reduced"] .stream-dot {
-    animation: none;
+  .row-streaming > .inline-ui {
+    animation: msg-in var(--dur-enter) var(--ease-out) both;
   }
-  @keyframes breathe {
+  /* The still-growing tail breathes while the reply streams. The value is
+   * driven from the row, so text nodes that Solid re-creates keep animating
+   * instead of restarting the loop. Opacity-only: reduced motion keeps it. */
+  .row-streaming:not([data-ended]) {
+    animation:
+      msg-in var(--dur-enter) var(--ease-out) both,
+      stream-pulse 2.4s ease-in-out infinite;
+  }
+  .row-streaming:not([data-ended]) .prose > .stream-block:last-child {
+    opacity: var(--stream-pulse);
+  }
+  @keyframes stream-pulse {
     0%,
     100% {
-      opacity: 0.35;
-      transform: scale(0.85);
+      --stream-pulse: 0.75;
     }
     50% {
-      opacity: 1;
-      transform: scale(1.1);
+      --stream-pulse: 1;
     }
+  }
+
+  /* A Markdown block that stops being the growing tail settles softly. */
+  .stream-block[data-settled] {
+    animation: stream-settle 260ms var(--ease-out) both;
+  }
+  @keyframes stream-settle {
+    from {
+      opacity: 0.45;
+    }
+  }
+
+  /* ── Ripple dots: waiting for the model / a running tool ────────── */
+  .ripple-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 1em;
+    color: currentColor;
+    vertical-align: -0.1em;
+  }
+  .ripple-dots > span {
+    width: 4px;
+    height: 4px;
+    border-radius: var(--r-full);
+    background: currentColor;
+    animation: ripple-dot 1.25s var(--ease-move) infinite;
+  }
+  .ripple-dots > span:nth-child(2) {
+    animation-delay: 150ms;
+  }
+  .ripple-dots > span:nth-child(3) {
+    animation-delay: 300ms;
+  }
+  @keyframes ripple-dot {
+    0%,
+    70%,
+    100% {
+      opacity: 0.3;
+      transform: translateY(0) scale(0.75);
+    }
+    35% {
+      opacity: 1;
+      transform: translateY(-2.5px) scale(1);
+    }
+  }
+  /* Reduced motion keeps the opacity wave and drops the float. */
+  :root[data-motion="reduced"] .ripple-dots > span {
+    animation-name: ripple-dot-fade;
+  }
+  @keyframes ripple-dot-fade {
+    0%,
+    70%,
+    100% {
+      opacity: 0.3;
+    }
+    35% {
+      opacity: 1;
+    }
+  }
+
+  .row-pending {
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+    color: var(--accent);
+    animation: msg-in var(--dur-enter) var(--ease-out) both;
   }
 
   /* ── Activity group (<details> + ::details-content) ─────────────── */
@@ -896,6 +981,8 @@
   .activity-lead {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    min-width: 15px;
     color: var(--text-3);
   }
   .activity[data-live] .activity-lead {
@@ -904,8 +991,7 @@
   .activity[data-failed] .activity-lead {
     color: var(--danger);
   }
-  .activity-lead .lucide,
-  .activity-spinner {
+  .activity-lead .lucide {
     width: 15px;
     height: 15px;
   }
@@ -967,8 +1053,7 @@
     color: var(--text-3);
     flex-shrink: 0;
   }
-  .step-icon .lucide,
-  .step-spinner {
+  .step-icon .lucide {
     width: 14px;
     height: 14px;
   }
@@ -992,6 +1077,24 @@
   }
   .step-summary::-webkit-details-marker {
     display: none;
+  }
+  /* Same open/close height transition as the outer activity group. */
+  .step-details::details-content {
+    block-size: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition-property: block-size, opacity, content-visibility;
+    transition-duration: var(--dur-enter);
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
+  .step-details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+  :root[data-motion="reduced"] .step-details::details-content {
+    transition-property: opacity, content-visibility;
+    transition-duration: 160ms;
   }
   .step-line {
     display: flex;
@@ -1336,6 +1439,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    contain: layout paint;
     overscroll-behavior: contain;
     padding: 20px var(--gutter) calc(32px + var(--safe-bottom));
     display: flex;
@@ -1733,9 +1837,47 @@
   .model-effort-label {
     color: var(--text-3);
   }
-  .model-effort-value {
+
+  /* Thinking effort stepper: ‹ High › */
+  .effort-stepper {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--r-md);
+    background: var(--fill);
+  }
+  .effort-step-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--r-sm);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-2);
+    transition:
+      background-color var(--dur-hover) var(--ease-out),
+      color var(--dur-hover) var(--ease-out);
+  }
+  .effort-step-btn:hover:not(:disabled) {
+    background: var(--fill-hover);
     color: var(--text);
+  }
+  .effort-step-btn:disabled {
+    color: var(--text-4);
+    cursor: default;
+  }
+  .effort-step-btn .lucide {
+    width: 16px;
+    height: 16px;
+  }
+  .effort-step-value {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+    font-size: var(--text-sm);
     font-weight: var(--weight-medium);
+    color: var(--text);
   }
 
   /* ── Context meter ──────────────────────────────────────────────── */

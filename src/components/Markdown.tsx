@@ -277,17 +277,23 @@ function BlockList(props: {
   onOpenUrl?: (url: string) => void;
   onSend?: (text: string) => void;
   stateKey?: string;
+  streaming?: boolean;
 }) {
   const key = props.stateKey ?? createUniqueId();
   return (
     <For each={props.blocks}>
-      {(block, index) =>
-        renderBlock(block, {
-          stateKey: key + ":" + index(),
-          onOpenUrl: props.onOpenUrl,
-          onSend: props.onSend,
-        })
-      }
+      {(block, index) => (
+        <div
+          class="stream-block"
+          data-settled={props.streaming && index() < props.blocks.length - 1 ? "" : undefined}
+        >
+          {renderBlock(block, {
+            stateKey: key + ":" + index(),
+            onOpenUrl: props.onOpenUrl,
+            onSend: props.onSend,
+          })}
+        </div>
+      )}
     </For>
   );
 }
@@ -307,12 +313,10 @@ export function Markdown(props: {
       <BlockList
         stateKey={key}
         blocks={blocks()}
+        streaming={props.streaming}
         onOpenUrl={props.onOpenUrl}
         onSend={props.onSend}
       />
-      <Show when={props.streaming}>
-        <span class="stream-dot" aria-hidden="true" />
-      </Show>
     </div>
   );
 }

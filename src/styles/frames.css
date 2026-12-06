@@ -136,8 +136,8 @@
 
   .split-artifact-pane {
     width: min(46%, 640px);
-    min-width: 340px;
     height: 100%;
+    overflow: hidden;
     border-inline-start: 1px solid var(--line);
     background: var(--bg);
     display: flex;
@@ -146,6 +146,7 @@
     opacity: 1;
     transform: translateX(0);
     transition:
+      width var(--dur-enter) var(--ease-move),
       opacity var(--dur-enter) var(--ease-out),
       transform var(--dur-enter) var(--ease-out);
 
@@ -154,16 +155,44 @@
       transform: translateX(var(--travel-md));
     }
   }
+  /* Embedded beside the chat: the pane grows in and the chat reflows with
+   * it; on close the same width collapses before the node unmounts. Width is
+   * movement, so reduced motion mounts and closes at full width with a fade. */
+  :root:not([data-motion="reduced"]) .split-artifact-pane {
+    @starting-style {
+      width: 0;
+    }
+  }
+  .split-artifact-pane[data-closing] {
+    opacity: 0;
+    transform: translateX(var(--travel-md));
+    pointer-events: none;
+    transition-duration: var(--dur-exit);
+  }
+  :root:not([data-motion="reduced"]) .split-artifact-pane[data-closing] {
+    width: 0;
+  }
+  :root[data-motion="reduced"] .split-artifact-pane {
+    transition-property: opacity;
+  }
 
-  @container split-main (max-width: 1099px) {
+  /* Narrow main area: the panel overlays the chat and only slides away. */
+  @container split-main (max-width: 699px) {
     .split-artifact-pane {
       position: absolute;
       inset-block: 0;
       inset-inline-end: 0;
       width: min(88%, 560px);
-      min-width: 0;
       box-shadow: var(--shadow-lg);
       z-index: 20;
+    }
+    :root:not([data-motion="reduced"]) .split-artifact-pane {
+      @starting-style {
+        width: min(88%, 560px);
+      }
+    }
+    :root:not([data-motion="reduced"]) .split-artifact-pane[data-closing] {
+      width: min(88%, 560px);
     }
   }
 
@@ -424,6 +453,14 @@ html:active-view-transition-type(drill-out)::view-transition-old(split-main) {
 }
 html:active-view-transition-type(drill-out)::view-transition-new(split-main) {
   animation: vt-fade-in-left 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Settings section switch: only the content panel moves; the nav stays put. */
+html:active-view-transition-type(section)::view-transition-old(split-main) {
+  animation: vt-fade-out 140ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+html:active-view-transition-type(section)::view-transition-new(split-main) {
+  animation: vt-fade-in-up 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes vt-fade-out {

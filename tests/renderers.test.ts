@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { render } from "solid-js/web";
 import { Markdown } from "../src/components/Markdown";
 import { RichHtml } from "../src/components/RichHtml";
-import { sanitizeRichHtml } from "../src/components/RichSandbox";
+import { buildSandboxDocument, sanitizeRichHtml } from "../src/components/RichSandbox";
 
 let dispose: (() => void) | undefined;
 let container: HTMLDivElement | undefined;
@@ -296,6 +296,25 @@ describe("RichSandbox", () => {
     expect(clean).toContain("linear-gradient");
     expect(clean).toContain("<strong>kept</strong>");
     expect(sanitizeRichHtml("x".repeat(100_001))).toBe("");
+  });
+
+  test("keeps styles that the parser moved into the head", () => {
+    const clean = sanitizeRichHtml(
+      [
+        "<!doctype html><html><head>",
+        "<title>Report</title>",
+        "<style>.hero { background: linear-gradient(135deg, #fee2e2, #fff); }</style>",
+        '</head><body><div class="hero">Hello</div></body></html>',
+      ].join(""),
+    );
+
+    expect(clean).toContain(".hero");
+    expect(clean).toContain("linear-gradient");
+    expect(clean.indexOf(".hero")).toBeLessThan(clean.indexOf("<div"));
+
+    const documentSource = buildSandboxDocument(clean, "Report");
+    expect(documentSource).toContain(".hero");
+    expect(documentSource).toContain("default-src 'none'");
   });
 
   test("renders a template data-ui-rich block in a script-disabled iframe", () => {

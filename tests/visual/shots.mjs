@@ -41,7 +41,16 @@ if (!edge) {
 const DESKTOP = { width: 1440, height: 900, platform: "windows", input: "pointer" };
 const MOBILE = { width: 390, height: 844, platform: "android", input: "touch" };
 
-const SCENARIOS = ["empty", "transcript", "providers", "provider-fetch", "settings"];
+const SCENARIOS = [
+  "empty",
+  "transcript",
+  "pending",
+  "running",
+  "artifact",
+  "providers",
+  "provider-fetch",
+  "settings",
+];
 const MOBILE_SCENARIOS = ["empty", "transcript", "settings"];
 
 const shots = [];

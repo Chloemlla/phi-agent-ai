@@ -104,6 +104,7 @@ export const messages = {
   ],
   "chat.starter.reviewTitle": ["Review uncommitted changes", "审查未提交的变更"],
   "chat.stopped": ["Stopped", "已停止"],
+  "chat.waiting": ["Waiting for the model…", "正在等待模型响应…"],
 
   // ── composer ──
   "composer.attachImages": ["Attach images", "添加图片"],
@@ -142,6 +143,8 @@ export const messages = {
   "model.effort.max": ["Max", "最大"],
   "model.effort.medium": ["Med", "中"],
   "model.effort.xhigh": ["XHigh", "极高"],
+  "model.effortDown": ["Lower thinking effort", "降低思考强度"],
+  "model.effortUp": ["Higher thinking effort", "提高思考强度"],
   "model.menuLabel": ["Model and thinking effort", "模型与思考强度"],
   "model.openSettings": ["Open Settings to add a model provider.", "请前往设置添加模型供应商。"],
   "model.thinkingEffort": ["Thinking effort", "思考强度"],

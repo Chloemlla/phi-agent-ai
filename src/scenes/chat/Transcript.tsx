@@ -17,6 +17,7 @@ import {
 import { CopyButton, Markdown } from "../../components/Markdown";
 import { GeneratedImages } from "../../components/GeneratedImages";
 import { MessageImage } from "../../components/MessageImage";
+import { RippleDots } from "../../components/RippleDots";
 import { RichHtml } from "../../components/RichHtml";
 import { VirtualTranscript } from "../../components/VirtualTranscript";
 import { useChat } from "../../core/chat/ChatProvider";
@@ -39,6 +40,16 @@ function firstLine(text: string | null | undefined): string {
   if (!text) return "";
   const line = text.split(/\r?\n/).find((value) => value.trim());
   return line?.trim() ?? "";
+}
+
+// Entrance motion belongs to a genuinely new message. Rows remounted because
+// virtualization scrolled them out and back must not animate in again.
+const animatedRows = new WeakSet<object>();
+
+function firstRender(row: object): boolean {
+  if (animatedRows.has(row)) return false;
+  animatedRows.add(row);
+  return true;
 }
 
 function RunNoticeRow(props: { run: Run }) {
@@ -100,7 +111,7 @@ function StreamingRow(props: {
   onSend: (text: string) => void;
 }) {
   return (
-    <div class="row-assistant row-streaming">
+    <div class="row-assistant row-streaming" data-ended={props.ended || undefined}>
       <Index each={props.segments()}>
         {(segment, idx) => {
           const isLast = () => idx === props.segments().length - 1;
@@ -176,6 +187,7 @@ export function Transcript(props: TranscriptProps) {
     if (!detail) return [];
     return projection.rows(detail, {
       streamVisible: streamVisible(),
+      runActive: runActive(),
       failedRun: failedRun() !== null,
     });
   });
@@ -221,7 +233,7 @@ export function Transcript(props: TranscriptProps) {
     switch (row.kind) {
       case "user":
         return (
-          <div class="row-user">
+          <div class="row-user" data-fresh={firstRender(row) || undefined}>
             <div class="user-bubble" title={formatFullTime(row.message.ts)}>
               {userText(row.message)}
             </div>
@@ -234,7 +246,7 @@ export function Transcript(props: TranscriptProps) {
         return <GeneratedImages result={toolResults().get(row.toolUseId)} running={runActive()} />;
       case "image":
         return (
-          <div class="row-user">
+          <div class="row-user" data-fresh={firstRender(row) || undefined}>
             <MessageImage assetId={row.assetId} alt={t("image.attached")} variant="inline" />
           </div>
         );
@@ -287,6 +299,13 @@ export function Transcript(props: TranscriptProps) {
           </div>
         );
       }
+      case "pending":
+        return (
+          <div class="row-pending" role="status">
+            <RippleDots />
+            <span class="sr-only">{t("chat.waiting")}</span>
+          </div>
+        );
       case "stream":
         return (
           <StreamingRow

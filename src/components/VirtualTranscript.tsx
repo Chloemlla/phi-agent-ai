@@ -20,8 +20,10 @@ export type VirtualRow = { key: string };
 /** Below this row count the transcript stays in normal document flow. */
 export const VIRTUALIZE_THRESHOLD = 80;
 
-const OVERSCAN = 3;
-const BOTTOM_SLACK = 96;
+const OVERSCAN = 8;
+// Small slack: an intentional scroll away from the bottom must detach at once,
+// or streamed rows keep yanking the viewport while the user reads history.
+const BOTTOM_SLACK = 32;
 
 export function VirtualTranscript<T extends VirtualRow>(props: {
   rows: T[];
@@ -46,6 +48,8 @@ export function VirtualTranscript<T extends VirtualRow>(props: {
   let bottomFrame: number | undefined;
   let sizeObserver: ResizeObserver | undefined;
   let innerObserver: ResizeObserver | undefined;
+  let rowObserver: ResizeObserver | undefined;
+  const observedRows = new Map<Element, string>();
 
   const virtualized = () => props.rows.length > VIRTUALIZE_THRESHOLD;
 
@@ -159,6 +163,26 @@ export function VirtualTranscript<T extends VirtualRow>(props: {
     if (pinned) scheduleBottom();
   }
 
+  /** One observer for every mounted row; a per-row observer multiplies layout
+   * callbacks during scroll. */
+  function observeRow(element: Element, key: string): () => void {
+    if (typeof ResizeObserver === "undefined") return () => undefined;
+    rowObserver ??= new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const rowKey = observedRows.get(entry.target);
+        if (!rowKey) continue;
+        const height = (entry.target as HTMLElement).offsetHeight;
+        if (height > 0) measure(rowKey, height);
+      }
+    });
+    observedRows.set(element, key);
+    rowObserver.observe(element);
+    return () => {
+      observedRows.delete(element);
+      rowObserver?.unobserve(element);
+    };
+  }
+
   function onScroll() {
     const element = scrollEl;
     if (!element) return;
@@ -218,6 +242,9 @@ export function VirtualTranscript<T extends VirtualRow>(props: {
     scrollEl = undefined;
     sizeObserver?.disconnect();
     innerObserver?.disconnect();
+    rowObserver?.disconnect();
+    observedRows.clear();
+    rowObserver = undefined;
     sizeObserver = undefined;
     innerObserver = undefined;
   }
@@ -270,6 +297,7 @@ export function VirtualTranscript<T extends VirtualRow>(props: {
               top={layout().offsetByKey.get(row.key) ?? 0}
               render={props.render}
               measure={measure}
+              observe={observeRow}
             />
           )}
         </For>
@@ -283,21 +311,16 @@ function MeasuredRow<T extends VirtualRow>(props: {
   top: number;
   render: (row: T) => JSX.Element;
   measure: (key: string, height: number) => void;
+  observe: (element: Element, key: string) => () => void;
 }) {
   // Capture the rendered subtree once; its own props stay reactive.
   const content = props.render(props.row);
   let element: HTMLDivElement | undefined;
 
   onMount(() => {
-    const read = () => {
-      const height = element?.offsetHeight ?? 0;
-      if (height > 0) props.measure(props.row.key, height);
-    };
-    read();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(read);
-    if (element) observer.observe(element);
-    onCleanup(() => observer.disconnect());
+    const height = element?.offsetHeight ?? 0;
+    if (height > 0) props.measure(props.row.key, height);
+    if (element) onCleanup(props.observe(element, props.row.key));
   });
 
   return (

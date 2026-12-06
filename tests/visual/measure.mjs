@@ -144,6 +144,8 @@ function measureExpression() {
       ".composer-wrap",
       ".approval-card",
       ".inline-ui",
+      ".split-artifact-pane",
+      ".artifact-view",
       ".settings-column",
       ".settings-groups",
     ].map(rectOf),

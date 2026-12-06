@@ -94,7 +94,7 @@ describe("createTranscriptProjection", () => {
           { type: "tool_result", tool_use_id: "tu9", content: "orphan", is_error: true },
         ]),
       ]),
-      { streamVisible: false, failedRun: false },
+      { streamVisible: false, runActive: false, failedRun: false },
     );
 
     expect(rows.map((row) => row.kind)).toEqual(["user", "group", "text", "group"]);
@@ -119,7 +119,7 @@ describe("createTranscriptProjection", () => {
           { type: "tool_use", id: "g1", name: "ImageGenerate", input: { prompt: "x" } },
         ]),
       ]),
-      { streamVisible: false, failedRun: false },
+      { streamVisible: false, runActive: false, failedRun: false },
     );
 
     expect(rows.map((row) => row.kind)).toEqual(["artifact", "group", "generated"]);
@@ -132,6 +132,7 @@ describe("createTranscriptProjection", () => {
     ]);
     const first = projection.rows(detail([think]), {
       streamVisible: false,
+      runActive: false,
       failedRun: false,
     });
     const firstGroup = groupOf(first);
@@ -141,6 +142,7 @@ describe("createTranscriptProjection", () => {
     ]);
     const second = projection.rows(detail([think, tool]), {
       streamVisible: false,
+      runActive: false,
       failedRun: false,
     });
     const secondGroup = groupOf(second);
@@ -150,12 +152,39 @@ describe("createTranscriptProjection", () => {
     expect(secondGroup.items).toHaveLength(2);
   });
 
+  test("shows a waiting row only while the model has nothing else to show", () => {
+    const projection = createTranscriptProjection();
+    const task = message("m1", "user", 0, [{ type: "text", text: "run it" }]);
+    const waiting = { streamVisible: false, runActive: true, failedRun: false };
+
+    expect(projection.rows(detail([task]), waiting).map((row) => row.kind)).toEqual([
+      "user",
+      "pending",
+    ]);
+    expect(
+      projection.rows(detail([task]), { ...waiting, streamVisible: true }).map((r) => r.kind),
+    ).toEqual(["user", "stream"]);
+    expect(projection.rows(detail([task], [approval()]), waiting).map((row) => row.kind)).toEqual([
+      "user",
+      "approval",
+    ]);
+
+    const running = message("m2", "assistant", 1, [
+      { type: "tool_use", id: "tu1", name: "Bash", input: { command: "ls" } },
+    ]);
+    expect(projection.rows(detail([task, running]), waiting).map((row) => row.kind)).toEqual([
+      "user",
+      "group",
+    ]);
+  });
+
   test("appends stream, approval and failed-run rows; approval updates in place", () => {
     const projection = createTranscriptProjection();
     const messages = [message("m1", "assistant", 0, [{ type: "text", text: "done" }])];
 
     const first = projection.rows(detail(messages, [approval()]), {
       streamVisible: true,
+      runActive: false,
       failedRun: true,
     });
     expect(first.map((row) => row.kind)).toEqual(["text", "stream", "approval", "run"]);
@@ -165,7 +194,7 @@ describe("createTranscriptProjection", () => {
 
     const second = projection.rows(
       detail(messages, [approval({ risk: "High risk", riskLevel: "high" })]),
-      { streamVisible: false, failedRun: false },
+      { streamVisible: false, runActive: false, failedRun: false },
     );
     expect(second.map((candidate) => candidate.kind)).toEqual(["text", "approval"]);
     expect(second[1]).toBe(row);

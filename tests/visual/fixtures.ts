@@ -4,6 +4,7 @@
 // provider list, provider editor with the model fetch sheet, and settings.
 
 import type {
+  ArtifactPreview,
   Bootstrap,
   ContextUsageView,
   MessageView,
@@ -22,6 +23,7 @@ export interface Fixtures {
   providers(gateway: string): ProviderView[];
   previewModels(providerId: string): string[];
   describeModels(modelIds: string[]): ModelSpec[];
+  artifact(path: string): ArtifactPreview;
 }
 
 const MINUTE = 60_000;
@@ -366,6 +368,70 @@ const emptySession: SessionView = {
   contextUsage: null,
 };
 
+/** Four rows per part, enough to cross the 80-row virtualization threshold. */
+function longMessages(): MessageView[] {
+  const out: MessageView[] = [];
+  for (let i = 0; i < 30; i += 1) {
+    const turn = `turn-long-${i}`;
+    out.push({
+      id: `long-user-${i}`,
+      turnId: turn,
+      role: "user",
+      ts: iso(900 - i * 4),
+      blocks: [{ type: "text", text: `Check part ${i} of the transcript.` }],
+    });
+    out.push({
+      id: `long-think-${i}`,
+      turnId: turn,
+      role: "assistant",
+      ts: iso(900 - i * 4 - 1),
+      blocks: [
+        { type: "thinking", thinking: "Read the file before answering.", signature: "" },
+        {
+          type: "tool_use",
+          id: `long-tool-${i}`,
+          name: "Read",
+          input: { file_path: `src/part-${i}.ts` },
+        },
+      ],
+    });
+    out.push({
+      id: `long-result-${i}`,
+      turnId: turn,
+      role: "user",
+      ts: iso(900 - i * 4 - 2),
+      blocks: [
+        {
+          type: "tool_result",
+          tool_use_id: `long-tool-${i}`,
+          content: `export const part${i} = ${i};`,
+          is_error: false,
+        },
+      ],
+    });
+    out.push({
+      id: `long-text-${i}`,
+      turnId: turn,
+      role: "assistant",
+      ts: iso(900 - i * 4 - 3),
+      blocks: [
+        {
+          type: "text",
+          text: `Part ${i} is fine.\n\n| Key | Value |\n| --- | --- |\n| part | ${i} |`,
+        },
+      ],
+    });
+  }
+  return out;
+}
+
+const longSession: SessionView = {
+  ...transcript,
+  id: "s-long",
+  title: "Long transcript",
+  messages: longMessages(),
+};
+
 const approval: PendingApprovalView = {
   id: "approval-1",
   sessionId: "s-transcript",
@@ -396,7 +462,39 @@ function summary(id: string): SessionSummary {
 export function createFixtures(params: URLSearchParams): Fixtures {
   const theme = params.get("theme") === "dark" ? "dark" : "light";
   const language = params.get("lang") === "zh-CN" ? "zh-CN" : "en";
-  const startEmpty = params.get("scenario") === "empty";
+  const scenario = params.get("scenario") ?? "transcript";
+  const startEmpty = scenario === "empty";
+  const long = scenario === "long";
+  // Live-run states for visual verification: `pending` waits on the model,
+  // `running` has a tool call still executing.
+  const live = scenario === "pending" || scenario === "running";
+  const liveTranscript: SessionView = live
+    ? {
+        ...transcript,
+        runs: [{ ...run, state: "Running", updatedAt: iso(0) }],
+        messages:
+          scenario === "running"
+            ? [
+                ...messages,
+                {
+                  id: "m9",
+                  turnId: "t1",
+                  role: "assistant",
+                  ts: iso(0),
+                  blocks: [
+                    {
+                      type: "tool_use",
+                      id: "tu3",
+                      name: "Bash",
+                      input: { command: "npm test" },
+                    },
+                  ],
+                },
+              ]
+            : messages,
+      }
+    : transcript;
+  const lastSessionId = startEmpty ? "s-empty" : long ? "s-long" : "s-transcript";
 
   const bootstrap: Bootstrap = {
     nodeId: "node-local-01",
@@ -414,7 +512,7 @@ export function createFixtures(params: URLSearchParams): Fixtures {
     },
     workspace: "C:\\work\\phi-agent",
     sessions,
-    lastSessionId: startEmpty ? "s-empty" : "s-transcript",
+    lastSessionId,
     providers: [anthropic, openai],
     activeProviderId: anthropic.id,
     language,
@@ -431,8 +529,19 @@ export function createFixtures(params: URLSearchParams): Fixtures {
   return {
     bootstrap,
     session(id: string): SessionDetail {
-      const session = id === "s-empty" ? emptySession : id === "s-transcript" ? transcript : null;
-      if (session) return { session, pendingApprovals: id === "s-transcript" ? [approval] : [] };
+      const session =
+        id === "s-empty"
+          ? emptySession
+          : id === "s-transcript"
+            ? liveTranscript
+            : id === "s-long"
+              ? longSession
+              : null;
+      if (session)
+        return {
+          session,
+          pendingApprovals: id === "s-transcript" && !live ? [approval] : [],
+        };
       return {
         session: {
           ...emptySession,
@@ -446,5 +555,44 @@ export function createFixtures(params: URLSearchParams): Fixtures {
     providers: (gateway) => byGateway[gateway] ?? [],
     previewModels: () => PREVIEW_IDS,
     describeModels: (modelIds) => describe(modelIds),
+    artifact(path: string): ArtifactPreview {
+      const name = path.split(/[\\/]/).pop() ?? path;
+      const html = path.toLowerCase().endsWith(".html");
+      const content = html ? ARTIFACT_HTML : ARTIFACT_MARKDOWN;
+      return {
+        path,
+        absolutePath: `C:\\work\\phi-agent\\${path.replace(/\//g, "\\")}`,
+        name,
+        mime: html ? "text/html" : "text/markdown",
+        kind: html ? "html" : "markdown",
+        bytes: content.length,
+        content,
+        truncated: false,
+      };
+    },
   };
 }
+
+const ARTIFACT_MARKDOWN = [
+  "# Settings audit",
+  "",
+  "The editor repeats the load, apply and save scaffold in three places.",
+  "",
+  "| Area | Change |",
+  "| --- | --- |",
+  "| i18n | Stable message ids |",
+  "| Settings | Shared draft hook |",
+  "| Transcript | Row model cleanup |",
+].join("\n");
+
+const ARTIFACT_HTML = [
+  "<!doctype html><html><head>",
+  "<style>",
+  "  body { font-family: system-ui, sans-serif; padding: 24px; }",
+  "  .hero { padding: 20px; border-radius: 14px; background: linear-gradient(135deg, #eef3ff, #fff); }",
+  "  h1 { margin: 0 0 8px; font-size: 20px; }",
+  "</style>",
+  "</head><body>",
+  '<div class="hero"><h1>Settings audit</h1><p>Head styles must reach the sandbox.</p></div>',
+  "</body></html>",
+].join("\n");

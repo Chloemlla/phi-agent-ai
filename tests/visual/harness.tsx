@@ -55,12 +55,19 @@ async function setupScenario() {
       nav.openSettings();
       await waitFor(() => nav.inSettings());
       break;
+    case "artifact": {
+      const card = await waitForElement(() =>
+        document.querySelector<HTMLButtonElement>("button.artifact-card"),
+      );
+      card.click();
+      await waitFor(() => document.querySelector(".artifact-view") !== null);
+      break;
+    }
     case "provider-fetch": {
       await openProviderEditor();
       const button = await waitForElement(() =>
         [...document.querySelectorAll("button")].find(
-          (candidate) =>
-            candidate.textContent?.trim() === "Fetch models" && !candidate.disabled,
+          (candidate) => candidate.textContent?.trim() === "Fetch models" && !candidate.disabled,
         ),
       );
       button.click();

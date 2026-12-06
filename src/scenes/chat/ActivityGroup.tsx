@@ -2,9 +2,9 @@
 // using native <details> and ::details-content with interpolate-size for smooth
 // height expansion. Preserves user toggle state across projection refreshes.
 
-import { Spinner } from "@rya-ui/solid";
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { ToolResultInfo } from "../../components/artifact";
+import { RippleDots } from "../../components/RippleDots";
 import {
   IconAlert,
   IconBrain,
@@ -216,6 +216,9 @@ export function ActivityGroup(props: ActivityGroupProps) {
   };
 
   const [open, setOpen] = createSignal(initialOpen());
+  // Keep the body mounted after the first open so the closing height
+  // transition has content to animate instead of collapsing to 0 at once.
+  const [everOpen, setEverOpen] = createSignal(open());
   return (
     <details
       class="activity"
@@ -224,6 +227,7 @@ export function ActivityGroup(props: ActivityGroupProps) {
       data-failed={summary().failed > 0 || undefined}
       onToggle={(event) => {
         setOpen(event.currentTarget.open);
+        if (event.currentTarget.open) setEverOpen(true);
         disclosureState.set(props.groupKey, event.currentTarget.open);
         if (disclosureState.size > 200)
           disclosureState.delete(disclosureState.keys().next().value!);
@@ -235,7 +239,7 @@ export function ActivityGroup(props: ActivityGroupProps) {
             when={summary().live}
             fallback={summary().failed > 0 ? <IconAlert /> : <IconSparkles />}
           >
-            <Spinner class="activity-spinner" />
+            <RippleDots />
           </Show>
         </span>
         <span class="activity-title" data-shimmer={summary().live || undefined}>
@@ -251,7 +255,7 @@ export function ActivityGroup(props: ActivityGroupProps) {
         </span>
       </summary>
 
-      <Show when={open()}>
+      <Show when={everOpen()}>
         <div class="activity-body">
           <ol class="activity-timeline">
             <For each={props.items}>
@@ -303,14 +307,13 @@ export function ActivityGroup(props: ActivityGroupProps) {
                 };
                 const target = toolTarget(item.input);
                 const [expanded, setExpanded] = createSignal(status() === "failed");
+                // Mounted on first open and kept so closing can animate.
+                const [everExpanded, setEverExpanded] = createSignal(expanded());
 
                 return (
                   <li class="activity-step" data-status={status()}>
                     <span class="step-icon" aria-hidden="true">
-                      <Show
-                        when={status() !== "running"}
-                        fallback={<Spinner class="step-spinner" />}
-                      >
+                      <Show when={status() !== "running"} fallback={<RippleDots />}>
                         {toolIcon(item.name)}
                       </Show>
                     </span>
@@ -318,7 +321,10 @@ export function ActivityGroup(props: ActivityGroupProps) {
                       <details
                         class="step-details"
                         open={expanded()}
-                        onToggle={(event) => setExpanded(event.currentTarget.open)}
+                        onToggle={(event) => {
+                          setExpanded(event.currentTarget.open);
+                          if (event.currentTarget.open) setEverExpanded(true);
+                        }}
                       >
                         <summary class="step-line step-summary">
                           <span
@@ -333,7 +339,7 @@ export function ActivityGroup(props: ActivityGroupProps) {
                             </span>
                           </Show>
                         </summary>
-                        <Show when={expanded()}>
+                        <Show when={everExpanded()}>
                           <div class="step-io">
                             <div class="step-io-head">
                               <span class="step-io-label">{t("activity.input")}</span>

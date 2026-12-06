@@ -2,10 +2,10 @@
 // provider's enabled models under provider headings; choosing a model also
 // selects its provider for `send_message`.
 
-import { Button, Overlay, Segmented, type OverlayHandle } from "@rya-ui/solid";
+import { Button, Overlay, type OverlayHandle } from "@rya-ui/solid";
 import { For, Show, createMemo } from "solid-js";
 import { nav } from "../../app/nav";
-import { IconCheck } from "../../components/Icons";
+import { IconCheck, IconChevronLeft, IconChevronRight } from "../../components/Icons";
 import { useChat } from "../../core/chat/ChatProvider";
 import { formatCompactTokens } from "../../format";
 import { t } from "../../i18n";
@@ -45,10 +45,12 @@ export function ModelMenu(props: { overlay: OverlayHandle }) {
   });
 
   const currentEffort = () => normalizePickerEffort(chat.selection()?.thinking);
+  const effortIndex = () => Math.max(0, PICKER_EFFORTS.indexOf(currentEffort()));
 
-  const effortOptions = createMemo(() =>
-    PICKER_EFFORTS.map((value) => ({ value, label: effortLabel(value) })),
-  );
+  function stepEffort(delta: number) {
+    const next = PICKER_EFFORTS[effortIndex() + delta];
+    if (next) chooseEffort(next);
+  }
 
   function chooseModel(providerId: string, modelId: string) {
     chat.updateSelection({
@@ -136,15 +138,30 @@ export function ModelMenu(props: { overlay: OverlayHandle }) {
           <div class="model-effort">
             <div class="model-effort-head">
               <span class="model-effort-label">{t("model.thinkingEffort")}</span>
-              <span class="model-effort-value">{effortLabel(currentEffort())}</span>
             </div>
-            <Segmented
-              size="sm"
-              label={t("model.thinkingEffort")}
-              value={currentEffort()}
-              options={effortOptions()}
-              onChange={(value) => chooseEffort(value)}
-            />
+            <div class="effort-stepper">
+              <button
+                type="button"
+                class="effort-step-btn"
+                aria-label={t("model.effortDown")}
+                disabled={effortIndex() <= 0}
+                onClick={() => stepEffort(-1)}
+              >
+                <IconChevronLeft />
+              </button>
+              <span class="effort-step-value" aria-live="polite">
+                {effortLabel(currentEffort())}
+              </span>
+              <button
+                type="button"
+                class="effort-step-btn"
+                aria-label={t("model.effortUp")}
+                disabled={effortIndex() >= PICKER_EFFORTS.length - 1}
+                onClick={() => stepEffort(1)}
+              >
+                <IconChevronRight />
+              </button>
+            </div>
           </div>
         </Show>
       </div>

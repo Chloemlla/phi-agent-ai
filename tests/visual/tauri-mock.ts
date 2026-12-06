@@ -17,6 +17,7 @@ export function installTauriMock() {
     list_providers: ({ gateway }) => fixtures.providers(String(gateway)),
     preview_models: ({ providerId }) => fixtures.previewModels(String(providerId)),
     describe_models: ({ modelIds }) => fixtures.describeModels(modelIds as string[]),
+    read_artifact: ({ path }) => fixtures.artifact(String(path)),
     settle_auxiliary: () => null,
   };
 

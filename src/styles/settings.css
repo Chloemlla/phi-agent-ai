@@ -173,6 +173,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    contain: layout paint;
     overscroll-behavior: contain;
   }
   .settings-column {
