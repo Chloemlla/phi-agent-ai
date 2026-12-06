@@ -52,6 +52,7 @@ check(!isGitHubActions || hasReleaseKeystore) {
 
 android {
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
     namespace = "com.sukirya.phi"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
@@ -113,7 +114,34 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    // PRoot and its freestanding ELF loader must be extracted into the
+    // installer's executable nativeLibraryDir, never the writable data dir.
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
+    sourceSets.getByName("main") {
+        jniLibs.srcDir(layout.buildDirectory.dir("linux-runtime/jniLibs"))
+        assets.srcDir(layout.buildDirectory.dir("linux-runtime/assets"))
+    }
 }
+
+val runtimeSource = rootProject.file("../../android-runtime")
+val runtimeOutput = layout.buildDirectory.dir("linux-runtime")
+val androidSdkDirectory = androidComponents.sdkComponents.sdkDirectory
+val prepareLinuxRuntime = tasks.register<Exec>("prepareLinuxRuntime") {
+    inputs.files(fileTree(runtimeSource) {
+        include("build.py", "CMakeLists.txt", "replace.h")
+    })
+    outputs.dir(runtimeOutput)
+    val python = if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    commandLine(
+        python, runtimeSource.resolve("build.py").absolutePath,
+        "--sdk", androidSdkDirectory.get().asFile.absolutePath,
+        "--output", runtimeOutput.get().dir("jniLibs").asFile.absolutePath,
+        "--assets", runtimeOutput.get().dir("assets").asFile.absolutePath,
+    )
+}
+tasks.named("preBuild") { dependsOn(prepareLinuxRuntime) }
 
 kotlin {
     compilerOptions {

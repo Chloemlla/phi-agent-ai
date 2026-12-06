@@ -1,5 +1,7 @@
 //! Built-in plugin implementations (the official distribution baseline).
 
+#[cfg(any(target_os = "android", test))]
+mod android_runtime;
 pub mod approver;
 pub mod artifact;
 pub mod assets;

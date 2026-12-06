@@ -71,6 +71,7 @@ docs/
 │   ├── auxiliary-models.md          # 文本辅助角色 + 生图绑定模型网关
 │   ├── decision-model.md            # Jev 类型化决策：审批分流/输出压缩
 │   ├── tools-and-skills.md          # 工具与技能
+│   ├── android-linux.md             # Android 内置 Alpine：模型命令执行与原生打包
 │   ├── model-gateway.md             # 模型网关与路由
 │   ├── context-and-memory.md        # 上下文与记忆
 │   ├── dreaming.md                  # 梦整理（离线记忆巩固）与上下文压缩

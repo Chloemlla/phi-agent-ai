@@ -103,7 +103,7 @@ impl SandboxPort for FsSandboxPlugin {
         timeout: Duration,
         cancel: CancellationToken,
     ) -> Result<ExecOutput, String> {
-        let mut cmd = build_command(command);
+        let mut cmd = workspace_command(workspace, command, &cancel).await?;
         cmd.current_dir(workspace);
         pipe_stdio(&mut cmd);
 
@@ -195,6 +195,7 @@ impl SandboxPort for FsSandboxPlugin {
         command: &str,
         owner: &str,
     ) -> Result<String, String> {
+        let mut cmd = workspace_command(workspace, command, &CancellationToken::new()).await?;
         let mut shells = background_shells().lock().unwrap();
         // An exited entry can still hold unread output, so it is only reaped
         // when the map is full; otherwise the model may still drain it. This
@@ -215,7 +216,6 @@ impl SandboxPort for FsSandboxPlugin {
                 "Too many background shells ({MAX_BACKGROUND_SHELLS}); stop one with KillShell first"
             ));
         }
-        let mut cmd = build_command(command);
         cmd.current_dir(workspace);
         pipe_stdio(&mut cmd);
         let mut child = cmd
@@ -431,6 +431,23 @@ where
     (kept, truncated)
 }
 
+async fn workspace_command(
+    workspace: &Path,
+    command: &str,
+    cancel: &CancellationToken,
+) -> Result<Command, String> {
+    #[cfg(target_os = "android")]
+    {
+        crate::android_runtime::command(workspace, command, cancel).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (workspace, cancel);
+        Ok(build_command(command))
+    }
+}
+
+#[cfg(not(target_os = "android"))]
 fn build_command(command: &str) -> Command {
     #[cfg(windows)]
     {

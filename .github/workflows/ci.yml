@@ -313,7 +313,7 @@ jobs:
       - name: Install native build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build
+          sudo apt-get install -y cmake ninja-build python3
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -352,6 +352,11 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
+
+      - uses: actions/cache@v4
+        with:
+          path: src-tauri/android-runtime/.cache
+          key: linux-engine-${{ runner.os }}-ndk27-${{ hashFiles('src-tauri/android-runtime/build.py', 'src-tauri/android-runtime/CMakeLists.txt', 'src-tauri/android-runtime/replace.h') }}
 
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile

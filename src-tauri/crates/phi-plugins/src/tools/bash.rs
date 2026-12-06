@@ -17,7 +17,7 @@ const DEFAULT_TIMEOUT_MS: u64 = 120_000;
 const MAX_TIMEOUT_MS: u64 = 600_000;
 
 pub(crate) fn definition() -> ToolDefinition {
-    tool(
+    let mut definition = tool(
         "Bash",
         "Run a shell command with the workspace as the working directory. On Windows commands run through Git Bash. Read-only and project verification commands run without approval; other commands require human approval, so state why you need them. Set run_in_background=true for long-running processes (dev servers, watchers) and read output with BashOutput. Returns stdout, stderr and the exit code for foreground commands.",
         json!({
@@ -29,7 +29,13 @@ pub(crate) fn definition() -> ToolDefinition {
         vec!["command"],
         SideEffect::Irreversible,
         vec![ToolCapability::Shell],
-    )
+    );
+    if cfg!(target_os = "android") {
+        definition.description.push_str(
+            " On Android this runs in the app's private Alpine Linux runtime using BusyBox sh. Install missing tools with apk add --no-cache (for example bash, git, python3, nodejs, npm, build-base). Packages and workspace files persist between calls; shell variables and cd do not. The workspace is also mounted at /workspace. This is a non-interactive shell; use flags that avoid prompts.",
+        );
+    }
+    definition
 }
 
 pub(crate) async fn run(
