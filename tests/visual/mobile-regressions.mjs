@@ -121,19 +121,26 @@ try {
       const settled = await client.evaluate(`(async () => {
         const scroller = document.querySelector('.drawer-scroller');
         const target = ${open} ? 0 : document.querySelector('.drawer-pane').offsetWidth;
+        const direction = ${open} ? -1 : 1;
         const start = performance.now();
-        while (performance.now() - start < 350) {
+        const positions = [scroller.scrollLeft];
+        while (performance.now() - start < 1000) {
           await new Promise(requestAnimationFrame);
-          if (Math.abs(scroller.scrollLeft - target) < 1) return performance.now() - start;
+          positions.push(scroller.scrollLeft);
         }
-        return null;
+        const reverseJump = Math.max(0, ...positions.slice(1).map((left, i) => (positions[i] - left) * direction));
+        return {
+          reverseJump,
+          tailError: Math.max(...positions.slice(-6).map(left => Math.abs(left - target))),
+          snapType: getComputedStyle(scroller).scrollSnapType,
+        };
       })()`);
-      assert.ok(
-        settled !== null && settled < 320,
-        `Swipe ${open ? "open" : "closed"} must settle within 300ms plus one frame`,
-      );
-      console.log(`${motion} swipe ${open ? "open" : "closed"}: ${settled.toFixed(0)}ms`);
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // Native inertia/snap duration belongs to the WebView, not ENTER/EXIT_MS.
+      // Inspect the entire release, not just its first visit to the endpoint.
+      assert.ok(settled.tailError < 1, "Swipe must remain at its native snap endpoint");
+      assert.ok(settled.reverseJump < 2, "Drawer must not jitter backward after release");
+      assert.equal(settled.snapType, "x mandatory", "Native snapping must stay enabled");
+      console.log(`${motion} swipe ${open ? "open" : "closed"}:`, settled);
     }
   }
   assert.equal(exceptions.length, 0, JSON.stringify(exceptions));

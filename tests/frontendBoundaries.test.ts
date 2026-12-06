@@ -50,6 +50,45 @@ async function mountApp(sessions: Bootstrap["sessions"] = []) {
   await flush();
 }
 
+test("drawer touch release leaves momentum and snapping to the browser", async () => {
+  mocks.push(spyOn(env, "frame").mockReturnValue("stack"));
+  await mountApp();
+  const scroller = host.querySelector<HTMLDivElement>(".drawer-scroller")!;
+  const pane = host.querySelector<HTMLElement>(".drawer-pane")!;
+  Object.defineProperty(pane, "offsetWidth", { configurable: true, value: 320 });
+  const scrollTo = spyOn(scroller, "scrollTo");
+  const requestFrame = spyOn(globalThis, "requestAnimationFrame").mockReturnValue(1);
+  mocks.push(scrollTo, requestFrame);
+  const touch = (type: string, x: number, y: number) => {
+    const event = new Event(type, { bubbles: true });
+    const points = [{ clientX: x, clientY: y }];
+    Object.defineProperties(event, {
+      touches: { value: type === "touchstart" ? points : [] },
+      changedTouches: { value: points },
+    });
+    scroller.dispatchEvent(event);
+  };
+
+  // Model native movement without asking the DOM emulator to implement inertia.
+  for (const [from, to, left, next, end] of [
+    [60, 230, 320, 150, "touchend"],
+    [250, 80, 0, 170, "touchend"],
+    [60, 230, 320, 150, "touchcancel"],
+  ] as const) {
+    scroller.scrollLeft = left;
+    touch("touchstart", from, 400);
+    scroller.scrollLeft = next;
+    touch(end, to, 400);
+    expect(requestFrame).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(scroller.style.scrollSnapType).not.toBe("none");
+  }
+  touch("touchstart", 60, 400);
+  touch("touchend", 62, 600);
+  expect(requestFrame).not.toHaveBeenCalled();
+  expect(scrollTo).not.toHaveBeenCalled();
+});
+
 test("provider draft and input identity survive headers typing and both frames", async () => {
   const [frame, setFrame] = createSignal<"split" | "stack">("split");
   mocks.push(spyOn(env, "frame").mockImplementation(frame));
