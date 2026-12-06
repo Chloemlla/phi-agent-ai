@@ -51,12 +51,12 @@ export function findEdge() {
   return candidates.find((candidate) => candidate && existsSync(candidate)) ?? null;
 }
 
-export async function launchBrowser({ edge, profile, debugPort }) {
+export async function launchBrowser({ edge, profile, debugPort, gpu = false }) {
   const browser = spawn(
     edge,
     [
       "--headless=new",
-      "--disable-gpu",
+      ...(gpu ? [] : ["--disable-gpu"]),
       "--no-first-run",
       "--no-default-browser-check",
       `--user-data-dir=${profile}`,
@@ -85,9 +85,11 @@ export function connectCdp(webSocketDebuggerUrl) {
   return new Promise((resolvePromise, reject) => {
     const socket = new WebSocket(webSocketDebuggerUrl);
     const pending = new Map();
+    const listeners = new Map();
     let nextId = 1;
     socket.onmessage = (event) => {
       const message = JSON.parse(event.data);
+      for (const listener of listeners.get(message.method) ?? []) listener(message.params);
       const entry = pending.get(message.id);
       if (!entry) return;
       pending.delete(message.id);
@@ -97,6 +99,12 @@ export function connectCdp(webSocketDebuggerUrl) {
     socket.onerror = () => reject(new Error("CDP socket error."));
     socket.onopen = () =>
       resolvePromise({
+        on(method, listener) {
+          const handlers = listeners.get(method) ?? new Set();
+          handlers.add(listener);
+          listeners.set(method, handlers);
+          return () => handlers.delete(listener);
+        },
         send(method, params = {}) {
           return new Promise((resolveSend, rejectSend) => {
             const id = nextId++;

@@ -17,6 +17,7 @@
     "check": "bun run typecheck && bun run build",
     "visual": "bun tests/visual/shots.mjs",
     "visual:measure": "bun tests/visual/measure.mjs",
+    "visual:scroll": "bun tests/visual/scroll.mjs",
     "ui-v2": "vite --config ui-v2/vite.config.ts",
     "ui-v2:build": "vite build --config ui-v2/vite.config.ts",
     "tauri": "tauri"

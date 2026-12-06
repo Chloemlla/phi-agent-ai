@@ -173,6 +173,8 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    /* Paint the page's opaque color here too, including the stack palette. */
+    background: inherit;
     contain: layout paint;
     overscroll-behavior: contain;
   }
