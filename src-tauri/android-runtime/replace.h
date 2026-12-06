@@ -10,6 +10,10 @@
 #include <string.h>
 #include <sys/types.h>
 #include <unistd.h>
+/* talloc uses MIN from Samba's replace.h, not from libc. */
+#ifndef MIN
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#endif
 #define TALLOC_BUILD_VERSION_MAJOR 2
 #define TALLOC_BUILD_VERSION_MINOR 4
 #define TALLOC_BUILD_VERSION_RELEASE 3
