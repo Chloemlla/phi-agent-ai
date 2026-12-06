@@ -132,8 +132,9 @@ android {
         jniLibs.useLegacyPackaging = true
     }
     sourceSets.getByName("main") {
-        jniLibs.srcDir(layout.buildDirectory.dir("linux-runtime/jniLibs"))
-        assets.srcDir(layout.buildDirectory.dir("linux-runtime/assets"))
+        // AGP 9 rejects Providers here; preBuild wires the generator dependency below.
+        jniLibs.srcDir(layout.buildDirectory.dir("linux-runtime/jniLibs").get().asFile)
+        assets.srcDir(layout.buildDirectory.dir("linux-runtime/assets").get().asFile)
     }
 }
 
