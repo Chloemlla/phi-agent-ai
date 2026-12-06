@@ -62,7 +62,15 @@ try {
       const pop = await travel(() => nav.back(), 1);
       const choice = [...document.querySelectorAll('.list-row-interactive')].find(el => el.textContent.includes('Appearance'));
       choice.click();
-      await wait(250);
+      const positions = [];
+      const openedAt = performance.now();
+      while (performance.now() - openedAt < 350) {
+        await new Promise(requestAnimationFrame);
+        const panel = document.querySelector('dialog.sheet[open] .sheet-panel');
+        if (panel) positions.push(panel.getBoundingClientRect().top);
+      }
+      const visiblePositions = positions.filter(top => top < innerHeight);
+      const sheetReverseJump = Math.max(0, ...visiblePositions.slice(1).map((top, i) => top - visiblePositions[i]));
       const sheet = document.querySelector('dialog.sheet[open]');
       const sheetPanel = sheet?.querySelector('.sheet-panel');
       const sheetReady = !!sheetPanel && sheetPanel.getBoundingClientRect().bottom <= innerHeight + 1;
@@ -70,21 +78,22 @@ try {
       await wait(200);
       const closed = !document.querySelector('dialog.sheet[open]');
       nav.closeSettings();
-      await wait(250);
+      await wait(350);
       document.querySelector('.chat-topbar button').click();
-      await wait(250);
+      await wait(350);
       const pane = document.querySelector('.drawer-pane').getBoundingClientRect();
       const inner = document.querySelector('.drawer-inner').getBoundingClientRect();
       const progress = Number(getComputedStyle(document.querySelector('.stack-frame')).getPropertyValue('--drawer-p'));
-      return { push, pop, sheetReady, closed, progress, paneLeft: pane.left, innerLeft: inner.left, innerRight: inner.right, paneRight: pane.right, crash: !!document.querySelector('.crash-screen') };
+      return { push, pop, sheetReady, sheetReverseJump, closed, progress, paneLeft: pane.left, innerLeft: inner.left, innerRight: inner.right, paneRight: pane.right, crash: !!document.querySelector('.crash-screen') };
     })()`);
     console.log(motion, JSON.stringify(result));
     assert.equal(result.crash, false);
     for (const travel of [result.push, result.pop]) {
-      assert.ok(travel.arrival !== null && travel.arrival < 280, "Navigation must settle promptly");
+      assert.ok(travel.arrival !== null && travel.arrival < 320, "Navigation must settle promptly");
       assert.ok(travel.pruneJump < 8, "Pruning must not truncate travel");
     }
     assert.equal(result.pop.count, 2);
+    assert.ok(result.sheetReverseJump < 2, "Sheet must not jump downward during entry");
     assert.ok(result.sheetReady && result.closed, "Sheet must open and close promptly");
     assert.ok(result.progress > 0.99, "Drawer progress must reach its open endpoint");
     assert.ok(
@@ -92,6 +101,40 @@ try {
       "Drawer contents must not be clipped",
     );
     await capture(client, `.visual/mobile-drawer-${motion}.png`, writeFileSync);
+    await client.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    for (const [from, to, open] of [
+      [250, 80, false],
+      [60, 230, true],
+    ]) {
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: from, y: 400 }],
+      });
+      for (let step = 1; step <= 5; step++) {
+        await new Promise((resolve) => setTimeout(resolve, 16));
+        await client.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x: from + ((to - from) * step) / 5, y: 400 }],
+        });
+      }
+      await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      const settled = await client.evaluate(`(async () => {
+        const scroller = document.querySelector('.drawer-scroller');
+        const target = ${open} ? 0 : document.querySelector('.drawer-pane').offsetWidth;
+        const start = performance.now();
+        while (performance.now() - start < 350) {
+          await new Promise(requestAnimationFrame);
+          if (Math.abs(scroller.scrollLeft - target) < 1) return performance.now() - start;
+        }
+        return null;
+      })()`);
+      assert.ok(
+        settled !== null && settled < 320,
+        `Swipe ${open ? "open" : "closed"} must settle within 300ms plus one frame`,
+      );
+      console.log(`${motion} swipe ${open ? "open" : "closed"}: ${settled.toFixed(0)}ms`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
   }
   assert.equal(exceptions.length, 0, JSON.stringify(exceptions));
 } finally {

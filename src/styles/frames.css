@@ -313,6 +313,9 @@
   .stack-scroller[data-depth="0"] {
     overflow-x: hidden;
   }
+  .stack-scroller[data-depth="0"] {
+    overscroll-behavior-x: auto;
+  }
 
   .stack-view {
     scroll-snap-align: start;

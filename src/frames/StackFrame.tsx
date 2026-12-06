@@ -10,7 +10,7 @@ import { nav, type Page } from "../app/nav";
 import { t } from "../i18n";
 import { SessionList } from "../scenes/sessions/SessionList";
 import { Stack } from "./Stack";
-import { createScrollMotion } from "./scrollMotion";
+import { createScrollMotion, ENTER_MS, EXIT_MS } from "./scrollMotion";
 
 export function StackFrame(props: {
   chat: JSX.Element;
@@ -29,12 +29,12 @@ export function StackFrame(props: {
 
   function openDrawer() {
     if (drawerLocked()) return;
-    motion.to(0, env.motion() === "reduced" ? 0 : 180);
+    motion.to(0, env.motion() === "reduced" ? 0 : ENTER_MS);
   }
 
   function closeDrawer(instant = false) {
     const target = drawerPane.offsetWidth;
-    motion.to(target, instant || env.motion() === "reduced" ? 0 : 140);
+    motion.to(target, instant || env.motion() === "reduced" ? 0 : EXIT_MS);
   }
 
   createEffect(() => {
@@ -83,6 +83,48 @@ export function StackFrame(props: {
     scroller.addEventListener("pointerdown", motion.cancel, { passive: true });
     onScroll();
 
+    // Leave dragging to the browser. Only bound the settling time after a
+    // horizontal gesture ends; vertical list scrolling is unaffected.
+    let touch: { x: number; y: number; left: number; time: number } | undefined;
+    let settleFrame = 0;
+    const onTouchStart = (event: TouchEvent) => {
+      cancelAnimationFrame(settleFrame);
+      motion.cancel();
+      const point = event.touches[0];
+      touch =
+        event.touches.length === 1 && !drawerLocked()
+          ? {
+              x: point.clientX,
+              y: point.clientY,
+              left: scroller.scrollLeft,
+              time: performance.now(),
+            }
+          : undefined;
+    };
+    const onTouchEnd = (event: TouchEvent) => {
+      const start = touch;
+      touch = undefined;
+      if (!start || event.touches.length || drawerLocked()) return;
+      const point = event.changedTouches[0];
+      if (!point) return;
+      const dx = point.clientX - start.x;
+      if (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(point.clientY - start.y)) return;
+      if (Math.abs(scroller.scrollLeft - start.left) < 1) return;
+      const flick = Math.abs(dx) / Math.max(1, performance.now() - start.time) > 0.3;
+      const open = flick ? dx > 0 : scroller.scrollLeft < drawerPane.offsetWidth / 2;
+      settleFrame = requestAnimationFrame(() => {
+        if (drawerLocked()) return;
+        if (open) openDrawer();
+        else closeDrawer();
+      });
+    };
+    const onTouchCancel = () => {
+      touch = undefined;
+    };
+    scroller.addEventListener("touchstart", onTouchStart, { passive: true });
+    scroller.addEventListener("touchend", onTouchEnd, { passive: true });
+    scroller.addEventListener("touchcancel", onTouchCancel, { passive: true });
+
     let ro: ResizeObserver | undefined;
     let width = rootEl.clientWidth;
     if (typeof ResizeObserver !== "undefined") {
@@ -102,6 +144,10 @@ export function StackFrame(props: {
       motion.cancel();
       scroller.removeEventListener("scroll", onScroll);
       scroller.removeEventListener("pointerdown", motion.cancel);
+      cancelAnimationFrame(settleFrame);
+      scroller.removeEventListener("touchstart", onTouchStart);
+      scroller.removeEventListener("touchend", onTouchEnd);
+      scroller.removeEventListener("touchcancel", onTouchCancel);
     });
   });
 

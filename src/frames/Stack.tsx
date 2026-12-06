@@ -17,7 +17,7 @@ import {
 } from "solid-js";
 import { env } from "../app/env";
 import { nav, type Page } from "../app/nav";
-import { createScrollMotion } from "./scrollMotion";
+import { createScrollMotion, ENTER_MS, EXIT_MS } from "./scrollMotion";
 
 export interface StackProps {
   root: () => JSX.Element;
@@ -162,7 +162,7 @@ export function Stack(props: StackProps) {
             const multiStep = nextLen - prevLen > 1;
             const reduced = env.motion() === "reduced";
             syncInert(nextLen);
-            motion.to(nextLen * scroller.clientWidth, multiStep || reduced ? 0 : 180, () => {
+            motion.to(nextLen * scroller.clientWidth, multiStep || reduced ? 0 : ENTER_MS, () => {
               scrollingTo = null;
               restoreFocus(nextLen);
             });
@@ -180,7 +180,7 @@ export function Stack(props: StackProps) {
           } else {
             scrollingTo = nextLen;
             syncInert(nextLen);
-            motion.to(nextLen * scroller.clientWidth, 140, () => {
+            motion.to(nextLen * scroller.clientWidth, EXIT_MS, () => {
               // Prune only at the actual destination, never on a timer.
               setRendered(nav.pages());
               syncInert(nav.pages().length);
