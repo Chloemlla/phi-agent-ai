@@ -138,8 +138,10 @@ The Android build lives in `src-tauri/gen/android/` and reuses the same
 - **Release signing.** `app/build.gradle.kts` reads `keystore.properties`
   (gitignored) with `keyAlias`, `keyPassword`, `storeFile`, `storePassword` and
   an optional `storeType` (AGP's default applies when it is omitted). Without
-  the file, release builds fall back to the debug keystore and must not be
-  distributed. The keystore and its properties file are local credentials: back
+  the file, local release builds fail instead of silently using a debug key.
+  `ANDROID_VERSION_CODE` pins a build's increasing version code; otherwise it
+  defaults to UTC epoch minutes. CI pins one value for APK and AAB.
+  The keystore and its properties file are local credentials: back
   them up, because losing the key blocks updates to installed apps.
 
 ## Headless workflow

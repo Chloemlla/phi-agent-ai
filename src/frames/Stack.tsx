@@ -17,6 +17,7 @@ import {
 } from "solid-js";
 import { env } from "../app/env";
 import { nav, type Page } from "../app/nav";
+import { createScrollMotion } from "./scrollMotion";
 
 export interface StackProps {
   root: () => JSX.Element;
@@ -27,7 +28,8 @@ export function Stack(props: StackProps) {
   let scroller!: HTMLDivElement;
   const [rendered, setRendered] = createSignal<readonly Page[]>(nav.pages());
   const [activeDepth, setActiveDepth] = createSignal<number>(nav.pages().length);
-  let pruneTimer: number | undefined;
+  let motion: ReturnType<typeof createScrollMotion>;
+  let navigationFrame = 0;
   let scrollingTo: number | null = null;
 
   const locked = () => nav.pages().some(nav.isGuarded);
@@ -60,7 +62,7 @@ export function Stack(props: StackProps) {
   }
 
   function commitSnap(target: Element | null) {
-    if (!target) return;
+    if (!target || scrollingTo !== null) return;
     const depth = Array.from(scroller.children).indexOf(target);
     if (depth < 0) return;
     if (depth < nav.pages().length && locked()) {
@@ -68,7 +70,6 @@ export function Stack(props: StackProps) {
       return;
     }
 
-    window.clearTimeout(pruneTimer);
     scrollingTo = null;
     syncInert(depth);
 
@@ -82,6 +83,7 @@ export function Stack(props: StackProps) {
   }
 
   onMount(() => {
+    motion = createScrollMotion(scroller);
     const initialDepth = nav.pages().length;
     if (initialDepth > 0) {
       scroller.scrollTo({ left: initialDepth * scroller.clientWidth, behavior: "instant" });
@@ -117,16 +119,31 @@ export function Stack(props: StackProps) {
       });
     }
 
+    let width = scroller.clientWidth;
     if (typeof ResizeObserver !== "undefined") {
       const ro = new ResizeObserver(() => {
+        if (width === scroller.clientWidth) return;
+        width = scroller.clientWidth;
         const target = scrollingTo ?? activeDepth();
-        scroller.scrollTo({ left: target * scroller.clientWidth, behavior: "instant" });
+        motion.to(target * width, 0, () => {
+          scrollingTo = null;
+          commitSnap(scroller.children[target]);
+        });
       });
       ro.observe(scroller);
       onCleanup(() => ro.disconnect());
     }
 
-    onCleanup(() => window.clearTimeout(pruneTimer));
+    const interrupt = () => {
+      motion.cancel();
+      scrollingTo = null;
+    };
+    scroller.addEventListener("pointerdown", interrupt, { passive: true });
+    onCleanup(() => {
+      motion.cancel();
+      cancelAnimationFrame(navigationFrame);
+      scroller.removeEventListener("pointerdown", interrupt);
+    });
   });
 
   createEffect(
@@ -135,32 +152,26 @@ export function Stack(props: StackProps) {
       (next, prev) => {
         const prevLen = prev?.length ?? 0;
         const nextLen = next.length;
-        window.clearTimeout(pruneTimer);
+        cancelAnimationFrame(navigationFrame);
+        motion?.cancel();
 
         if (nextLen > prevLen) {
           setRendered(next);
           scrollingTo = nextLen;
-          requestAnimationFrame(() => {
+          navigationFrame = requestAnimationFrame(() => {
             const multiStep = nextLen - prevLen > 1;
             const reduced = env.motion() === "reduced";
-            scroller.scrollTo({
-              left: nextLen * scroller.clientWidth,
-              behavior: multiStep || reduced ? "instant" : "auto",
-            });
             syncInert(nextLen);
-            if (multiStep || reduced) {
+            motion.to(nextLen * scroller.clientWidth, multiStep || reduced ? 0 : 180, () => {
               scrollingTo = null;
               restoreFocus(nextLen);
-            }
+            });
           });
         } else if (nextLen < prevLen) {
-          const currentIdx =
-            scroller.clientWidth > 0
-              ? Math.round(scroller.scrollLeft / scroller.clientWidth)
-              : nextLen;
+          const atTarget = Math.abs(scroller.scrollLeft - nextLen * scroller.clientWidth) < 0.5;
           const reduced = env.motion() === "reduced";
           const multiStep = prevLen - nextLen > 1;
-          if (currentIdx === nextLen || reduced || multiStep) {
+          if (atTarget || reduced || multiStep) {
             setRendered(next);
             scrollingTo = null;
             scroller.scrollTo({ left: nextLen * scroller.clientWidth, behavior: "instant" });
@@ -168,15 +179,19 @@ export function Stack(props: StackProps) {
             restoreFocus(nextLen);
           } else {
             scrollingTo = nextLen;
-            scroller.scrollTo({ left: nextLen * scroller.clientWidth, behavior: "auto" });
-            pruneTimer = window.setTimeout(() => {
+            syncInert(nextLen);
+            motion.to(nextLen * scroller.clientWidth, 140, () => {
+              // Prune only at the actual destination, never on a timer.
               setRendered(nav.pages());
               syncInert(nav.pages().length);
               scrollingTo = null;
-            }, 420);
+              restoreFocus(nav.pages().length);
+            });
           }
         } else {
           setRendered(next);
+          scrollingTo = null;
+          motion.to(nextLen * scroller.clientWidth, 0);
           syncInert(nextLen);
         }
       },

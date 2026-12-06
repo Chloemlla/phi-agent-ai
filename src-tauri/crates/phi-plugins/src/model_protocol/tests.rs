@@ -249,6 +249,7 @@ fn parses_chat_tool_calls() {
 fn responses_incomplete_output_cap_is_truncation() {
     let value = json!({
         "status": "incomplete",
+        "error": null,
         "incomplete_details": { "reason": "max_output_tokens" },
         "output": [{
             "type": "function_call",
@@ -277,6 +278,7 @@ fn responses_failed_status_is_an_error() {
 fn parses_responses_function_call() {
     let value = json!({
         "status": "completed",
+        "error": null,
         "output": [
             {"type": "message", "content": [{"type": "output_text", "text": "hi"}]},
             {"type": "function_call", "call_id": "call_2", "name": "Read", "arguments": "{\"path\":\"a.txt\"}"}
@@ -467,6 +469,7 @@ fn responses_sse_uses_completed_response() {
         "type": "response.completed",
         "response": {
             "status": "completed",
+            "error": null,
             "output": [{"type":"message","content":[{"type":"output_text","text":"done"}]}],
             "usage": {"input_tokens": 5, "output_tokens": 2}
         }

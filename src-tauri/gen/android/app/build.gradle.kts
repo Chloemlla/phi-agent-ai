@@ -17,8 +17,7 @@ val tauriProperties = Properties().apply {
 // Release signing: create src-tauri/gen/android/keystore.properties
 // (gitignored) with keyAlias, keyPassword, storeFile, storePassword and an
 // optional storeType. GitHub Actions supplies the same settings via its
-// environment and requires a release keystore. Local testing can use the
-// debug keystore when no release settings are present.
+// environment. Release builds always require the same release keystore.
 val isGitHubActions = providers.environmentVariable("GITHUB_ACTIONS").orNull == "true"
 val keystoreProperties = Properties().apply {
     if (isGitHubActions) {
@@ -49,6 +48,19 @@ val hasReleaseKeystore = listOf(
 check(!isGitHubActions || hasReleaseKeystore) {
     "GitHub Actions requires a complete Android release signing configuration."
 }
+gradle.taskGraph.whenReady {
+    check(hasReleaseKeystore || allTasks.none {
+        it.project == project && it.name.contains("release", ignoreCase = true)
+    }) {
+        "Release builds require keystore.properties or CI signing credentials. Use the original signing key to preserve installed app data."
+    }
+}
+
+// APKs built from the same app version must still advance for vendor installers.
+// CI sets one value for both APK and AAB; local builds use the same time epoch.
+val releaseVersionCode = providers.environmentVariable("ANDROID_VERSION_CODE").orNull
+    ?.toInt() ?: (System.currentTimeMillis() / 60_000L).toInt()
+check(releaseVersionCode in 1..2_100_000_000) { "Invalid ANDROID_VERSION_CODE" }
 
 android {
     compileSdk = 36
@@ -59,7 +71,7 @@ android {
         applicationId = "com.sukirya.phi"
         minSdk = 24
         targetSdk = 36
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
+        versionCode = releaseVersionCode
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
     signingConfigs {
@@ -103,7 +115,7 @@ android {
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
         }
     }

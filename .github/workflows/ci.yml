@@ -383,6 +383,7 @@ jobs:
           keytool -importcert -noprompt -keystore "$signing_dir/truststore.p12" -storetype PKCS12 \
             -storepass changeit -alias release -file "$signing_dir/release.der"
 
+          export ANDROID_VERSION_CODE=$(( $(date +%s) / 60 ))
           bunx tauri android build --ci --aab
           bunx tauri android build --ci --apk --split-per-abi
           unset ANDROID_STORE_PASSWORD ANDROID_KEY_PASSWORD

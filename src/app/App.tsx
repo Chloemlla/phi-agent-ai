@@ -113,21 +113,21 @@ export function App() {
       cancelLabel={() => t("common.cancel")}
       confirmLabel={() => t("common.confirm")}
     >
-      <ChatProvider>
-        <ErrorBoundary
-          fallback={(error, reset) => (
-            <div class="crash-screen" role="alert">
-              <h1>{t("common.somethingWentWrong")}</h1>
-              <p class="mono">{String(error)}</p>
-              <Button variant="primary" onClick={reset}>
-                {t("common.reload")}
-              </Button>
-            </div>
-          )}
-        >
+      <ErrorBoundary
+        fallback={(error, reset) => (
+          <div class="crash-screen" role="alert">
+            <h1>{t("common.somethingWentWrong")}</h1>
+            <p class="mono">{String(error)}</p>
+            <Button variant="primary" onClick={reset}>
+              {t("common.reload")}
+            </Button>
+          </div>
+        )}
+      >
+        <ChatProvider>
           <AppShell />
-        </ErrorBoundary>
-      </ChatProvider>
+        </ChatProvider>
+      </ErrorBoundary>
 
       <ConfirmHost />
       <ToastHost />

@@ -225,9 +225,6 @@
   .drawer-scroller[data-locked] {
     overflow-x: hidden;
   }
-  :root[data-motion="full"] .drawer-scroller {
-    scroll-behavior: smooth;
-  }
 
   .drawer-pane {
     scroll-snap-align: start;
@@ -289,30 +286,10 @@
     opacity: var(--drawer-p);
     pointer-events: none;
     z-index: 30;
-    transition: opacity 140ms var(--ease-out);
   }
   .stage-veil[data-active] {
     pointer-events: auto;
     cursor: pointer;
-  }
-
-  @supports (animation-timeline: scroll()) and (animation-range: 0% 100%) {
-    .stack-frame {
-      timeline-scope: --drawer-scroll;
-      animation: drawer-progress linear both;
-      animation-timeline: --drawer-scroll;
-    }
-    .drawer-scroller {
-      scroll-timeline: --drawer-scroll x;
-    }
-    @keyframes drawer-progress {
-      0% {
-        --drawer-p: 1;
-      }
-      100% {
-        --drawer-p: 0;
-      }
-    }
   }
 
   /* ── Stack view scroller (drill-down pages) ─────────────────────── */
@@ -335,9 +312,6 @@
   .stack-scroller[data-locked],
   .stack-scroller[data-depth="0"] {
     overflow-x: hidden;
-  }
-  :root[data-motion="full"] .stack-scroller {
-    scroll-behavior: smooth;
   }
 
   .stack-view {
@@ -386,7 +360,6 @@
     @keyframes stack-parallax {
       to {
         transform: translateX(30%);
-        filter: brightness(0.92);
       }
     }
     @keyframes stack-shadow {

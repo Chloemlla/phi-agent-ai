@@ -136,7 +136,7 @@ fn tool_to_responses(tool: &ToolDefinition) -> Value {
 }
 
 pub(super) fn parse(value: &Value) -> Result<ProtocolResponse, ModelError> {
-    if value["status"].as_str() == Some("failed") || value.get("error").is_some() {
+    if value["status"].as_str() == Some("failed") || !value["error"].is_null() {
         let detail = value["error"]["message"]
             .as_str()
             .or_else(|| value["error"].as_str())

@@ -258,6 +258,56 @@ test("main chat ignores subagent runs and hands off streamed calls by durable id
   expect(chat.streamText()).toBe("Hello");
 });
 
+test("failed streamed text stays visible until its durable message arrives", async () => {
+  let event!: Parameters<typeof bridge.onPhiEvent>[0];
+  let delta!: Parameters<typeof bridge.onModelStream>[0];
+  mocks.push(
+    spyOn(bridge, "onPhiEvent").mockImplementation(async (handler) => {
+      event = handler;
+      return () => {};
+    }),
+  );
+  mocks.push(
+    spyOn(bridge, "onModelStream").mockImplementation(async (handler) => {
+      delta = handler;
+      return () => {};
+    }),
+  );
+  await mount();
+  event({ type: "RunScheduled", sessionId: "a", runId: "run", threadId: "main" });
+  delta({ kind: "text", runId: "run", callId: "call", text: "Partial answer" });
+  event({ type: "ModelCallFailed", runId: "run", callId: "call" });
+  expect(chat.streamText()).toBe("Partial answer");
+  event({
+    type: "MessageAppended",
+    sessionId: "a",
+    threadId: "main",
+    role: "assistant",
+    messageId: "saved",
+  });
+  event({ type: "RunFailed", sessionId: "a", runId: "run" });
+  expect(chat.streamText()).toBe("Partial answer");
+  const saved = detail("a");
+  saved.session.messages = [
+    { id: "saved", role: "assistant", blocks: [{ type: "text", text: "Partial answer" }] },
+  ] as SessionDetail["session"]["messages"];
+  mocks.push(spyOn(bridge, "getSession").mockResolvedValue(saved));
+  await chat.refresh();
+  expect(chat.streamText()).toBe("");
+  expect(chat.detail()?.session.messages).toHaveLength(1);
+
+  event({ type: "RunScheduled", sessionId: "a", runId: "retry-run", threadId: "main" });
+  delta({ kind: "text", runId: "retry-run", callId: "attempt-1", text: "Old attempt" });
+  event({ type: "ModelCallFailed", runId: "retry-run", callId: "attempt-1" });
+  event({ type: "ModelCallStarted", runId: "retry-run", callId: "attempt-2" });
+  expect(chat.streamText()).toBe("Old attempt");
+  delta({ kind: "text", runId: "retry-run", callId: "attempt-2", text: "Retry answer" });
+  expect(chat.streamText()).toBe("Retry answer");
+  event({ type: "ModelCallFailed", runId: "retry-run", callId: "attempt-2" });
+  event({ type: "ModelCallReturned", runId: "retry-run", callId: "tool-only-retry" });
+  expect(chat.streamText()).toBe("");
+});
+
 test("refresh bursts are serialized and disposal cancels queued refreshes", async () => {
   const first = deferred<void>();
   const second = deferred<void>();

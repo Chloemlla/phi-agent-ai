@@ -11,6 +11,7 @@ export type PendingCall = {
   runId: string;
   text: string;
   completed?: boolean;
+  failed?: boolean;
   messageId?: string;
 };
 

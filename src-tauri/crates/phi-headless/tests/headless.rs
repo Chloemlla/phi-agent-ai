@@ -2195,6 +2195,73 @@ impl ScriptedDecisionProvider {
     }
 }
 
+#[test]
+fn responses_null_error_supports_tools_and_followup_in_one_session() {
+    let env = TestEnv::new("responses-null-error");
+    std::fs::write(env.workspace.join("hello.txt"), "fixture contents").unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let recorder = requests.clone();
+    let server = std::thread::spawn(move || {
+        for (index, stream) in listener.incoming().take(3).enumerate() {
+            handle_json_request(stream.unwrap(), recorder.clone(), |_| {
+                let output = if index == 0 {
+                    json!([{
+                        "type": "function_call", "call_id": "call_read",
+                        "name": "Read", "arguments": "{\"file_path\":\"hello.txt\"}"
+                    }])
+                } else {
+                    json!([{
+                        "type": "message", "role": "assistant",
+                        "content": [{"type": "output_text", "text": "Finished successfully."}]
+                    }])
+                };
+                json!({
+                    "status": "completed", "error": null, "output": output,
+                    "usage": { "input_tokens": 30, "output_tokens": 8 }
+                })
+            })
+            .unwrap();
+        }
+    });
+    std::fs::write(
+        env.data_dir.join("providers.json"),
+        serde_json::to_vec(&json!({
+            "version": 1, "activeId": "responses",
+            "providers": [{
+                "id": "responses", "name": "Responses fixture",
+                "protocol": "openai_responses", "auth": "none",
+                "baseUrl": format!("http://127.0.0.1:{port}"),
+                "model": "test-model", "models": [{"id": "test-model"}]
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let first = env.run("Read hello.txt", &["--approval", "deny"]);
+    let session_id = first["sessionId"].as_str().unwrap();
+    env.run(
+        "Continue the conversation",
+        &["--session", session_id, "--approval", "deny"],
+    );
+    server.join().unwrap();
+    let recorded = requests.lock().unwrap();
+    assert_eq!(recorded.len(), 3);
+    assert!(recorded[1]["input"].as_array().unwrap().iter().any(|item| {
+        item["type"] == "function_call_output"
+            && item["call_id"] == "call_read"
+            && item["output"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("fixture contents")
+    }));
+    let session = env.show(session_id);
+    let runs = session["session"]["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 2);
+    assert!(runs.iter().all(|run| run["state"] == "Succeeded"));
+}
+
 fn handle_json_request(
     mut stream: TcpStream,
     requests: Arc<Mutex<Vec<Value>>>,

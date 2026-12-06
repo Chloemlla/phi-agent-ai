@@ -88,9 +88,9 @@ export function usePhiStream(options: PhiStreamOptions) {
       }
       if (type === "ModelCallReturned") {
         setPendingCalls((calls) =>
-          calls.map((call) =>
-            call.callId === payload?.callId ? { ...call, completed: true } : call,
-          ),
+          calls
+            .filter((call) => !call.failed || call.messageId || call.runId !== payload?.runId)
+            .map((call) => (call.callId === payload?.callId ? { ...call, completed: true } : call)),
         );
       }
       if (
@@ -107,9 +107,13 @@ export function usePhiStream(options: PhiStreamOptions) {
         });
       }
       if (type === "ModelCallFailed" && payload?.callId) {
-        // The failed attempt's partial text is dropped; a retry streams as a
-        // fresh call and the durable message carries any kept text.
-        setPendingCalls((calls) => calls.filter((call) => call.callId !== payload.callId));
+        // Keep partial output until its durable message arrives. A retry
+        // replaces the failed attempt when its first text actually arrives.
+        setPendingCalls((calls) =>
+          calls.map((call) =>
+            call.callId === payload.callId ? { ...call, completed: true, failed: true } : call,
+          ),
+        );
       }
       if (type === "RunSucceeded" && payload?.sessionId) {
         options.onRunSucceeded?.(payload.sessionId);
@@ -145,7 +149,10 @@ export function usePhiStream(options: PhiStreamOptions) {
         setPendingCalls((calls) => {
           const index = calls.findIndex((call) => call.callId === callId);
           if (index === -1) {
-            return [...calls, { callId, runId: payload.runId, text }];
+            return [
+              ...calls.filter((call) => !call.failed || call.messageId),
+              { callId, runId: payload.runId, text },
+            ];
           }
           return calls.map((call, i) => (i === index ? { ...call, text: call.text + text } : call));
         });

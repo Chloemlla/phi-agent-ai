@@ -10,11 +10,7 @@ import { nav, type Page } from "../app/nav";
 import { t } from "../i18n";
 import { SessionList } from "../scenes/sessions/SessionList";
 import { Stack } from "./Stack";
-
-const timelineSupported =
-  typeof CSS !== "undefined" &&
-  typeof CSS.supports === "function" &&
-  CSS.supports("(animation-timeline: scroll()) and (animation-range: 0% 100%)");
+import { createScrollMotion } from "./scrollMotion";
 
 export function StackFrame(props: {
   chat: JSX.Element;
@@ -27,20 +23,18 @@ export function StackFrame(props: {
   let stageContent!: HTMLDivElement;
   const [drawerOpen, setDrawerOpen] = createSignal(false);
   let releaseLayer: (() => void) | null = null;
+  let motion: ReturnType<typeof createScrollMotion>;
 
   const drawerLocked = () => nav.pages().length > 0;
 
   function openDrawer() {
     if (drawerLocked()) return;
-    scroller.scrollTo({ left: 0, behavior: env.motion() === "reduced" ? "instant" : "auto" });
+    motion.to(0, env.motion() === "reduced" ? 0 : 180);
   }
 
   function closeDrawer(instant = false) {
     const target = drawerPane.offsetWidth;
-    scroller.scrollTo({
-      left: target,
-      behavior: instant || env.motion() === "reduced" ? "instant" : "auto",
-    });
+    motion.to(target, instant || env.motion() === "reduced" ? 0 : 140);
   }
 
   createEffect(() => {
@@ -50,6 +44,7 @@ export function StackFrame(props: {
   });
 
   onMount(() => {
+    motion = createScrollMotion(scroller);
     scroller.scrollTo({ left: drawerPane.offsetWidth, behavior: "instant" });
     drawerPane.inert = true;
     stageContent.inert = false;
@@ -77,23 +72,25 @@ export function StackFrame(props: {
       observer.observe(drawerPane);
     }
 
-    if (!timelineSupported) {
-      const onScroll = () => {
-        const max = drawerPane.offsetWidth;
-        const p = max > 0 ? Math.max(0, Math.min(1, 1 - scroller.scrollLeft / max)) : 0;
-        rootEl.style.setProperty("--drawer-p", String(p));
-      };
-      scroller.addEventListener("scroll", onScroll, { passive: true });
-      onCleanup(() => scroller.removeEventListener("scroll", onScroll));
-    }
+    // Drive geometry from the actual scroll offset. Android WebViews can
+    // accept timeline CSS while failing to update an ancestor's timeline.
+    const onScroll = () => {
+      const max = drawerPane.offsetWidth;
+      const p = max > 0 ? Math.max(0, Math.min(1, 1 - scroller.scrollLeft / max)) : 0;
+      rootEl.style.setProperty("--drawer-p", String(p));
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    scroller.addEventListener("pointerdown", motion.cancel, { passive: true });
+    onScroll();
 
     let ro: ResizeObserver | undefined;
+    let width = rootEl.clientWidth;
     if (typeof ResizeObserver !== "undefined") {
       ro = new ResizeObserver(() => {
-        scroller.scrollTo({
-          left: drawerOpen() ? 0 : drawerPane.offsetWidth,
-          behavior: "instant",
-        });
+        if (width === rootEl.clientWidth) return;
+        width = rootEl.clientWidth;
+        motion.to(drawerOpen() ? 0 : drawerPane.offsetWidth, 0);
+        onScroll();
       });
       ro.observe(rootEl);
     }
@@ -102,6 +99,9 @@ export function StackFrame(props: {
       observer?.disconnect();
       ro?.disconnect();
       releaseLayer?.();
+      motion.cancel();
+      scroller.removeEventListener("scroll", onScroll);
+      scroller.removeEventListener("pointerdown", motion.cancel);
     });
   });
 
