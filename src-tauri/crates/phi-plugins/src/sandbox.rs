@@ -653,9 +653,13 @@ mod tests {
             .spawn_background(&ws, "echo phi-bg-ok", OWNER)
             .await
             .unwrap();
+        let mut stdout = String::new();
+        let mut stderr = String::new();
         let mut output = None;
         for _ in 0..100 {
             let next = sandbox.background_output(&id, OWNER).await.unwrap();
+            stdout.push_str(&next.stdout);
+            stderr.push_str(&next.stderr);
             let done = !next.running;
             output = Some(next);
             if done {
@@ -664,9 +668,18 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         let output = output.expect("background output");
-        assert!(output.stdout.contains("phi-bg-ok"), "{:?}", output.stdout);
+        // Each poll consumes new bytes. Windows may report the output before
+        // the process exit, so the final poll alone can legitimately be empty.
+        assert_eq!(stdout.matches("phi-bg-ok").count(), 1, "{stdout:?}");
+        assert!(stderr.is_empty(), "{stderr:?}");
         assert!(!output.running);
         assert_eq!(output.exit_code, Some(0));
+        let drained = sandbox.background_output(&id, OWNER).await.unwrap();
+        assert!(!drained.running);
+        assert_eq!(drained.exit_code, Some(0));
+        assert!(drained.stdout.is_empty(), "{:?}", drained.stdout);
+        assert!(drained.stderr.is_empty(), "{:?}", drained.stderr);
+        assert!(sandbox.kill_background(&id, OWNER).await.unwrap());
     }
 
     #[tokio::test]
