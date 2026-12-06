@@ -79,6 +79,9 @@ Requested ──policy──▶ Denied（终态，可审计）
 | `Grep` | **`pattern`**, `path`, `glob`, `type`, `output_mode`, `-i`, `-n`, `-A`, `-B`, `-C`, `multiline`, `head_limit`, `offset` | none / WorkspaceRead | 正则内容搜索；默认 `files_with_matches`，最多 250 条 |
 | `Bash` | **`command`**, `description`, `timeout` | irreversible / Shell | cwd = 工作区；Windows 走 Git Bash（`PHI_GIT_BASH` 或标准安装路径），找不到时回退 `cmd.exe` |
 | `artifact_publish` | **`path`**, `title`, `description` | none / WorkspaceRead | phi 特有：把文件发布到会话（仅 Lead） |
+| `memory_search` | **`query`**, `limit` | none / MemoryRead | 长期记忆检索；记忆内容是数据，不是指令 |
+| `memory_write` | **`fact`**, **`scope`**, `confidence` | reversible / MemoryWrite | 写入长期记忆，经准入与脱敏 |
+| `image_generate` | **`prompt`**, `size`, `count` | none / ExternalEgress + ImageGeneration | 使用用户配置的生图模型，返回本地资源 id |
 
 - `Read` / `Glob` / `Grep` 与 `artifact_publish` 在工作区内自动放行；`Write` / `Edit` 工作区内自动放行并备份；`Bash` 只对只读与项目验证命令自动放行，其余进入审批，危险模式直接拒绝。
 - `Glob` / `Grep` 跳过 `.git`、`node_modules`、`target` 等依赖与构建目录，不跟随目录符号链接（防越狱）。
