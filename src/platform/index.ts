@@ -5,7 +5,7 @@
 
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 
 type WindowHandle = ReturnType<typeof getCurrentWindow>;
@@ -72,32 +72,28 @@ export const platform = {
     }
   },
 
+  async saveFile(name: string): Promise<string | null> {
+    return save({ defaultPath: name });
+  },
+
   async openDirectory(defaultPath?: string): Promise<string | null> {
-    try {
-      const picked = await open({
-        directory: true,
-        multiple: false,
-        ...(defaultPath ? { defaultPath } : {}),
-      });
-      return typeof picked === "string" && picked ? picked : null;
-    } catch (error) {
-      throw error instanceof Error ? error : new Error(String(error));
-    }
+    const picked = await open({
+      directory: true,
+      multiple: false,
+      ...(defaultPath ? { defaultPath } : {}),
+    });
+    return typeof picked === "string" && picked ? picked : null;
   },
 
   /** Native image picker. Returns the selected paths, or an empty list. */
   async openImages(label = "Images"): Promise<string[]> {
-    try {
-      const picked = await open({
-        multiple: true,
-        directory: false,
-        filters: [{ name: label, extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
-      });
-      if (!picked) return [];
-      return Array.isArray(picked) ? picked : [picked];
-    } catch (error) {
-      throw error instanceof Error ? error : new Error(String(error));
-    }
+    const picked = await open({
+      multiple: true,
+      directory: false,
+      filters: [{ name: label, extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+    });
+    if (!picked) return [];
+    return Array.isArray(picked) ? picked : [picked];
   },
 
   async openExternal(url: string): Promise<void> {

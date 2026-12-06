@@ -1,0 +1,337 @@
+// Collapsible activity group (thinking + tool calls + unpaired tool results)
+// using native <details> and ::details-content with interpolate-size for smooth
+// height expansion. Preserves user toggle state across projection refreshes.
+
+import { Spinner } from "@rya-ui/solid";
+import { For, Show, createMemo, createSignal } from "solid-js";
+import type { ToolResultInfo } from "../../components/artifact";
+import {
+  IconAlert,
+  IconBrain,
+  IconChevronRight,
+  IconDatabase,
+  IconFilePen,
+  IconFileSearch,
+  IconFileText,
+  IconFolder,
+  IconSparkles,
+  IconTerminal,
+  IconUsers,
+} from "../../components/Icons";
+import { CopyButton, Markdown } from "../../components/Markdown";
+import { thoughtTitle } from "../../format";
+import { t } from "../../i18n";
+
+export type ThinkingRowData = {
+  key: string;
+  kind: "thinking";
+  text: string;
+  durationMs: number;
+};
+
+export type ToolRowData = {
+  key: string;
+  kind: "tool";
+  toolUseId: string;
+  name: string;
+  input: unknown;
+};
+
+export type ResultRowData = {
+  key: string;
+  kind: "result";
+  toolUseId: string;
+  name: string | null;
+  content: string;
+  isError: boolean;
+};
+
+export type ActivityItemRow = ThinkingRowData | ToolRowData | ResultRowData;
+
+const disclosureState = new Map<string, boolean>();
+
+function toolIcon(name: string) {
+  switch (name) {
+    case "fs_read":
+      return <IconFileText />;
+    case "fs_list":
+      return <IconFolder />;
+    case "fs_write":
+      return <IconFilePen />;
+    case "fs_search":
+      return <IconFileSearch />;
+    case "shell_exec":
+      return <IconTerminal />;
+    case "memory_search":
+    case "memory_write":
+      return <IconDatabase />;
+    case "delegate":
+      return <IconUsers />;
+    default:
+      return <IconSparkles />;
+  }
+}
+
+function toolTitle(name: string): string {
+  switch (name) {
+    case "fs_read":
+      return t("activity.readFile");
+    case "fs_list":
+      return t("activity.listDirectory");
+    case "fs_write":
+      return t("activity.writeFile");
+    case "shell_exec":
+      return t("activity.runCommand");
+    case "memory_search":
+      return t("activity.searchMemory");
+    case "memory_write":
+      return t("activity.writeMemory");
+    case "delegate":
+      return t("activity.delegate");
+    case "artifact_publish":
+      return t("activity.publishFile");
+    default:
+      return t("activity.call", { name });
+  }
+}
+
+function toolTarget(input: unknown): string {
+  if (!input || typeof input !== "object") return "";
+  const record = input as Record<string, unknown>;
+  for (const key of ["path", "command", "query", "pattern", "fact", "task", "prompt"]) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
+
+function prettyJson(value: unknown): string {
+  return JSON.stringify(value, null, 2) ?? String(value);
+}
+
+export interface ActivityGroupProps {
+  groupKey: string;
+  items: readonly ActivityItemRow[];
+  resultFor: (toolUseId: string) => ToolResultInfo | undefined;
+  runActive: () => boolean;
+  onOpenUrl?: (url: string) => void;
+}
+
+export function ActivityGroup(props: ActivityGroupProps) {
+  const summary = createMemo(() => {
+    let thoughtMs = 0;
+    let hasThought = false;
+    let running = false;
+    let failed = 0;
+    let liveTitle = "";
+    const counts = new Map<string, number>();
+
+    const addCount = (label: string) => counts.set(label, (counts.get(label) ?? 0) + 1);
+
+    for (const item of props.items) {
+      if (item.kind === "thinking") {
+        hasThought = true;
+        thoughtMs += item.durationMs;
+      } else if (item.kind === "result") {
+        addCount(t("activity.toolResult"));
+        if (item.isError) failed += 1;
+      } else {
+        const label = toolTitle(item.name);
+        addCount(label);
+        const res = props.resultFor(item.toolUseId);
+        if (res?.isError) failed += 1;
+        if (!res && props.runActive()) {
+          running = true;
+          liveTitle = label;
+        }
+      }
+    }
+
+    if (running) {
+      return { title: liveTitle || t("activity.thinking"), live: true, failed };
+    }
+
+    const parts: string[] = [];
+    if (hasThought) parts.push(thoughtTitle(thoughtMs, false));
+    for (const [label, count] of counts) {
+      parts.push(count > 1 ? t("activity.count", { label, n: count }) : label);
+    }
+
+    return {
+      title: parts.join(" · ") || t("activity.toolCalls"),
+      live: false,
+      failed,
+    };
+  });
+
+  const initialOpen = () => {
+    const saved = disclosureState.get(props.groupKey);
+    if (saved !== undefined) return saved;
+    return summary().failed > 0 || summary().live;
+  };
+
+  const [open, setOpen] = createSignal(initialOpen());
+  return (
+    <details
+      class="activity"
+      open={open()}
+      data-live={summary().live || undefined}
+      data-failed={summary().failed > 0 || undefined}
+      onToggle={(event) => {
+        setOpen(event.currentTarget.open);
+        disclosureState.set(props.groupKey, event.currentTarget.open);
+        if (disclosureState.size > 200)
+          disclosureState.delete(disclosureState.keys().next().value!);
+      }}
+    >
+      <summary class="activity-summary">
+        <span class="activity-lead" aria-hidden="true">
+          <Show
+            when={summary().live}
+            fallback={summary().failed > 0 ? <IconAlert /> : <IconSparkles />}
+          >
+            <Spinner class="activity-spinner" />
+          </Show>
+        </span>
+        <span class="activity-title" data-shimmer={summary().live || undefined}>
+          {summary().title}
+        </span>
+        <Show when={summary().failed > 0}>
+          <span class="pill" data-tone="danger">
+            {t("activity.failedCount", { n: summary().failed })}
+          </span>
+        </Show>
+        <span class="activity-chevron" aria-hidden="true">
+          <IconChevronRight />
+        </span>
+      </summary>
+
+      <Show when={open()}>
+        <div class="activity-body">
+          <ol class="activity-timeline">
+            <For each={props.items}>
+              {(item) => {
+                if (item.kind === "thinking") {
+                  return (
+                    <li class="activity-step activity-thinking">
+                      <span class="step-icon" aria-hidden="true">
+                        <IconBrain />
+                      </span>
+                      <div class="step-content">
+                        <div class="step-line">
+                          <span class="step-verb">{thoughtTitle(item.durationMs, false)}</span>
+                        </div>
+                        <div class="thinking-text">
+                          <Markdown
+                            text={item.text || t("common.empty")}
+                            onOpenUrl={props.onOpenUrl}
+                          />
+                        </div>
+                      </div>
+                    </li>
+                  );
+                }
+
+                if (item.kind === "result") {
+                  return (
+                    <li class="activity-step" data-status={item.isError ? "failed" : "done"}>
+                      <span class="step-icon" aria-hidden="true">
+                        {item.isError ? <IconAlert /> : <IconSparkles />}
+                      </span>
+                      <div class="step-content">
+                        <div class="step-line">
+                          <span class="step-verb">
+                            {item.isError ? t("activity.toolFailed") : t("activity.toolResult")}
+                          </span>
+                        </div>
+                        <pre class="step-output mono">{item.content}</pre>
+                      </div>
+                    </li>
+                  );
+                }
+
+                const result = () => props.resultFor(item.toolUseId);
+                const status = () => {
+                  const res = result();
+                  if (res) return res.isError ? "failed" : "done";
+                  return props.runActive() ? "running" : "done";
+                };
+                const target = toolTarget(item.input);
+                const [expanded, setExpanded] = createSignal(status() === "failed");
+
+                return (
+                  <li class="activity-step" data-status={status()}>
+                    <span class="step-icon" aria-hidden="true">
+                      <Show
+                        when={status() !== "running"}
+                        fallback={<Spinner class="step-spinner" />}
+                      >
+                        {toolIcon(item.name)}
+                      </Show>
+                    </span>
+                    <div class="step-content">
+                      <details
+                        class="step-details"
+                        open={expanded()}
+                        onToggle={(event) => setExpanded(event.currentTarget.open)}
+                      >
+                        <summary class="step-line step-summary">
+                          <span
+                            class="step-verb"
+                            data-shimmer={status() === "running" || undefined}
+                          >
+                            {toolTitle(item.name)}
+                          </span>
+                          <Show when={target}>
+                            <span class="step-target mono" title={target}>
+                              {target}
+                            </span>
+                          </Show>
+                        </summary>
+                        <Show when={expanded()}>
+                          <div class="step-io">
+                            <div class="step-io-head">
+                              <span class="step-io-label">{t("activity.input")}</span>
+                            </div>
+                            <pre class="step-output mono">{prettyJson(item.input)}</pre>
+                            <Show
+                              when={result()}
+                              fallback={
+                                <span class="step-io-note">
+                                  {props.runActive()
+                                    ? t("activity.running")
+                                    : t("common.noResultRecorded")}
+                                </span>
+                              }
+                            >
+                              {(res) => (
+                                <>
+                                  <div class="step-io-head">
+                                    <span class="step-io-label">
+                                      {res().isError ? t("activity.error") : t("activity.output")}
+                                    </span>
+                                    <CopyButton text={res().content} />
+                                  </div>
+                                  <pre
+                                    class="step-output mono"
+                                    data-error={res().isError || undefined}
+                                  >
+                                    {res().content}
+                                  </pre>
+                                </>
+                              )}
+                            </Show>
+                          </div>
+                        </Show>
+                      </details>
+                    </div>
+                  </li>
+                );
+              }}
+            </For>
+          </ol>
+        </div>
+      </Show>
+    </details>
+  );
+}

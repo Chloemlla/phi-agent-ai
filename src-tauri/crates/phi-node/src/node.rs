@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use phi_adapters::config::ConfigStore;
@@ -117,7 +117,7 @@ pub struct Node {
 /// Node-wide interface preferences. Both shells read the same values from
 /// `Bootstrap`, so a change made in one window reaches the others on the next
 /// refresh.
-#[derive(Clone, Debug, Serialize, TS)]
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct UiPreferences {
     /// `system`, `light` or `dark`.
@@ -135,7 +135,7 @@ impl Default for UiPreferences {
     }
 }
 
-#[derive(Serialize, TS)]
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Bootstrap {
     pub node_id: String,
@@ -158,14 +158,14 @@ pub struct Bootstrap {
     pub platform: String,
 }
 
-#[derive(Serialize, TS)]
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionDetail {
     pub session: SessionView,
     pub pending_approvals: Vec<PendingApprovalView>,
 }
 
-#[derive(Serialize, TS)]
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SendResult {
     pub run_id: String,
@@ -599,8 +599,19 @@ impl Node {
             self.create_session(Some(&i18n::t("New session")))?;
             sessions = self.list_sessions();
         }
+        Ok(self.bootstrap_from(sessions))
+    }
+
+    /// Bootstrap snapshot without side effects: never creates a session.
+    /// Read-only shells and attached devices use this so a read command
+    /// cannot write to the journal.
+    pub fn snapshot(&self) -> Bootstrap {
+        self.bootstrap_from(self.list_sessions())
+    }
+
+    fn bootstrap_from(&self, sessions: Vec<SessionSummary>) -> Bootstrap {
         let model = self.model_status();
-        Ok(Bootstrap {
+        Bootstrap {
             node_id: self.node_id.clone(),
             mode: self.kernel.mode().as_str().to_string(),
             mode_reason: self.kernel.mode_reason(),
@@ -615,7 +626,7 @@ impl Node {
             data_dir: self.data_dir.to_string_lossy().to_string(),
             version: env!("CARGO_PKG_VERSION").to_string(),
             platform: std::env::consts::OS.to_string(),
-        })
+        }
     }
 
     pub fn list_sessions(&self) -> Vec<SessionSummary> {

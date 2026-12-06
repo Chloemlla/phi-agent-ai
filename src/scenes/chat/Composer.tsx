@@ -1,0 +1,159 @@
+// Chat composer: auto-growing textarea, image attachment thumbnails, adaptive
+// model & effort trigger, context meter, and cross-fading send/stop button.
+
+import { IconButton, createOverlay } from "@rya-ui/solid";
+import { For, Show, createEffect } from "solid-js";
+import { env } from "../../app/env";
+import { prefs } from "../../app/prefs";
+import { IconArrowUp, IconChevronDown, IconPlus, IconSquare, IconX } from "../../components/Icons";
+import { MessageImage } from "../../components/MessageImage";
+import { useChat } from "../../core/chat/ChatProvider";
+import { isSendKey } from "../../core/settings/preferences";
+import { t } from "../../i18n";
+import { ContextMeter } from "./ContextMeter";
+import { ModelMenu, effortLabel, normalizePickerEffort } from "./ModelMenu";
+
+const fieldSizingSupported =
+  typeof CSS !== "undefined" &&
+  typeof CSS.supports === "function" &&
+  CSS.supports("field-sizing: content");
+
+export function Composer() {
+  const chat = useChat();
+  let textarea!: HTMLTextAreaElement;
+  const modelMenu = createOverlay();
+
+  createEffect(() => {
+    void chat.input();
+    if (fieldSizingSupported || !textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 196)}px`;
+  });
+
+  const hasPayload = () => chat.input().trim().length > 0 || chat.attachments().length > 0;
+  const canSend = () => hasPayload() && !chat.composerDisabled() && !chat.attaching();
+
+  const selectedModelLabel = () => {
+    const pick = chat.selection();
+    if (!pick) return t("composer.noModel");
+    const provider = chat.boot()?.providers.find((p) => p.id === pick.providerId);
+    const spec = provider?.models.find((m) => m.id === pick.modelId);
+    return spec?.name && spec.name !== spec.id ? spec.name : pick.modelId;
+  };
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.isComposing) return;
+    // Touch keyboards never send on Enter; the Send button is the explicit action.
+    if (env.input() === "touch") return;
+    if (isSendKey(event, prefs().sendKey)) {
+      event.preventDefault();
+      if (canSend()) chat.send();
+    }
+  }
+
+  return (
+    <div class="composer-wrap">
+      <div class="composer">
+        <Show when={chat.attachments().length > 0}>
+          <div class="composer-attachments" aria-label={t("composer.attachedImages")}>
+            <For each={chat.attachments()}>
+              {(asset) => (
+                <div class="attach-thumb">
+                  <MessageImage
+                    assetId={asset.assetId}
+                    alt={t("image.attached")}
+                    variant="thumbnail"
+                  />
+                  <button
+                    type="button"
+                    class="attach-thumb-remove"
+                    aria-label={t("composer.removeImage")}
+                    title={t("composer.removeImage")}
+                    onClick={() => chat.removeAttachment(asset.assetId)}
+                  >
+                    <IconX />
+                  </button>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+
+        <textarea
+          ref={textarea}
+          class="composer-input"
+          rows={1}
+          value={chat.input()}
+          placeholder={t("composer.placeholder")}
+          aria-label={t("composer.messageLabel")}
+          onInput={(event) => chat.setInput(event.currentTarget.value)}
+          onKeyDown={onKeyDown}
+        />
+
+        <div class="composer-bar">
+          <div class="composer-left">
+            <IconButton
+              label={chat.attaching() ? t("composer.uploading") : t("composer.attachImages")}
+              icon={<IconPlus />}
+              size="sm"
+              loading={chat.attaching()}
+              disabled={chat.isRunning() || !chat.modeOk() || chat.attaching()}
+              onClick={() => void chat.attachImages()}
+            />
+
+            <button
+              type="button"
+              class="model-trigger"
+              disabled={chat.isRunning()}
+              aria-label={t("composer.chooseModel")}
+              title={chat.isRunning() ? t("composer.modelLocked") : t("composer.chooseModel")}
+              {...modelMenu.trigger}
+            >
+              <span class="model-trigger-name">{selectedModelLabel()}</span>
+              <Show when={chat.selection()}>
+                <span class="model-trigger-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span class="model-trigger-effort">
+                  {effortLabel(normalizePickerEffort(chat.selection()?.thinking))}
+                </span>
+              </Show>
+              <IconChevronDown />
+            </button>
+            <ModelMenu overlay={modelMenu} />
+          </div>
+
+          <div class="composer-right">
+            <ContextMeter />
+
+            <button
+              type="button"
+              class="send-btn"
+              data-state={chat.isRunning() ? "stop" : canSend() ? "ready" : "idle"}
+              disabled={!chat.isRunning() && !canSend()}
+              aria-label={chat.isRunning() ? t("composer.stop") : t("composer.send")}
+              title={
+                chat.isRunning()
+                  ? t("composer.stop")
+                  : canSend()
+                    ? t("composer.send")
+                    : chat.composerDisabledHint()
+              }
+              onClick={() => {
+                if (chat.isRunning()) chat.stopCurrentRun();
+                else if (canSend()) chat.send();
+              }}
+            >
+              <span class="send-icon send-icon-arrow" aria-hidden="true">
+                <IconArrowUp />
+              </span>
+              <span class="send-icon send-icon-stop" aria-hidden="true">
+                <IconSquare />
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

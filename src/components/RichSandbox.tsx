@@ -1,14 +1,7 @@
 // Rich visual blocks. The model wraps arbitrary HTML/CSS in
-// `<template data-ui-rich>` inside an `html` fence. The template is inert in
-// the host document; this component sanitizes its contents and renders them
-// in a sandboxed, script-disabled iframe. The host document never receives
-// model markup, and model-written JavaScript never runs.
-//
-// The iframe keeps `allow-same-origin` (so the host can measure its height and
-// intercept links) but not `allow-scripts`, `allow-forms` or
-// `allow-popups`. A second, stricter CSP inside the frame removes the network
-// except for images. Host design tokens are injected as CSS variables so a
-// rich block still matches the app's light theme.
+// `<template data-ui-rich>` inside an `html` fence. This component sanitizes
+// its contents and renders them in a sandboxed, script-disabled iframe with a
+// strict CSP. Host design tokens are copied in so blocks match light and dark.
 
 import { createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { t } from "../i18n";
@@ -18,42 +11,41 @@ const MAX_RICH_CHARS = 100_000;
 const MAX_HEIGHT = 2400;
 const MIN_HEIGHT = 72;
 
-/** rya roles copied into the frame; sandboxed markup styles against these. */
 const TOKENS = [
-  "--rya-color-background-body",
-  "--rya-color-background-surface",
-  "--rya-color-background-muted",
-  "--rya-color-border",
-  "--rya-color-border-emphasized",
-  "--rya-color-text-primary",
-  "--rya-color-text-secondary",
-  "--rya-color-text-accent",
-  "--rya-color-accent",
-  "--rya-color-accent-muted",
-  "--rya-color-on-accent",
-  "--rya-color-success",
-  "--rya-color-success-muted",
-  "--rya-color-border-success",
-  "--rya-color-text-success",
-  "--rya-color-warning",
-  "--rya-color-warning-muted",
-  "--rya-color-border-warning",
-  "--rya-color-text-warning",
-  "--rya-color-error",
-  "--rya-color-error-muted",
-  "--rya-color-border-error",
-  "--rya-color-text-error",
-  "--rya-font-family-body",
-  "--rya-font-family-code",
-  "--rya-space-1",
-  "--rya-space-2",
-  "--rya-space-3",
-  "--rya-space-4",
-  "--rya-space-6",
-  "--rya-space-8",
-  "--rya-space-12",
-  "--rya-radius-element",
-  "--rya-radius-container",
+  "--bg",
+  "--surface",
+  "--fill",
+  "--line",
+  "--line-strong",
+  "--text",
+  "--text-2",
+  "--text-3",
+  "--accent",
+  "--accent-text",
+  "--accent-tint",
+  "--on-accent",
+  "--success",
+  "--success-tint",
+  "--success-text",
+  "--warning",
+  "--warning-tint",
+  "--warning-text",
+  "--danger",
+  "--danger-tint",
+  "--danger-text",
+  "--font-sans",
+  "--font-mono",
+  "--s-1",
+  "--s-2",
+  "--s-3",
+  "--s-4",
+  "--s-6",
+  "--s-8",
+  "--s-12",
+  "--r-sm",
+  "--r-md",
+  "--r-lg",
+  "--r-xl",
   "--chart-single",
   "--chart-1",
   "--chart-2",
@@ -66,66 +58,52 @@ const TOKENS = [
   "--chart-other",
 ];
 
-/**
- * Legacy names generated blocks may still style against. They alias the rya
- * roles so old model-authored CSS keeps its look after the design-system
- * migration; new content should use the rya names directly.
- */
+/** Aliases for generated blocks written against earlier host token names. */
 const LEGACY_ALIASES = `
-  --bg-app: var(--rya-color-background-body);
-  --bg-surface: var(--rya-color-background-surface);
-  --bg-subtle: var(--rya-color-background-muted);
-  --bg-inset: var(--rya-color-background-muted);
-  --border-softer: var(--rya-color-border);
-  --border-soft: var(--rya-color-border);
-  --border-strong: var(--rya-color-border-emphasized);
-  --text-primary: var(--rya-color-text-primary);
-  --text-secondary: var(--rya-color-text-secondary);
-  --text-muted: var(--rya-color-text-secondary);
-  --text-faint: var(--rya-color-text-secondary);
-  --accent: var(--rya-color-accent);
-  --accent-hover: var(--rya-color-accent);
-  --accent-active: var(--rya-color-accent);
-  --accent-soft: var(--rya-color-accent-muted);
-  --accent-softer: color-mix(in srgb, var(--rya-color-accent-muted) 40%, transparent);
-  --accent-border: var(--rya-color-accent-muted);
-  --accent-ink: var(--rya-color-text-accent);
-  --on-accent: var(--rya-color-on-accent);
-  --ok: var(--rya-color-success);
-  --ok-soft: var(--rya-color-success-muted);
-  --ok-border: var(--rya-color-border-success);
-  --ok-ink: var(--rya-color-text-success);
-  --warn: var(--rya-color-text-warning);
-  --warn-soft: var(--rya-color-warning-muted);
-  --warn-border: var(--rya-color-border-warning);
-  --warn-ink: var(--rya-color-text-warning);
-  --danger: var(--rya-color-error);
-  --danger-soft: var(--rya-color-error-muted);
-  --danger-border: var(--rya-color-border-error);
-  --danger-ink: var(--rya-color-text-error);
-  --font-ui: var(--rya-font-family-body);
-  --font-mono: var(--rya-font-family-code);
-  --sp-1: var(--rya-space-1);
-  --sp-2: var(--rya-space-2);
-  --sp-3: var(--rya-space-3);
-  --sp-4: var(--rya-space-4);
-  --sp-5: var(--rya-space-6);
-  --sp-6: var(--rya-space-8);
-  --sp-7: var(--rya-space-12);
-  --r-sm: var(--rya-radius-element);
-  --r-md: var(--rya-radius-element);
-  --r-lg: var(--rya-radius-container);
-  --r-xl: var(--rya-radius-container);
+  --bg-app: var(--bg);
+  --bg-surface: var(--surface);
+  --bg-subtle: var(--fill);
+  --bg-inset: var(--fill);
+  --border-softer: var(--line);
+  --border-soft: var(--line);
+  --border-strong: var(--line-strong);
+  --text-primary: var(--text);
+  --text-secondary: var(--text-2);
+  --text-muted: var(--text-3);
+  --text-faint: var(--text-3);
+  --accent-soft: var(--accent-tint);
+  --accent-softer: color-mix(in srgb, var(--accent-tint) 40%, transparent);
+  --accent-border: var(--accent-tint);
+  --accent-ink: var(--accent-text);
+  --ok: var(--success);
+  --ok-soft: var(--success-tint);
+  --ok-border: var(--success-tint);
+  --ok-ink: var(--success-text);
+  --warn: var(--warning-text);
+  --warn-soft: var(--warning-tint);
+  --warn-border: var(--warning-tint);
+  --warn-ink: var(--warning-text);
+  --danger-soft: var(--danger-tint);
+  --danger-border: var(--danger-tint);
+  --danger-ink: var(--danger-text);
+  --font-ui: var(--font-sans);
+  --sp-1: var(--s-1);
+  --sp-2: var(--s-2);
+  --sp-3: var(--s-3);
+  --sp-4: var(--s-4);
+  --sp-5: var(--s-6);
+  --sp-6: var(--s-8);
+  --sp-7: var(--s-12);
 `;
 
 const BASE_CSS = `
   *, *::before, *::after { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: transparent; }
+  html, body { margin: 0; padding: 0; background: transparent; color-scheme: light dark; }
   body {
-    font-family: var(--rya-font-family-body);
-    font-size: 13.5px;
+    font-family: var(--font-sans);
+    font-size: 14px;
     line-height: 1.65;
-    color: var(--rya-color-text-primary);
+    color: var(--text);
     overflow-wrap: anywhere;
   }
   h1, h2, h3, h4, h5, h6 { margin: 0.8em 0 0.4em; font-weight: 600; line-height: 1.3; }
@@ -134,31 +112,32 @@ const BASE_CSS = `
   h3 { font-size: 15px; }
   p { margin: 0 0 0.65em; }
   ul, ol { margin: 0 0 0.65em; padding-left: 20px; }
-  a { color: var(--rya-color-text-accent); text-decoration: underline; text-underline-offset: 2px; }
+  a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
   img { max-width: 100%; height: auto; }
   pre {
     margin: 0 0 0.65em;
     padding: 10px 12px;
     overflow: auto;
-    border: 1px solid var(--rya-color-border);
-    border-radius: var(--rya-radius-element);
-    background: var(--rya-color-background-muted);
-    font-family: var(--rya-font-family-code);
-    font-size: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--fill);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
   }
-  code { font-family: var(--rya-font-family-code); font-size: 0.92em; }
+  code { font-family: var(--font-mono); font-size: 0.92em; }
   table { border-collapse: collapse; width: 100%; }
-  th, td { padding: 7px 9px; border-bottom: 1px solid var(--rya-color-border); text-align: left; }
-  th { color: var(--rya-color-text-secondary); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+  th, td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--text-2); font-size: 12px; font-weight: 520; }
 `;
 
 function tokenBlock(): string {
   if (typeof document === "undefined") return ":root{}";
   const styles = getComputedStyle(document.documentElement);
+  const scheme = styles.colorScheme || "light dark";
   const values = TOKENS.map((name) => `${name}: ${styles.getPropertyValue(name).trim()};`).join(
     " ",
   );
-  return `:root { ${values} ${LEGACY_ALIASES} }`;
+  return `:root { color-scheme: ${scheme}; ${values} ${LEGACY_ALIASES} }`;
 }
 
 function escapeHtml(value: string): string {
@@ -181,13 +160,13 @@ function escapeHtml(value: string): string {
 /** Parse inertly, drop active content, and return body markup. */
 export function sanitizeRichHtml(html: string, maxChars: number = MAX_RICH_CHARS): string {
   if (html.length > maxChars) return "";
-  const document = new DOMParser().parseFromString(html, "text/html");
+  const doc = new DOMParser().parseFromString(html, "text/html");
   for (const element of Array.from(
-    document.querySelectorAll("script, iframe, object, embed, link, meta, base"),
+    doc.querySelectorAll("script, iframe, object, embed, link, meta, base"),
   )) {
     element.remove();
   }
-  for (const element of Array.from(document.querySelectorAll("*"))) {
+  for (const element of Array.from(doc.querySelectorAll("*"))) {
     for (const attribute of Array.from(element.attributes)) {
       const name = attribute.name.toLowerCase();
       if (name.startsWith("on")) {
@@ -202,7 +181,7 @@ export function sanitizeRichHtml(html: string, maxChars: number = MAX_RICH_CHARS
       }
     }
   }
-  return document.body.innerHTML;
+  return doc.body.innerHTML;
 }
 
 /** Wrap sanitized body markup in the script-disabled sandbox document. */
@@ -236,7 +215,9 @@ export function RichSandbox(props: {
 }) {
   const source = createCoalesced(() => props.html, 250);
   const safe = createMemo(() => sanitizeRichHtml(source()));
-  const documentSource = createMemo(() => buildSandboxDocument(safe(), t("Generated interface")));
+  const documentSource = createMemo(() =>
+    buildSandboxDocument(safe(), t("inline.generatedInterface")),
+  );
   const [height, setHeight] = createSignal(160);
   let frame: HTMLIFrameElement | undefined;
   let frameWindow: Window | null = null;
@@ -284,7 +265,6 @@ export function RichSandbox(props: {
     frameDocument.addEventListener("click", onClick, true);
     measure();
     timer = window.setTimeout(measure, 300);
-    // Remote images may finish after the document load; measure once more.
     lateTimer = window.setTimeout(measure, 1200);
   }
 
@@ -300,7 +280,7 @@ export function RichSandbox(props: {
     <div class="inline-ui-rich-wrap">
       <div class="inline-ui-rich-bar">
         <span class="inline-ui-rich-dot" aria-hidden="true" />
-        {t("Generated interface")}
+        {t("inline.generatedInterface")}
       </div>
       <iframe
         ref={(element) => {
@@ -309,7 +289,7 @@ export function RichSandbox(props: {
         class="inline-ui-rich"
         sandbox="allow-same-origin"
         referrerpolicy="no-referrer"
-        title={props.title ?? t("Generated interface")}
+        title={props.title ?? t("inline.generatedInterface")}
         srcdoc={documentSource()}
         style={{ height: `${height()}px` }}
         onLoad={attach}

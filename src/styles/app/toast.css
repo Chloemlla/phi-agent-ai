@@ -1,6 +1,0 @@
-/* Toast region adjustments. Ark pins the region with inline styles; rya does
-   not expose offsets yet, so the one app-specific rule is the mobile top
-   offset that keeps the stack below the app bar. */
-:root[data-shell="mobile"] .rya-toast-region {
-  top: calc(var(--titlebar-h) + var(--rya-space-2)) !important;
-}

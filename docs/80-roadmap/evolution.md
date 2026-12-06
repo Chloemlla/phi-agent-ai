@@ -1,6 +1,6 @@
 # 演进路线：MVP → 成长 → 成熟
 
-> 状态：🌿 · 最后更新：2026-11-22
+> 状态：🌿 · 最后更新：2026-12-06
 > 上游：`10-architecture/overview.md` §6、`00-overview/open-questions.md`（Q3 桌面优先）
 > 方法：借鉴 `awesome-architecture/tutorial/20-演进剧本MVP到规模化.md`、`演进触发信号.md`
 
@@ -134,7 +134,7 @@
    M2.5 MVP 验收：桌面完成一次真实编码任务（读仓库→改文件→跑验证→展示）
    M3  记忆 MVP：SQLite 事实表 + BM25 + 准入 + forget/脱敏 + golden 集
    M3.5 移动技术验证（在冻结插件 ABI 之前）
-   M4  v1 服务端节点 + 同机/局域网 attach
+   M4  v1 服务端节点 + 同机/局域网 attach（已实现 2026-12-06；见 50-distributed/attach-protocol.md）
    M5  TS 插件 ABI（内嵌 QuickJS）+ 自带 CLI 逃生舱 + 插件可安装
    M6  Lead-Sidekick 单层委派 + 辅助模型角色（后续迭代；见 ADR-0013 / ADR-0014）
    M7  移动端完整体验

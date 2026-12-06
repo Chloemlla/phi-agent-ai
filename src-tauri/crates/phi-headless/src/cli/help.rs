@@ -11,6 +11,23 @@ Commands:
   run --message TEXT [--session ID] [--provider ID]
       [--model ID] [--thinking off|low|medium|high|xhigh|max]
       [--approval deny|allow|prompt] [--no-stream] [--title TEXT]
+  serve [--listen ADDR] [--lan] [--public-addr HOST[:PORT]]...
+      [--pairing-label NAME] [--pairing-role control|view] [--pairing-ttl-secs N]
+  attach pair (--link LINK | LINK) [--name NAME]  attach servers
+  attach invite [--label NAME] [--role control|view] [--ttl-secs N]
+  attach devices [--server NAME]
+  attach revoke <device-id> [--server NAME]
+  attach pairings [--server NAME]
+  attach cancel-pairing <pairing-id> [--server NAME]
+  attach bootstrap [--server NAME]
+  attach sessions [--server NAME]
+  attach show <session-id> [--server NAME]
+  attach create [--title TEXT] [--server NAME]
+  attach send <session-id> --message TEXT [--provider ID] [--model ID]
+      [--thinking LEVEL] [--server NAME]
+  attach approve <id> --allow|--deny [--note TEXT] [--server NAME]
+  attach cancel <run-id> [--server NAME]
+  attach watch <session-id> [--cursor N] [--once] [--server NAME]
   sessions list
   sessions show <id>
   sessions delete <id>
@@ -75,6 +92,12 @@ Global options:
   --lang LANG       en or zh-CN (default $PHI_LANG, then saved setting)
   --quiet           suppress per-event JSON lines on stdout
   --json            accepted; stdout is already JSONL
+
+attach: --data-dir is this client's identity and pin store. `attach invite`
+runs on the server machine and reads --data-dir as the running node's data
+directory. `pair --name` labels the server in this client's list; the device
+name shown on the server comes from the invite label or the host name.
+Every attach connection is TLS with a pinned node certificate.
 
 stdout: one JSON object per line (events, model deltas, final result)
 stderr: logs and human summaries

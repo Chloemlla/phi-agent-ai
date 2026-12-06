@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>phi-agent visual harness</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      window.__visualErrors = [];
+      addEventListener("error", (event) =>
+        window.__visualErrors.push(String(event.message || event.error)),
+      );
+      addEventListener("unhandledrejection", (event) =>
+        window.__visualErrors.push(String(event.reason)),
+      );
+    </script>
+    <script type="module" src="./harness.tsx"></script>
+  </body>
+</html>

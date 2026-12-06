@@ -7,6 +7,7 @@ use phi_contracts::memory::{ForgetSelector, MemoryAddRequest, MemoryListFilter, 
 use phi_contracts::provider::{Gateway, ProviderInput};
 use phi_i18n as i18n;
 
+mod attach;
 mod common;
 mod decision;
 mod help;
@@ -18,6 +19,7 @@ mod run;
 mod sessions;
 mod status;
 
+pub(crate) use attach::{AttachArgs, ServeArgs};
 pub(crate) use help::print_help;
 
 #[derive(Clone, Copy, Debug)]
@@ -66,6 +68,8 @@ pub(crate) struct RunArgs {
 
 pub(crate) enum Command {
     Run(RunArgs),
+    Serve(attach::ServeArgs),
+    Attach(attach::AttachArgs),
     SessionsList,
     SessionsShow(String),
     SessionsDelete(String),
@@ -255,6 +259,8 @@ pub(crate) fn parse_cli(raw: Vec<String>) -> Result<(GlobalOptions, Command), St
     let rest = &remaining[1..];
     let command = match command.as_str() {
         "run" => Command::Run(run::parse_run(rest)?),
+        "serve" => Command::Serve(attach::parse_serve(rest)?),
+        "attach" => Command::Attach(attach::parse_attach(rest)?),
         "sessions" => sessions::parse_sessions(rest)?,
         "agents" => sessions::parse_agents(rest)?,
         "image" => image::parse_image(rest)?,

@@ -1,7 +1,7 @@
 # phi-agent 设计文档集
 
 > 本地优先、多端协同的 Agent 客户端 —— 架构与设计文档
-> 版本：v0.1（草稿，持续迭代） · 最后更新：2026-12-04
+> 版本：v0.1（草稿，持续迭代） · 最后更新：2026-12-06
 
 ---
 
@@ -78,15 +78,14 @@ docs/
 ├── 50-distributed/
 │   ├── local-first.md               # 本地优先的数据与状态
 │   ├── topology-and-sync.md         # 多端拓扑、协同、同步
+│   ├── attach-protocol.md           # Attach v1：服务端节点、配对与命令/事件线协议
 │   └── handoff.md                   # 任务换端继续（预留 R1）
 ├── 60-frontend/
 │   ├── multi-frontend.md            # 多端前端与 UI 扩展
-│   └── form-factor-refactor-plan.md # 形态自适应重构与清理计划（2026-12-02）
+│   └── ui-v2-design.md              # UI v2 设计与实现记录（2026-12-04）
 ├── 70-quality/
-│   ├── quality-attributes.md        # 质量属性与取舍
-│   ├── evaluation.md                # 评测进 CI
-│   ├── frontend-review-2026-11-22.md # UI/UX 与前端工程审查；安全文案/焦点/状态
-│   └── backend-review-2026-11-22.md  # 后端架构/工程质量审查与收口顺序
+│   ├── frontend-review-2026-12-06.md # src 全量静态审查；25 项问题、保留项与整改顺序
+│   └── frontend-cleanup-2026-12-06.md # 对应清理、有界渲染规则与验证记录
 ├── 80-roadmap/
 │   ├── evolution.md                 # MVP → v1 → 后续迭代（交付边界）
 │   └── scope-additions.md           # 范围增补记录（原设计之外新增的能力）
@@ -134,14 +133,13 @@ docs/
 | `40-runtime/policy-and-approval.md` | 🌿 | 策略/审批/辅助模型 |
 | `50-distributed/local-first.md` | 🌿 | 本地事实源/离线/单写者 |
 | `50-distributed/topology-and-sync.md` | 🌿 | 对等节点/传输/attach |
+| [50-distributed/attach-protocol.md](50-distributed/attach-protocol.md) | 🌿 | Attach v1 线协议：TLS、Ed25519 配对、设备吊销、命令幂等与续传（2026-12-06） |
 | `50-distributed/handoff.md` | 🌿 | 换端（预留 R1） |
 | `60-frontend/multi-frontend.md` | 🌿 | 外壳/区域/响应式/离线 UX |
-| `60-frontend/form-factor-refactor-plan.md` | 🌿 | 双壳/单核/三信号重构、死代码清理与 i18n 设计（2026-12-02） |
+| [60-frontend/ui-v2-design.md](60-frontend/ui-v2-design.md) | 🌿 | UI v2 设计与实现记录：导航模型、双 frame、设置 IA、动效（2026-12-04） |
 | `design/SPEC.md` | 🌿 | 桌面 UI 视觉规格：tokens/布局/风险分级/动效 |
-| `70-quality/quality-attributes.md` | 🌿 | 质量属性场景与取舍 |
-| `70-quality/evaluation.md` | 🌿 | 评测进 CI |
-| `70-quality/frontend-review-2026-11-22.md` | 🌿 | UI/UX 与前端工程审查；安全文案、焦点、运行状态、设置一致性 |
-| `70-quality/backend-review-2026-11-22.md` | 🌿 | 后端架构/工程质量审查；高风险缺陷与收口顺序 |
+| [70-quality/frontend-review-2026-12-06.md](70-quality/frontend-review-2026-12-06.md) | 🌿 | src 全量静态审查：25 项问题、保留的复杂度与后续顺序 |
+| [70-quality/frontend-cleanup-2026-12-06.md](70-quality/frontend-cleanup-2026-12-06.md) | 🌿 | 对应清理：死代码、目录合并、i18n 稳定键重做、视觉基线、回归覆盖与有界渲染规则；106 项测试 |
 | `80-roadmap/evolution.md` | 🌿 | 交付边界与里程碑（MVP/v1/后续） |
 | `80-roadmap/scope-additions.md` | 🌿 | 范围增补记录（原设计之外新增/移除的能力与原因） |
 | `adr/0001`–`adr/0017` | 🌳 | 十七条关键决策（0012–0017 已接受；0008 被 0012 取代，0016 部分被 0017 取代） |

@@ -41,6 +41,7 @@ pub fn run() {
             api::send_message,
             api::add_image_attachment,
             api::image_asset_data_url,
+            api::export_image_asset,
             api::read_artifact,
             api::artifact_absolute_path,
             api::approve,

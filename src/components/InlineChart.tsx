@@ -3,7 +3,7 @@
 // names the series and the first column supplies the category labels, so the
 // block has a readable fallback for assistive technology.
 
-import { For, Show } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import { t } from "../i18n";
 
 const SERIES_SLOTS = 8;
@@ -51,10 +51,10 @@ function parseNumber(text: string): number | null {
 export function readChartTable(table: Element): ChartTableData | null {
   const headerCells = Array.from(table.querySelectorAll("thead tr:first-child > th"));
   const headerNames = headerCells.map(cellText);
-  if (headerNames.length < 2) return null;
+  if (headerNames.length < 2 || headerNames.length > SERIES_SLOTS + 1) return null;
   const seriesNames = headerNames.slice(1);
   const rows = Array.from(table.querySelectorAll("tbody tr"));
-  if (rows.length === 0) return null;
+  if (rows.length === 0 || rows.length * seriesNames.length > 400) return null;
 
   const labels: string[] = [];
   const values: number[][] = seriesNames.map(() => []);
@@ -65,7 +65,9 @@ export function readChartTable(table: Element): ChartTableData | null {
     if (cells.length < 2) continue;
     labels.push(cellText(cells[0]));
     for (let index = 0; index < seriesNames.length; index += 1) {
-      values[index].push(parseNumber(cellText(cells[index + 1])) ?? 0);
+      const value = parseNumber(cellText(cells[index + 1]));
+      if (value === null) return null;
+      values[index].push(value);
     }
   }
   if (labels.length === 0) return null;
@@ -76,7 +78,7 @@ export function readChartTable(table: Element): ChartTableData | null {
   const type = table.getAttribute("data-type");
   return {
     kind: type === "line" ? "line" : type === "area" ? "area" : "bar",
-    labelHeader: headerNames[0] || t("Label"),
+    labelHeader: headerNames[0] || t("chart.label"),
     labels,
     series: seriesNames.map((name, index) => ({
       name,
@@ -104,16 +106,16 @@ export function InlineChart(props: { data: ChartTableData }) {
   const top = 14;
   const left = 8;
   const plotWidth = WIDTH - left * 2;
-  const plotHeight = data().height - top - 26;
+  const plotHeight = () => data().height - top - 26;
 
   // Bars always start at zero. Lines and areas use the data range so a small
   // change does not collapse into a flat line at the top of the plot.
-  const bounds = () => {
+  const bounds = createMemo(() => {
     const values = data()
       .values.flat()
       .filter((value) => Number.isFinite(value));
     if (data().kind === "bar") {
-      return { low: 0, high: Math.max(1, ...values, 0) * 1.05 };
+      return { low: Math.min(0, ...values) * 1.05, high: Math.max(1, ...values) * 1.05 };
     }
     if (values.length === 0) return { low: 0, high: 1 };
     let low = Math.min(...values);
@@ -122,15 +124,15 @@ export function InlineChart(props: { data: ChartTableData }) {
     low -= pad;
     high += pad;
     return { low, high };
-  };
+  });
 
   const yFor = (value: number) => {
     const { low, high } = bounds();
     const span = high - low || 1;
-    return top + plotHeight - ((value - low) / span) * plotHeight;
+    return top + plotHeight() - ((value - low) / span) * plotHeight();
   };
 
-  const barRects = () => {
+  const barRects = createMemo(() => {
     const labels = data().labels;
     const series = data().series;
     if (labels.length === 0 || series.length === 0) return [];
@@ -151,12 +153,12 @@ export function InlineChart(props: { data: ChartTableData }) {
       const groupLeft = left + rowIndex * slot + slot * 0.15;
       series.forEach((line, lineIndex) => {
         const value = data().values[lineIndex]?.[rowIndex] ?? 0;
-        const y = yFor(Math.max(0, value));
+        const y = yFor(value);
         rects.push({
           x: groupLeft + lineIndex * barWidth,
-          y,
+          y: Math.min(y, baseline),
           width: barWidth * 0.9,
-          height: Math.max(0, baseline - y),
+          height: Math.abs(baseline - y),
           fill: line.color,
           label,
           name: line.name,
@@ -165,9 +167,9 @@ export function InlineChart(props: { data: ChartTableData }) {
       });
     });
     return rects;
-  };
+  });
 
-  const linePoints = () => {
+  const linePoints = createMemo(() => {
     const count = data().labels.length;
     return data().series.map((line, lineIndex) => {
       const points = (data().values[lineIndex] ?? []).slice(0, count).map((value, index) => {
@@ -176,14 +178,14 @@ export function InlineChart(props: { data: ChartTableData }) {
       });
       return { name: line.name, color: line.color, points };
     });
-  };
+  });
 
   const labelTexts = () => {
     const labels = data().labels;
     const slot = labels.length > 0 ? plotWidth / labels.length : plotWidth;
     return labels.map((label, index) => ({
       x: left + index * slot + slot / 2,
-      y: top + plotHeight + 18,
+      y: top + plotHeight() + 18,
       text: truncate(label, 14),
     }));
   };
@@ -200,18 +202,18 @@ export function InlineChart(props: { data: ChartTableData }) {
           {(fraction) => (
             <line
               x1={left}
-              y1={top + plotHeight * (1 - fraction)}
+              y1={top + plotHeight() * (1 - fraction)}
               x2={WIDTH - left}
-              y2={top + plotHeight * (1 - fraction)}
+              y2={top + plotHeight() * (1 - fraction)}
               class="chart-grid"
             />
           )}
         </For>
         <line
           x1={left}
-          y1={top + plotHeight}
+          y1={top + plotHeight()}
           x2={WIDTH - left}
-          y2={top + plotHeight}
+          y2={top + plotHeight()}
           class="chart-baseline"
         />
         <text x={left} y={top + 8} class="chart-axis-label">
@@ -254,9 +256,9 @@ export function InlineChart(props: { data: ChartTableData }) {
             {(line) => (
               <polygon
                 points={[
-                  `${left},${top + plotHeight}`,
+                  `${left},${top + plotHeight()}`,
                   ...line.points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`),
-                  `${WIDTH - left},${top + plotHeight}`,
+                  `${WIDTH - left},${top + plotHeight()}`,
                 ].join(" ")}
                 fill={line.color}
                 fill-opacity="0.14"

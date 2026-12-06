@@ -11,7 +11,8 @@
 > rya-ui 仓库的 `docs/design-charter.md` 与 `packages/styles/tokens.css`）。
 > 下文的令牌表与组件尺寸是迁移前的记录；与 rya 冲突时以 rya 为准。本文继续
 > 约束 rya 未覆盖的产品语义：风险分级的审批视觉、会话流排版、壳层结构。
-> 色彩角色、字号、圆角、阴影与动效请直接引用 `--rya-*` 角色，不要在此新增
+> 色彩角色、字号、圆角、阴影与动效请直接引用 rya 的角色令牌（`--bg`、
+> `--surface`、`--text`、`--line`、`--s-*`、`--r-*` 等），不要在此新增
 > 平行令牌。
 
 ---
@@ -104,7 +105,7 @@
 
 - rya-ui 的语义令牌以 `light-dark()` 成对定义，深浅两套颜色是同一套角色，不是两套样式表。
 - 主题在 **设置 → 通用 → 外观** 选择：跟随系统 / 浅色 / 深色；解析后的模式写到 `<html data-theme="light" | "dark">`，由 rya 的 `[data-theme]` 规则切换 `color-scheme`。
-- 应用 CSS 只引用 `--rya-*` 角色；唯一例外是图表色板（`src/styles/theme.css`），深色版单独提亮并校验对比度（每个系列对深色图表底 ≥ 5:1）。
+- 应用 CSS 只引用 rya 的角色令牌；唯一例外是图表色板（`src/styles/base.css`），深色版单独提亮并校验对比度（每个系列对深色图表底 ≥ 5:1）。
 - 首帧由本地缓存决定，随后以节点保存的偏好为准；原生窗口背景同步切换，避免启动闪白。禁止硬编码 hex 的规则仍然有效。
 
 ---
@@ -436,20 +437,20 @@ phi-agent 离线可用，**三个字体都必须作为 webfont 打包进应用�
 
 | 规格 | 代码位置 |
 |---|---|
-| Design tokens | `@rya-ui/styles`（主令牌）+ `src/styles/theme.css`（应用专属：图表色板、CJK 行距、标题栏高度） |
+| Design tokens | `@rya-ui/styles`（四轴令牌：`data-theme` / `data-input` / `data-frame` / `data-motion`）+ `src/styles/base.css`（应用专属图表色板与崩溃屏） |
 | 字体资产 | `src/index.tsx` 的 `@fontsource` 导入（Figtree + Maple Mono；中文走系统 UI 字体） |
-| 组件 | `src/components/Conversation.tsx`（正文流/活动行）、`Sidebar.tsx`（会话列表）、`Composer.tsx`（输入与上下文圆环）、`SideScrollbar.tsx`（自绘滚动条）、`RichHtml.tsx`（内联界面白名单与交互）、`uiExpression.ts`（表达式） |
-| 浮层与交互原语 | `@rya-ui/solid`（Button、Select、Menu、Dialog、AlertDialog、Tooltip、Toaster、Switch 等） |
-| 工具活动分类 | `src/components/toolActivity.ts`（read/search/list 的展示分类，不是安全边界） |
-| 上下文面板 | `src/components/ContextMeter.tsx` + `src/styles/app/context-meter.css` |
+| 组件 | `src/scenes/chat/*`（Transcript / ActivityGroup / Composer / ChatTopBar / ContextMeter / ModelMenu / ArtifactView）、`src/scenes/sessions/SessionList.tsx`、`src/components/RichHtml.tsx`（内联界面白名单与交互）、`uiExpression.ts`（表达式） |
+| 浮层与交互原语 | `@rya-ui/solid`（Button、Segmented、Menu、Overlay、Sheet、confirmDialog、toast、ToastHost、ConfirmHost 等） |
+| 工具活动分类 | `src/scenes/chat/ActivityGroup.tsx`（工具名计数摘要，不是安全边界） |
+| 上下文面板 | `src/scenes/chat/ContextMeter.tsx` + `src/styles/chat.css` |
 | 图表 | `src/components/InlineChart.tsx`（表格 → SVG，bar/line/area） |
-| 动效 | `src/styles/app/motion.css` keyframes + 工具类 |
-| 自绘标题栏 / 壳层 | `src-tauri/tauri.conf.json` frameless + `src/shells/DesktopShell.tsx` / `MobileShell.tsx` |
-| 模型 / 思考选择 | `src/components/ModelPicker.tsx`（悬浮子菜单，触摸内联展开） |
-| 通知 | `src/ui/notifications.tsx` + `@rya-ui/solid` `Toaster` |
+| 动效 | `@rya-ui/styles` 动效令牌 + `<html data-motion>`（`src/app/env.ts`）；frame 关键帧在 `src/styles/frames.css`，消息动画在 `src/styles/chat.css` |
+| 自绘标题栏 / 壳层 | `src-tauri/tauri.conf.json` frameless + `src/frames/WindowChrome.tsx`；frame 投影在 `src/frames/SplitFrame.tsx` / `StackFrame.tsx` |
+| 模型 / 思考选择 | `src/scenes/chat/ModelMenu.tsx`（桌面浮层、触摸底部 sheet，由 `createOverlay` 决定） |
+| 通知 | `@rya-ui/solid` 的 `toast` + `ToastHost`，挂载于 `src/app/App.tsx` |
 | Markdown | `src/components/Markdown.tsx`（安全 JSX，不注入 HTML；`html` 围栏交给 `RichHtml`） |
-| 响应式 / 安全区 | `src/styles/app/responsive.css` + `src/styles/app/mobile.css` + `env(safe-area-inset-*)` |
-| 深色模式 | rya 的 `light-dark()` 令牌 + `<html data-theme>`；偏好由节点保存，`src/ui/theme.ts` 应用 |
+| 响应式 / 安全区 | `src/styles/frames.css` + `src/styles/chat.css` + `src/styles/settings.css`，使用 rya 的 `--safe-top` / `--safe-bottom` 令牌 |
+| 深色模式 | rya 的 `light-dark()` 令牌 + `<html data-theme>`；偏好由节点保存，`src/app/env.ts` 应用，`src/app/prefs.ts` 缓存 |
 | 设置信息架构 | `src/core/settings/schema.ts`（偏好 / 模型 / 数据三组） |
 
 ---

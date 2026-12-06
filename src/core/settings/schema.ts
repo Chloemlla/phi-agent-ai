@@ -1,111 +1,104 @@
-// Settings information architecture. This module is UI-free: the desktop rail
-// and the mobile drill-down list both render this schema, and the scope field
-// decides which sections a shell may show at all.
+// Settings information architecture (UI v2): four sections grouped into three
+// sidebar categories, plus metadata for the five model roles.
+//
+// Titles and descriptions are message ids, never raw copy: the UI renders them
+// through `t()`, so translating or renaming copy never touches this file.
 
-export type SettingsScope = "desktop" | "mobile";
-export type SettingsSectionId =
-  | "general"
-  | "providers"
-  | "image-gateway"
-  | "image"
-  | "decision-gateway"
-  | "decision"
-  | "auxiliary"
-  | "memory";
+import type { Pool, RoleId, SectionId } from "../../app/nav";
+import type { Gateway } from "../../bridge";
+import type { MessageKey } from "../../i18n";
+
 export type SettingsGroupId = "preferences" | "models" | "data";
 
 export interface SettingsSectionSpec {
-  id: SettingsSectionId;
+  id: SectionId;
   group: SettingsGroupId;
-  label: string;
-  description: string;
-  /** Sections apply to both shells unless a future feature is end-specific. */
-  scope: "all" | SettingsScope;
+  title: MessageKey;
+  description: MessageKey;
 }
 
 export interface SettingsGroupSpec {
   id: SettingsGroupId;
-  label: string;
+  label: MessageKey;
 }
 
 export const SETTINGS_GROUPS: readonly SettingsGroupSpec[] = [
-  { id: "preferences", label: "Preferences" },
-  { id: "models", label: "Models" },
-  { id: "data", label: "Data" },
+  { id: "preferences", label: "settings.group.preferences" },
+  { id: "models", label: "settings.group.models" },
+  { id: "data", label: "settings.group.data" },
 ];
 
 export const SETTINGS_SECTIONS: readonly SettingsSectionSpec[] = [
   {
     id: "general",
     group: "preferences",
-    label: "General",
-    description: "Workspace, appearance, language and chat input.",
-    scope: "all",
+    title: "settings.generalTitle",
+    description: "settings.generalDescription",
   },
   {
     id: "providers",
     group: "models",
-    label: "Model providers",
-    description: "Endpoints, credentials and the models each provider offers.",
-    scope: "all",
+    title: "providers.title",
+    description: "providers.description",
   },
   {
-    id: "image-gateway",
+    id: "roles",
     group: "models",
-    label: "Image gateway",
-    description:
-      "Endpoints and models available to image generation. Providers here are separate from the chat gateway.",
-    scope: "all",
-  },
-  {
-    id: "image",
-    group: "models",
-    label: "Image generation",
-    description: "Let the agent generate images with a model you choose.",
-    scope: "all",
-  },
-  {
-    id: "decision-gateway",
-    group: "models",
-    label: "Decision gateway",
-    description:
-      "Endpoints and models available to the decision model. Providers here are separate from the chat gateway.",
-    scope: "all",
-  },
-  {
-    id: "decision",
-    group: "models",
-    label: "Decision model",
-    description: "Typed judgments for approval triage and long tool output.",
-    scope: "all",
-  },
-  {
-    id: "auxiliary",
-    group: "models",
-    label: "Auxiliary models",
-    description: "Small model calls for titles, memory upkeep and summaries.",
-    scope: "all",
+    title: "roles.title",
+    description: "roles.description",
   },
   {
     id: "memory",
     group: "data",
-    label: "Memory",
-    description: "Inspect, search and prune what the agent remembers.",
-    scope: "all",
+    title: "memory.title",
+    description: "memory.description",
   },
 ];
 
-export function settingsSectionsFor(scope: SettingsScope): SettingsSectionSpec[] {
-  return SETTINGS_SECTIONS.filter((section) => section.scope === "all" || section.scope === scope);
+export function poolToGateway(pool: Pool): Gateway {
+  return pool === "chat" ? "main" : pool;
 }
 
-export function settingsGroupsFor(scope: SettingsScope): SettingsGroupSpec[] {
-  const visible = new Set(settingsSectionsFor(scope).map((section) => section.group));
-  return SETTINGS_GROUPS.filter((group) => visible.has(group.id));
+export interface RoleSpec {
+  id: RoleId;
+  pool: Pool;
+  title: MessageKey;
+  description: MessageKey;
 }
 
-export function settingsSection(id: SettingsSectionId): SettingsSectionSpec {
-  const found = SETTINGS_SECTIONS.find((section) => section.id === id);
-  if (!found) throw new Error(`Unknown settings section: ${id}`);
-  return found;
+export const ROLE_SPECS: readonly RoleSpec[] = [
+  {
+    id: "image",
+    pool: "image",
+    title: "roles.spec.image.title",
+    description: "roles.spec.image.description",
+  },
+  {
+    id: "decision",
+    pool: "decision",
+    title: "roles.spec.decision.title",
+    description: "roles.spec.decision.description",
+  },
+  {
+    id: "session_title",
+    pool: "chat",
+    title: "roles.spec.sessionTitle.title",
+    description: "roles.spec.sessionTitle.description",
+  },
+  {
+    id: "memory_maintenance",
+    pool: "chat",
+    title: "roles.spec.memory.title",
+    description: "roles.spec.memory.description",
+  },
+  {
+    id: "summarizer",
+    pool: "chat",
+    title: "roles.spec.summarizer.title",
+    description: "roles.spec.summarizer.description",
+  },
+];
+
+export function roleSpec(id: RoleId): RoleSpec {
+  return ROLE_SPECS.find((spec) => spec.id === id) ?? ROLE_SPECS[0];
 }

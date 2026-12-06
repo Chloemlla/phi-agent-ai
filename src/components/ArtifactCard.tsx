@@ -1,20 +1,20 @@
-// Artifact card in the transcript flow. Built from the tool result of
-// `artifact_publish`: text, Markdown and HTML artifacts open in the side
-// panel; every other file reveals its folder in the OS file manager.
+// Compact artifact attachment card in the chat transcript. Built from the
+// tool result of `artifact_publish`: text, Markdown and HTML artifacts open
+// in the viewer panel; other file types reveal their folder.
 
+import { Spinner } from "@rya-ui/solid";
 import { Show, createMemo } from "solid-js";
-import { Button, Spinner } from "@rya-ui/solid";
 import { t } from "../i18n";
 import type { ArtifactSummary } from "../types";
-import type { ToolResultInfo } from "./activity";
 import {
   artifactKindLabel,
   artifactNameFromPath,
   artifactState,
   formatFileSize,
   isPreviewable,
+  type ToolResultInfo,
 } from "./artifact";
-import { IconFile, IconFileText, IconFolderOpen } from "./Icons";
+import { IconAlert, IconChevronRight, IconFile, IconFileText, IconFolderOpen } from "./Icons";
 
 type ArtifactRow = { toolUseId: string; input: unknown };
 
@@ -28,6 +28,7 @@ export function ArtifactCard(props: {
   row: ArtifactRow;
   result: () => ToolResultInfo | undefined;
   runActive: () => boolean;
+  isOpen?: boolean;
   onOpen?: (summary: ArtifactSummary) => void;
   onReveal?: (path: string) => void;
 }) {
@@ -38,7 +39,7 @@ export function ArtifactCard(props: {
   });
   const pendingName = () => {
     const path = inputPath(props.row.input);
-    return path ? artifactNameFromPath(path) : t("Artifact");
+    return path ? artifactNameFromPath(path) : t("artifact.label");
   };
   const previewable = () => {
     const value = summary();
@@ -47,17 +48,17 @@ export function ArtifactCard(props: {
   const title = () => {
     const value = summary();
     if (value) return value.title;
-    if (state().status === "error") return t("Artifact publishing failed");
+    if (state().status === "error") return t("artifact.publishFailed");
     return pendingName();
   };
   const meta = () => {
     const value = summary();
     if (value) {
-      return `${artifactKindLabel(value.kind)} · ${formatFileSize(value.bytes)} · ${value.path}`;
+      return `${artifactKindLabel(value.kind)} · ${formatFileSize(value.bytes)}`;
     }
-    if (state().status === "pending") return t("Publishing…");
+    if (state().status === "pending") return t("artifact.publishing");
     const path = inputPath(props.row.input);
-    return path || t("Artifact");
+    return path || t("artifact.label");
   };
   const errorMessage = () => {
     const value = state();
@@ -67,61 +68,73 @@ export function ArtifactCard(props: {
   function act() {
     const value = summary();
     if (!value) return;
-    if (isPreviewable(value)) {
-      props.onOpen?.(value);
-    } else {
-      props.onReveal?.(value.path);
-    }
+    if (isPreviewable(value)) props.onOpen?.(value);
+    else props.onReveal?.(value.path);
   }
 
   return (
-    <div class="message message--assistant">
-      <span class="message-dot static" aria-hidden="true" />
-      <div class="message-body">
+    <Show
+      when={summary()}
+      fallback={
         <div
-          classList={{
-            "artifact-card": true,
-            "artifact-card--error": state().status === "error",
-          }}
+          class="artifact-card artifact-card--static"
+          data-error={state().status === "error" || undefined}
           role="group"
-          aria-label={t("Artifact")}
+          aria-label={t("artifact.label")}
         >
-          <span class="artifact-card-icon" aria-hidden="true">
-            <Show
-              when={state().status === "pending"}
-              fallback={
-                <Show when={previewable()} fallback={<IconFile size={18} />}>
-                  <IconFileText size={18} />
-                </Show>
-              }
-            >
-              <Spinner size="md" />
+          <span class="artifact-tile" aria-hidden="true">
+            <Show when={state().status === "pending"} fallback={<IconAlert />}>
+              <Spinner />
             </Show>
           </span>
-          <div class="artifact-card-main">
-            <div class="artifact-card-title" title={title()}>
+          <span class="artifact-copy">
+            <span class="artifact-title" title={title()}>
               {title()}
-            </div>
-            <div class="artifact-card-meta" title={meta()}>
+            </span>
+            <span class="artifact-meta" title={meta()}>
               {meta()}
-            </div>
-            <Show when={summary()?.description}>
-              <p class="artifact-card-desc">{summary()?.description}</p>
-            </Show>
+            </span>
             <Show when={state().status === "error"}>
-              <p class="artifact-card-error">{errorMessage()}</p>
+              <span class="artifact-error">{errorMessage()}</span>
             </Show>
-          </div>
-          <Show when={summary()}>
-            <Button variant="secondary" class="artifact-card-action" onClick={act}>
-              <Show when={previewable()} fallback={<IconFolderOpen size={13} />}>
-                <IconFileText size={13} />
-              </Show>
-              {previewable() ? t("Open") : t("Open folder")}
-            </Button>
-          </Show>
+          </span>
         </div>
-      </div>
-    </div>
+      }
+    >
+      {(item) => (
+        <button
+          type="button"
+          class="artifact-card"
+          data-open={props.isOpen || undefined}
+          onClick={act}
+        >
+          <span class="artifact-tile" aria-hidden="true">
+            <Show when={previewable()} fallback={<IconFile />}>
+              <IconFileText />
+            </Show>
+          </span>
+          <span class="artifact-copy">
+            <span class="artifact-title" title={item().title}>
+              {item().title}
+            </span>
+            <span class="artifact-meta" title={item().path}>
+              {meta()}
+            </span>
+            <Show when={item().description}>
+              <span class="artifact-desc">{item().description}</span>
+            </Show>
+          </span>
+          <span class="artifact-open">
+            <Show when={previewable()} fallback={<IconFolderOpen />}>
+              <span>{t("common.open")}</span>
+              <IconChevronRight />
+            </Show>
+            <Show when={!previewable()}>
+              <span>{t("common.openFolder")}</span>
+            </Show>
+          </span>
+        </button>
+      )}
+    </Show>
   );
 }

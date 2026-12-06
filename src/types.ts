@@ -5,11 +5,8 @@
 import type {
   ContentBlock,
   MessageView,
-  ModelSpec as GeneratedModelSpec,
   PendingApprovalView as GeneratedPendingApprovalView,
-  ProviderView as GeneratedProviderView,
   RunView,
-  SourceTrust,
   ThinkingEffort,
 } from "./generated";
 
@@ -29,6 +26,7 @@ export type {
   MemoryStats,
   ModelStatus,
   ModelStreamEvent,
+  ProviderView,
   SendResult,
   SessionDetail,
   SessionSummary,
@@ -62,26 +60,7 @@ export type ModelSelection = {
   thinking: ThinkingLevel;
 };
 
-/**
- * The subset of a provider's model spec the chat shell needs. The generated
- * `ModelSpec` is assignable to this; the composer may also synthesize a row
- * from an id alone.
- */
-export type ModelSpec = Pick<GeneratedModelSpec, "id" | "name" | "enabled"> & {
-  tags?: string[];
-};
-
-/**
- * The subset of a provider view exposed to the chat shell. The generated
- * `ProviderView` is assignable to this.
- */
-export type ProviderView = Pick<GeneratedProviderView, "id" | "name" | "model"> & {
-  models: ModelSpec[];
-  active?: boolean;
-};
-
 export type Block = ContentBlock;
 export type Message = MessageView;
 export type Run = RunView;
 export type PendingApproval = GeneratedPendingApprovalView;
-export type MemoryTrust = SourceTrust;

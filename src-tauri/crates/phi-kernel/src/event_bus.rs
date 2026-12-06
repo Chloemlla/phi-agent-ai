@@ -142,6 +142,42 @@ impl EventBus {
         Ok(record)
     }
 
+    /// Latest durable sequence number. Attach subscribers read it before
+    /// replaying a journal slice to establish a high-water mark: every record
+    /// at or below it is already durable, so replay and live delivery can be
+    /// joined without losing an event.
+    pub fn current_seq(&self) -> u64 {
+        self.seq.load(Ordering::SeqCst)
+    }
+
+    /// Durable records with `seq > after`, in journal order. The torn-tail
+    /// tolerance matches [`EventBus::restore`]: a crash artifact at the end is
+    /// skipped loudly, mid-file corruption is an error.
+    pub fn records_since(&self, after: u64) -> Result<Vec<EventRecord>, String> {
+        let lines = self.journal.read_all()?;
+        let total = lines.len();
+        let mut records = Vec::new();
+        for (index, line) in lines.into_iter().enumerate() {
+            match serde_json::from_str::<EventRecord>(&line) {
+                Ok(record) => {
+                    if record.seq > after {
+                        records.push(record);
+                    }
+                }
+                Err(e) if index + 1 == total => {
+                    self.log.warn(&format!(
+                        "skipping unreadable journal tail (line {}): {e}",
+                        index + 1
+                    ));
+                }
+                Err(e) => {
+                    return Err(format!("journal line {} is unreadable: {e}", index + 1));
+                }
+            }
+        }
+        Ok(records)
+    }
+
     /// Re-read the journal and seed seq/aggregate versions. Returns the parsed
     /// records in journal order. Must be called before subscribing projections.
     pub fn restore(&self) -> Result<Vec<EventRecord>, String> {
@@ -313,5 +349,38 @@ mod tests {
         let bus = bus(journal);
         let error = bus.restore().unwrap_err();
         assert!(error.contains("newer schema"), "{error}");
+    }
+
+    #[test]
+    fn records_since_returns_only_later_durable_records() {
+        let journal = Arc::new(MemJournal {
+            lines: Mutex::new(vec![
+                record_line(1, 1),
+                record_line(2, 2),
+                record_line(3, 3),
+            ]),
+            fail_next: AtomicBool::new(false),
+        });
+        let bus = bus(journal);
+        bus.restore().unwrap();
+        assert_eq!(bus.current_seq(), 3);
+
+        let records = bus.records_since(1).unwrap();
+        assert_eq!(
+            records.iter().map(|record| record.seq).collect::<Vec<_>>(),
+            vec![2, 3]
+        );
+        assert!(bus.records_since(3).unwrap().is_empty());
+    }
+
+    #[test]
+    fn records_since_tolerates_a_torn_tail() {
+        let journal = Arc::new(MemJournal {
+            lines: Mutex::new(vec![record_line(1, 1), "{not json".to_string()]),
+            fail_next: AtomicBool::new(false),
+        });
+        let bus = bus(journal);
+        let records = bus.records_since(0).unwrap();
+        assert_eq!(records.len(), 1);
     }
 }

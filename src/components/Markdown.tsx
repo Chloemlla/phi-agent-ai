@@ -1,15 +1,20 @@
-// Safe Markdown renderer. Every block is built as Solid JSX; raw HTML in the
-// model output is never injected. The parser is intentionally small and
-// streaming-friendly: an unterminated fence keeps rendering as code. Fenced
-// `html` blocks and top-level HTML blocks become inline interface blocks,
-// rebuilt from an allowlist by `RichHtml`.
+// Safe Markdown renderer. Every block is built as Solid JSX; raw HTML in
+// model output is never injected. Fenced `html` blocks and top-level HTML
+// blocks become inline interface blocks rebuilt from an allowlist by RichHtml.
 
-import { For, Show, createMemo, createSignal, onCleanup, type JSX } from "solid-js";
-import { platform } from "../platform";
+import { toast } from "@rya-ui/solid";
+import { For, Show, createMemo, createSignal, createUniqueId, onCleanup, type JSX } from "solid-js";
 import { t } from "../i18n";
+import { platform } from "../platform";
 import { IconCheck, IconCopy } from "./Icons";
+import {
+  createMarkdownParser,
+  parseBlocks,
+  parseInline,
+  type BlockNode,
+  type InlineNode,
+} from "./markdown/parse";
 import { RichHtml } from "./RichHtml";
-import { parseBlocks, parseInline, type BlockNode, type InlineNode } from "./markdown/parse";
 
 function openExternal(url: string, onOpenUrl?: (url: string) => void) {
   if (onOpenUrl) {
@@ -40,6 +45,7 @@ export function CopyButton(props: { text: string; class?: string }) {
     event.stopPropagation();
     if (!(await writeClipboard(props.text))) return;
     setCopied(true);
+    toast(t("common.copiedToClipboard"));
     if (timer) window.clearTimeout(timer);
     timer = window.setTimeout(() => setCopied(false), 1500);
   }
@@ -47,13 +53,13 @@ export function CopyButton(props: { text: string; class?: string }) {
   return (
     <button
       type="button"
-      classList={{ "copy-btn": true, [props.class ?? ""]: !!props.class }}
+      class={`code-copy ${props.class ?? ""}`.trim()}
       onClick={(event) => void copy(event)}
     >
-      <Show when={copied()} fallback={<IconCopy size={12} />}>
-        <IconCheck size={12} />
+      <Show when={copied()} fallback={<IconCopy />}>
+        <IconCheck />
       </Show>
-      {copied() ? t("Copied") : t("Copy")}
+      <span>{copied() ? t("common.copied") : t("common.copy")}</span>
     </button>
   );
 }
@@ -68,11 +74,11 @@ function renderInline(nodes: InlineNode[], context: InlineContext): JSX.Element[
       case "text":
         return node.value;
       case "code":
-        return <code class="md-inline-code">{node.value}</code>;
+        return <code class="prose-code">{node.value}</code>;
       case "link":
         return (
           <a
-            class="md-link"
+            class="prose-link"
             href={node.url}
             title={node.url}
             onClick={(event) => {
@@ -97,16 +103,16 @@ function Inline(props: { text: string } & InlineContext) {
   return <>{renderInline(parseInline(props.text), { onOpenUrl: props.onOpenUrl })}</>;
 }
 
-// ─────────────────────────── rendering ───────────────────────────
+// ─────────────────────────── block rendering ───────────────────────────
 
 function CodeBlock(props: { lang: string; code: string }) {
   return (
-    <div class="md-code">
-      <div class="md-code-head">
-        <span class="md-code-lang">{props.lang || t("Code")}</span>
-        <CopyButton text={props.code} class="md-code-copy" />
+    <div class="code-block">
+      <div class="code-head">
+        <span class="code-lang mono">{props.lang || t("markdown.code")}</span>
+        <CopyButton text={props.code} />
       </div>
-      <pre>
+      <pre class="code-pre">
         <code>{props.code}</code>
       </pre>
     </div>
@@ -117,13 +123,15 @@ function ListItems(props: {
   items: string[][];
   onOpenUrl?: (url: string) => void;
   onSend?: (text: string) => void;
+  stateKey?: string;
 }) {
   return (
     <For each={props.items}>
-      {(item) => (
+      {(item, index) => (
         <li>
           <Show when={item.length > 1} fallback={<Inline text={item[0] ?? ""} />}>
             <BlockList
+              stateKey={props.stateKey + ":item:" + index()}
               blocks={parseBlocks(item)}
               onOpenUrl={props.onOpenUrl}
               onSend={props.onSend}
@@ -135,17 +143,18 @@ function ListItems(props: {
   );
 }
 
-function BlockView(props: {
-  block: BlockNode;
-  onOpenUrl?: (url: string) => void;
-  onSend?: (text: string) => void;
-}) {
-  const block = props.block;
-
+function renderBlock(
+  block: BlockNode,
+  props: {
+    onOpenUrl?: (url: string) => void;
+    onSend?: (text: string) => void;
+    stateKey?: string;
+  },
+) {
   switch (block.kind) {
     case "paragraph":
       return (
-        <p>
+        <p class="prose-p">
           <For each={block.lines}>
             {(line, position) => (
               <>
@@ -163,27 +172,35 @@ function BlockView(props: {
       const content = <Inline text={block.text} onOpenUrl={props.onOpenUrl} />;
       switch (level) {
         case 1:
-          return <h1>{content}</h1>;
+          return <h1 class="prose-h">{content}</h1>;
         case 2:
-          return <h2>{content}</h2>;
+          return <h2 class="prose-h">{content}</h2>;
         case 3:
-          return <h3>{content}</h3>;
+          return <h3 class="prose-h">{content}</h3>;
         case 4:
-          return <h4>{content}</h4>;
+          return <h4 class="prose-h">{content}</h4>;
         case 5:
-          return <h5>{content}</h5>;
+          return <h5 class="prose-h">{content}</h5>;
         default:
-          return <h6>{content}</h6>;
+          return <h6 class="prose-h">{content}</h6>;
       }
     }
     case "code":
       return <CodeBlock lang={block.lang} code={block.code} />;
     case "html":
-      return <RichHtml html={block.html} onOpenUrl={props.onOpenUrl} onSend={props.onSend} />;
+      return (
+        <RichHtml
+          stateKey={props.stateKey}
+          html={block.html}
+          onOpenUrl={props.onOpenUrl}
+          onSend={props.onSend}
+        />
+      );
     case "quote":
       return (
-        <blockquote>
+        <blockquote class="prose-quote">
           <BlockList
+            stateKey={props.stateKey + ":quote"}
             blocks={parseBlocks(block.lines)}
             onOpenUrl={props.onOpenUrl}
             onSend={props.onSend}
@@ -195,22 +212,32 @@ function BlockView(props: {
         <Show
           when={block.ordered}
           fallback={
-            <ul class="md-list">
-              <ListItems items={block.items} onOpenUrl={props.onOpenUrl} onSend={props.onSend} />
+            <ul class="prose-list">
+              <ListItems
+                stateKey={props.stateKey}
+                items={block.items}
+                onOpenUrl={props.onOpenUrl}
+                onSend={props.onSend}
+              />
             </ul>
           }
         >
-          <ol class="md-list" start={block.start}>
-            <ListItems items={block.items} onOpenUrl={props.onOpenUrl} onSend={props.onSend} />
+          <ol class="prose-list prose-ol" start={block.start}>
+            <ListItems
+              stateKey={props.stateKey}
+              items={block.items}
+              onOpenUrl={props.onOpenUrl}
+              onSend={props.onSend}
+            />
           </ol>
         </Show>
       );
     case "rule":
-      return <hr />;
+      return <hr class="prose-hr" />;
     case "table":
       return (
-        <div class="md-table-wrap">
-          <table>
+        <div class="prose-table-wrap">
+          <table class="prose-table">
             <thead>
               <tr>
                 <For each={block.header}>
@@ -249,25 +276,43 @@ function BlockList(props: {
   blocks: BlockNode[];
   onOpenUrl?: (url: string) => void;
   onSend?: (text: string) => void;
+  stateKey?: string;
 }) {
+  const key = props.stateKey ?? createUniqueId();
   return (
     <For each={props.blocks}>
-      {(block) => <BlockView block={block} onOpenUrl={props.onOpenUrl} onSend={props.onSend} />}
+      {(block, index) =>
+        renderBlock(block, {
+          stateKey: key + ":" + index(),
+          onOpenUrl: props.onOpenUrl,
+          onSend: props.onSend,
+        })
+      }
     </For>
   );
 }
 
 export function Markdown(props: {
   text: string;
+  streaming?: boolean;
   onOpenUrl?: (url: string) => void;
   onSend?: (text: string) => void;
+  stateKey?: string;
 }) {
-  // Streaming reuses this component, so the parse must follow `props.text`.
-  // Durable messages parse once and never change.
-  const blocks = createMemo(() => parseBlocks(props.text.replace(/\r\n?/g, "\n").split("\n")));
+  const parse = createMarkdownParser();
+  const key = props.stateKey ?? createUniqueId();
+  const blocks = createMemo(() => parse(props.text));
   return (
-    <div class="md">
-      <BlockList blocks={blocks()} onOpenUrl={props.onOpenUrl} onSend={props.onSend} />
+    <div class="prose">
+      <BlockList
+        stateKey={key}
+        blocks={blocks()}
+        onOpenUrl={props.onOpenUrl}
+        onSend={props.onSend}
+      />
+      <Show when={props.streaming}>
+        <span class="stream-dot" aria-hidden="true" />
+      </Show>
     </div>
   );
 }

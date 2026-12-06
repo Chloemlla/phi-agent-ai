@@ -5,12 +5,17 @@ import { onModelStream, onPhiEvent } from "../../bridge";
 import type { Run } from "../../types";
 import type { PendingCall } from "./sessionStream";
 
-const TERMINAL_EVENTS = new Set(["RunSucceeded", "RunFailed", "RunAborted"]);
+const TERMINAL_EVENTS = new Set([
+  "RunSucceeded",
+  "RunFailed",
+  "RunAborted",
+  "RunAwaitingReconciliation",
+]);
 
 export type PhiStreamOptions = {
   currentId: Accessor<string | null>;
   currentRun: Accessor<Run | null>;
-  refresh: () => Promise<void>;
+  refresh: (includeSession: boolean) => Promise<void>;
   notifyError: (error: unknown) => void;
   /** Post-turn auxiliary work for a session whose run succeeded. */
   onRunSucceeded?: (sessionId: string) => void;
@@ -23,58 +28,84 @@ export function usePhiStream(options: PhiStreamOptions) {
       .map((call) => call.text)
       .join("\n\n");
   const [streamRunId, setStreamRunId] = createSignal<string | null>(null);
-  const [streamSessionId, setStreamSessionId] = createSignal<string | null>(null);
   const [streamEnded, setStreamEnded] = createSignal(false);
-  const [runTerminal, setRunTerminal] = createSignal(false);
   let refreshTimer: number | undefined;
-  let streamFallbackTimer: number | undefined;
+  let refreshing = false;
+  let refreshAgain = false;
+  let refreshSession = false;
+  let active = true;
 
-  function clearStreamFallback() {
-    if (streamFallbackTimer) {
-      window.clearTimeout(streamFallbackTimer);
-      streamFallbackTimer = undefined;
+  function scheduleRefresh(includeSession = true) {
+    if (!active) return;
+    refreshSession ||= includeSession;
+    if (refreshing) {
+      refreshAgain = true;
+      return;
     }
-  }
-
-  function scheduleRefresh() {
-    if (refreshTimer) window.clearTimeout(refreshTimer);
-    refreshTimer = window.setTimeout(() => {
-      void options.refresh().catch(options.notifyError);
+    if (refreshTimer !== undefined) return;
+    refreshTimer = window.setTimeout(async () => {
+      refreshTimer = undefined;
+      refreshing = true;
+      const includeSession = refreshSession;
+      refreshSession = false;
+      try {
+        await options.refresh(includeSession);
+      } catch (error) {
+        if (active) options.notifyError(error);
+      } finally {
+        refreshing = false;
+        if (refreshAgain) {
+          refreshAgain = false;
+          scheduleRefresh(false);
+        }
+      }
     }, 120);
   }
 
-  /** Clear the live view before switching sessions or starting a new turn. */
-  function resetStream(sessionId: string | null) {
+  /** Clear live state before switching sessions or starting a new turn. */
+  function resetStream() {
     setPendingCalls([]);
-    clearStreamFallback();
     setStreamRunId(null);
-    setStreamSessionId(sessionId);
     setStreamEnded(false);
-    setRunTerminal(false);
   }
 
-  // Once every live call has a durable message, drop the stream bookkeeping
-  // for the finished run.
   createEffect(() => {
-    if (pendingCalls().length > 0) return;
-    if (!runTerminal() && !streamEnded()) return;
-    clearStreamFallback();
-    setStreamRunId(null);
-    setStreamSessionId(null);
-    setStreamEnded(false);
-    setRunTerminal(false);
+    if (streamEnded() && pendingCalls().length === 0) resetStream();
   });
 
-  /**
-   * Register the two Tauri event listeners. Returns the teardown that also
-   * clears the debounce and handoff timers.
-   */
+  /** Register both listeners; late registrations release themselves after cleanup. */
   function start() {
     let unlistenEvent: (() => void) | undefined;
     let unlistenStream: (() => void) | undefined;
 
     void onPhiEvent((payload) => {
+      if (!active) return;
       const type = payload?.type;
+      const here = payload?.sessionId === options.currentId();
+      if (type === "RunScheduled" && here && payload?.threadId === "main") {
+        resetStream();
+        setStreamRunId(payload.runId ?? null);
+      }
+      if (type === "ModelCallReturned") {
+        setPendingCalls((calls) =>
+          calls.map((call) =>
+            call.callId === payload?.callId ? { ...call, completed: true } : call,
+          ),
+        );
+      }
+      if (
+        type === "MessageAppended" &&
+        here &&
+        payload?.role === "assistant" &&
+        payload.threadId === "main"
+      ) {
+        setPendingCalls((calls) => {
+          const index = calls.findIndex((call) => call.completed && !call.messageId);
+          return calls.map((call, i) =>
+            i === index ? { ...call, messageId: payload.messageId } : call,
+          );
+        });
+      }
       if (type === "ModelCallFailed" && payload?.callId) {
         // The failed attempt's partial text is dropped; a retry streams as a
         // fresh call and the durable message carries any kept text.
@@ -83,49 +114,34 @@ export function usePhiStream(options: PhiStreamOptions) {
       if (type === "RunSucceeded" && payload?.sessionId) {
         options.onRunSucceeded?.(payload.sessionId);
       }
-      if (type && TERMINAL_EVENTS.has(type)) {
-        // Ignore another session's run finishing while this one streams.
-        const activeStream = streamRunId();
-        if (!activeStream || !payload?.runId || payload.runId === activeStream) {
-          // Keep the live text until the durable message arrives. One delayed
-          // refresh covers the case where the first projection missed it; only
-          // if the handoff really missed do we mark the stream as stopped.
-          setRunTerminal(true);
-          clearStreamFallback();
-          streamFallbackTimer = window.setTimeout(() => {
-            if (pendingCalls().length > 0) setStreamEnded(true);
-            void options.refresh().catch(options.notifyError);
-          }, 2000);
-        }
+      if (
+        here &&
+        type &&
+        TERMINAL_EVENTS.has(type) &&
+        payload.runId === (streamRunId() ?? options.currentRun()?.id)
+      ) {
+        // Retain the completed text until the durable snapshot includes its message.
+        setStreamEnded(true);
       }
-      scheduleRefresh();
-    }).then((fn) => {
-      unlistenEvent = fn;
-    });
+      if (type !== "ModelCallStarted" && type !== "ModelCallReturned") scheduleRefresh(here);
+    })
+      .then((fn) => {
+        if (active) unlistenEvent = fn;
+        else fn();
+      })
+      .catch((error) => {
+        if (active) options.notifyError(error);
+      });
 
     void onModelStream((payload) => {
+      if (!active) return;
       if (payload.kind === "text") {
         const text = payload.text ?? "";
         if (!text) return;
-        const sourceSession = streamSessionId();
-        if (sourceSession && options.currentId() !== sourceSession) return;
-        const runId = streamRunId();
-        if (runId && payload.runId !== runId) return;
-        if (!runId) {
-          // Accept only a run that belongs here: one we just sent, or the
-          // active run of the session already on screen. Never latch onto a
-          // background run from another session.
-          const source = streamSessionId();
-          const current = options.currentRun();
-          const known =
-            source === options.currentId() || (current !== null && current.id === payload.runId);
-          if (!known) return;
-          setStreamRunId(payload.runId);
-          if (!source) setStreamSessionId(options.currentId());
-          setStreamEnded(false);
-          setRunTerminal(false);
-        }
-        const callId = payload.callId || `${payload.runId}:${payload.index ?? 0}`;
+        const runId = streamRunId() ?? options.currentRun()?.id;
+        if (payload.runId !== runId) return;
+        setStreamRunId(payload.runId);
+        const callId = payload.callId;
         setPendingCalls((calls) => {
           const index = calls.findIndex((call) => call.callId === callId);
           if (index === -1) {
@@ -136,23 +152,27 @@ export function usePhiStream(options: PhiStreamOptions) {
       }
       // `done` is a model-call boundary, not the end of the run. That call's
       // text stays on screen until its durable assistant message replaces it.
-    }).then((fn) => {
-      unlistenStream = fn;
-    });
+    })
+      .then((fn) => {
+        if (active) unlistenStream = fn;
+        else fn();
+      })
+      .catch((error) => {
+        if (active) options.notifyError(error);
+      });
 
     return () => {
+      active = false;
+      refreshAgain = false;
       if (refreshTimer) window.clearTimeout(refreshTimer);
-      clearStreamFallback();
       unlistenEvent?.();
       unlistenStream?.();
     };
   }
 
   return {
-    pendingCalls,
     setPendingCalls,
     streamText,
-    streamRunId,
     setStreamRunId,
     streamEnded,
     resetStream,

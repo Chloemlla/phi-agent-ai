@@ -3,27 +3,27 @@
 // Tone names map to CSS classes; the visual weight always follows risk, so a
 // high-risk approval is structurally heavier than a medium or low one.
 
-import { t } from "./i18n";
+import { t, type MessageKey } from "./i18n";
 
 export type Tone = "live" | "ok" | "warn" | "danger" | "idle";
-export type RiskLevel = "low" | "medium" | "high";
 
-const STATE_LABELS: Record<string, string> = {
-  Scheduled: "Scheduled",
-  Running: "Running",
-  WaitingApproval: "Waiting for approval",
-  Succeeded: "Succeeded",
-  Failed: "Failed",
-  Aborted: "Aborted",
-  AwaitingReconciliation: "Needs review",
-  Normal: "Normal",
-  Degraded: "Degraded",
-  Maintenance: "Maintenance",
+const STATE_LABELS: Record<string, MessageKey> = {
+  Scheduled: "status.scheduled",
+  Running: "status.running",
+  WaitingApproval: "status.waitingApproval",
+  Succeeded: "status.succeeded",
+  Failed: "status.failed",
+  Aborted: "status.aborted",
+  AwaitingReconciliation: "status.needsReview",
+  Normal: "status.normal",
+  Degraded: "status.degraded",
+  Maintenance: "status.maintenance",
 };
 
 export function stateLabel(state: string | null | undefined): string {
   if (!state) return "";
-  return t(STATE_LABELS[state] ?? state);
+  const key = STATE_LABELS[state];
+  return key ? t(key) : state;
 }
 
 export function isActiveState(state: string | null | undefined): boolean {
@@ -48,39 +48,13 @@ export function runTone(state: string | null | undefined): Tone {
   }
 }
 
-export function modeTone(mode: string | null | undefined): Tone {
-  switch (mode) {
-    case "Normal":
-      return "ok";
-    case "Degraded":
-      return "warn";
-    case "Maintenance":
-      return "danger";
-    default:
-      return "idle";
-  }
-}
-
-// The backend reports a structured risk tier; the human sentence is only a
-// fallback for journals written before the field existed. Tool identity is the
-// last resort because it is a stable semantic signal.
-export function riskLevel(level: string | undefined, toolId: string, risk: string): RiskLevel {
-  if (level === "low" || level === "medium" || level === "high") return level;
-  if (toolId === "shell_exec") return "high";
-  if (toolId === "fs_write") return "medium";
-  const lowered = risk.toLowerCase();
-  if (lowered.includes("irreversible")) return "high";
-  if (lowered.includes("reversible")) return "medium";
-  return "low";
-}
-
-export function riskTagText(level: RiskLevel): string {
+export function riskTagText(level: string): string {
   switch (level) {
     case "high":
-      return t("High risk");
+      return t("approval.riskHigh");
     case "medium":
-      return t("Medium risk");
+      return t("approval.riskMedium");
     default:
-      return t("Low risk");
+      return t("approval.riskLow");
   }
 }

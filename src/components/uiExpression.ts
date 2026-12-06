@@ -650,11 +650,3 @@ export function applyAssignments(
 export function asList(value: unknown): unknown[] {
   return toList(value);
 }
-
-export function hashString(value: string): string {
-  let hash = 5381;
-  for (let index = 0; index < value.length; index += 1) {
-    hash = ((hash << 5) + hash + value.charCodeAt(index)) | 0;
-  }
-  return `${(hash >>> 0).toString(36)}${value.length.toString(36)}`;
-}

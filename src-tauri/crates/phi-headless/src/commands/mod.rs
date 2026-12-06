@@ -1,11 +1,13 @@
 //! Command dispatch for the headless shell.
 
+mod attach;
 mod decision;
 mod image;
 mod memory;
 mod providers;
 mod roles;
 mod run;
+mod serve;
 mod sessions;
 mod status;
 mod support;
@@ -19,6 +21,8 @@ pub(crate) async fn execute(global: GlobalOptions, command: Command) -> Result<i
             Ok(0)
         }
         Command::Run(args) => run::run(global, args).await,
+        Command::Serve(args) => serve::serve(global, args).await,
+        Command::Attach(args) => attach::run(global, args).await,
         Command::SessionsList => sessions::list(&global),
         Command::SessionsShow(id) => sessions::show(&global, &id),
         Command::SessionsDelete(id) => sessions::delete(&global, &id),

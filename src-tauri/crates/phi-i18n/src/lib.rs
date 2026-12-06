@@ -751,6 +751,188 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "--state is required" => "必须提供 --state",
         "Invalid number for {flag}: {value}" => "{flag} 的数字无效：{value}",
         "Unknown argument: {arg}" => "未知参数：{arg}",
+        "Background task failed: {error}" => "后台任务失败：{error}",
+
+        // Attach (see docs/50-distributed/attach-protocol.md)
+        "Failed to read the key file {path}: {error}" => "无法读取密钥文件 {path}：{error}",
+        "The key file {path} is not valid JSON: {error}" => {
+            "密钥文件 {path} 不是有效的 JSON：{error}"
+        }
+        "Unsupported key file version {version} in {path}" => {
+            "{path} 中的密钥文件版本 {version} 不受支持"
+        }
+        "The key file {path} has a public key that does not match its secret" => {
+            "密钥文件 {path} 的公钥与私钥不匹配"
+        }
+        "The public key is not valid" => "公钥无效",
+        "The signature is not valid" => "签名无效",
+        "The value is not valid base64url: {error}" => "该值不是有效的 base64url：{error}",
+        "Expected {expected} bytes, got {actual}" => "期望 {expected} 字节，实际为 {actual} 字节",
+        "Failed to read random bytes: {error}" => "无法读取随机数：{error}",
+        "Failed to restrict the key file {path}: {error}" => {
+            "无法限制密钥文件 {path} 的权限：{error}"
+        }
+        "Failed to read the TLS certificate: {error}" => "无法读取 TLS 证书：{error}",
+        "Failed to read the TLS key: {error}" => "无法读取 TLS 私钥：{error}",
+        "The TLS certificate and key are out of sync; delete the attach TLS directory to regenerate both" => {
+            "TLS 证书与私钥不一致；删除 attach 的 TLS 目录以重新生成两者"
+        }
+        "Failed to generate the TLS certificate: {error}" => "无法生成 TLS 证书：{error}",
+        "The TLS certificate or key is not valid: {error}" => "TLS 证书或私钥无效：{error}",
+        "The TLS fingerprint is not valid hex: {error}" => "TLS 指纹不是有效的十六进制：{error}",
+        "The TLS fingerprint must be a SHA-256 digest (32 bytes)" => {
+            "TLS 指纹必须是 SHA-256 摘要（32 字节）"
+        }
+        "This is not a connection link (expected the phi1. prefix)" => {
+            "这不是连接链接（应以 phi1. 开头）"
+        }
+        "The connection link is damaged: {error}" => "连接链接已损坏：{error}",
+        "This connection link uses version {version}; this build supports version {supported}" => {
+            "该连接链接使用版本 {version}；此构建支持版本 {supported}"
+        }
+        "The connection link has no addresses" => "连接链接中没有地址",
+        "The connection link has no pairing secret" => "连接链接中没有配对密钥",
+        "The connection link has no fingerprint" => "连接链接中没有指纹",
+        "Failed to read {path}: {error}" => "无法读取 {path}：{error}",
+        "The attach state file {path} is damaged: {error}" => {
+            "attach 状态文件 {path} 已损坏：{error}"
+        }
+        "The device store uses version {version}; this build supports version {supported}" => {
+            "设备存储使用版本 {version}；此构建支持版本 {supported}"
+        }
+        "The pairing store uses version {version}; this build supports version {supported}" => {
+            "配对存储使用版本 {version}；此构建支持版本 {supported}"
+        }
+        "The command log uses version {version}; this build supports version {supported}" => {
+            "命令日志使用版本 {version}；此构建支持版本 {supported}"
+        }
+        "Pair new device" => "配对新设备",
+        "No attach server is running for {path}; start `phi-headless serve` first" => {
+            "{path} 没有运行 attach 服务端；请先启动 `phi-headless serve`"
+        }
+        "The attach handshake timed out" => "attach 握手超时",
+        "TLS handshake failed: {error}" => "TLS 握手失败：{error}",
+        "WebSocket upgrade failed: {error}" => "WebSocket 升级失败：{error}",
+        "The connection closed before the handshake" => "连接在握手前已关闭",
+        "The first frame must be a hello message" => "第一帧必须是 hello 消息",
+        "The hello message is not valid: {error}" => "hello 消息无效：{error}",
+        "This node speaks attach protocol {supported}; the client sent {requested}" => {
+            "此节点使用 attach 协议 {supported}；客户端发送的是 {requested}"
+        }
+        "This device is not paired with the node; use a connection link" => {
+            "此设备尚未与该节点配对；请使用连接链接"
+        }
+        "The connection link is invalid or expired" => "连接链接无效或已过期",
+        "Device" => "设备",
+        "This connection is already authenticated" => "此连接已完成认证",
+        "The frame is not valid JSON: {error}" => "帧不是有效的 JSON：{error}",
+        "Binary frames are not supported" => "不支持二进制帧",
+        "This device is attached read-only" => "此设备以只读方式附加",
+        "This command id belongs to another device" => "该命令 ID 属于另一台设备",
+        "This command expired before it reached the node" => "该命令到达节点前已过期",
+        "This command is handled by the attach server" => "该命令由 attach 服务端处理",
+        "Failed to create the attach directory: {error}" => "无法创建 attach 目录：{error}",
+        "Failed to listen on {addr}: {error}" => "无法监听 {addr}：{error}",
+        "The attach server has no address to advertise" => "attach 服务端没有可公布的地址",
+        "An advertised attach address is empty" => "公布的 attach 地址为空",
+        "Attach addresses must use wss://: {value}" => "attach 地址必须使用 wss://：{value}",
+        "Attach address has no host: {value}" => "attach 地址缺少主机名：{value}",
+        "Failed to read the pairing request: {error}" => "无法读取配对请求：{error}",
+        "The pairing request is damaged: {error}" => "配对请求已损坏：{error}",
+        "Unsupported pairing request version" => "不支持的配对请求版本",
+        "The pairing request has an invalid secret hash" => "配对请求的密钥哈希无效",
+        "The pairing request has an invalid expiry" => "配对请求的过期时间无效",
+        "The pairing request already expired" => "配对请求已过期",
+        "The pairing request expiry is too far in the future" => "配对请求的过期时间过远",
+        "Failed to read the paired server list: {error}" => "无法读取已配对服务器列表：{error}",
+        "The paired server list is damaged: {error}" => "已配对服务器列表已损坏：{error}",
+        "The paired server list uses version {version}; this build supports version {supported}" => {
+            "已配对服务器列表使用版本 {version}；此构建支持版本 {supported}"
+        }
+        "No paired server is named {name}; run `attach servers` to list them" => {
+            "没有名为 {name} 的已配对服务器；运行 `attach servers` 查看列表"
+        }
+        "No server is paired with this client; run `attach pair --link <link>` first" => {
+            "此客户端尚未配对任何服务器；请先运行 `attach pair --link <链接>`"
+        }
+        "More than one server is paired; choose one with --server" => {
+            "已配对多个服务器；请用 --server 指定"
+        }
+        "The node did not prove the identity in the connection link" => {
+            "节点未能证明连接链接中的身份"
+        }
+        "The node answered with a different attach protocol" => "节点响应的 attach 协议不同",
+        "The node answered with an unexpected frame" => "节点响应了意外的帧",
+        "The connection timed out" => "连接超时",
+        "The node speaks attach protocol {version}; this client speaks {supported}" => {
+            "节点使用 attach 协议 {version}；此客户端使用 {supported}"
+        }
+        "The address answered as node {node}, expected {expected}" => {
+            "该地址响应的节点是 {node}，期望 {expected}"
+        }
+        "The node closed the connection" => "节点关闭了连接",
+        "The node sent a frame this client does not understand: {error}" => {
+            "节点发送了此客户端无法理解的帧：{error}"
+        }
+        "The node did not answer in time" => "节点未及时响应",
+        "The node did not answer the command in time" => "节点未及时响应命令",
+        "The node returned an empty command result" => "节点返回了空的命令结果",
+        "The command failed" => "命令失败",
+        "The node did not prove the identity that was paired" => "节点未能证明已配对的旧身份",
+        "The connection link has no reachable address" => "连接链接中没有可达的地址",
+        "The paired server has no reachable address" => "已配对服务器没有可达的地址",
+        "Failed to create the invite directory: {error}" => "无法创建邀请目录：{error}",
+        "The node sent a damaged pairing acknowledgement" => "节点发送的配对确认已损坏",
+        "The node rejected the pairing request" => "节点拒绝了配对请求",
+        "The node did not answer the pairing request; start `phi-headless serve` first" => {
+            "节点未响应配对请求；请先启动 `phi-headless serve`"
+        }
+        "The node speaks attach protocol {version}; this build speaks {supported}" => {
+            "节点使用 attach 协议 {version}；此构建使用 {supported}"
+        }
+        "The node is bound to loopback; other devices cannot reach it. Start `serve --lan` to allow LAN attach." => {
+            "节点仅绑定回环地址，其他设备无法连接。使用 `serve --lan` 允许局域网附加。"
+        }
+        "Connection link (single use):" => "连接链接（一次性）：",
+        "Paired with {node} as {role}" => "已与 {node} 配对，角色 {role}",
+        "Streaming events for session {id}; press Ctrl+C to stop" => {
+            "正在接收会话 {id} 的事件；按 Ctrl+C 停止"
+        }
+        "The node answered with an unexpected result: {outcome}" => {
+            "节点返回了意外的结果：{outcome}"
+        }
+        "This attach command does not need a connection" => "该 attach 命令无需建立连接",
+        "Attach server for node {node} is listening" => "节点 {node} 的 attach 服务端正在监听",
+        "Reachable from this machine and the local network" => "可从本机与局域网访问",
+        "The node listens on loopback but the link advertises a network address; only a local proxy on that address will be reachable." => {
+            "节点只监听回环地址，但链接公布了网络地址；只有该地址上的本地代理可达。"
+        }
+        "Reachable from this machine only; start with --lan to allow LAN attach" => {
+            "仅可从本机访问；使用 --lan 启动以允许局域网附加"
+        }
+        "Create another link with `attach invite --data-dir <server data dir>`" => {
+            "使用 `attach invite --data-dir <服务端数据目录>` 创建新的链接"
+        }
+        "Failed to listen for Ctrl+C: {error}" => "无法监听 Ctrl+C：{error}",
+        "Stopping the attach server" => "正在停止 attach 服务端",
+        "Invalid listen address {value}: {error}" => "监听地址无效 {value}：{error}",
+        "Unknown pairing role {role}; expected control or view" => {
+            "未知配对角色 {role}；可选 control 或 view"
+        }
+        "Invalid pairing TTL {value}: {error}" => "配对有效期无效 {value}：{error}",
+        "Unexpected serve argument: {argument}" => "serve 参数意外：{argument}",
+        "Missing attach subcommand (pair, servers, devices, sessions, …)" => {
+            "缺少 attach 子命令（pair、servers、devices、sessions 等）"
+        }
+        "Missing connection link (--link)" => "缺少连接链接（--link）",
+        "Unexpected argument: {argument}" => "参数意外：{argument}",
+        "Missing {what}" => "缺少{what}",
+        "Missing session id" => "缺少会话 ID",
+        "Missing --message" => "必须提供 --message",
+        "Missing approval id" => "缺少审批 ID",
+        "Choose --allow or --deny" => "请选择 --allow 或 --deny",
+        "Invalid cursor {value}: {error}" => "游标无效 {value}：{error}",
+        "Unknown attach subcommand: {command}" => "未知 attach 子命令：{command}",
 
         _ => return None,
     })
@@ -788,6 +970,10 @@ mod tests {
             "The previous response was cut off by the output token limit. Continue exactly where you stopped, without repeating what you already wrote.",
             "The model response was truncated by the output token limit ({max_output_tokens} tokens) three times; the run stopped to avoid an endless loop.",
             "The model repeatedly sent tool arguments that were not valid JSON; the run stopped without executing them.",
+            "The connection link is invalid or expired",
+            "This device is attached read-only",
+            "This command expired before it reached the node",
+            "The node is bound to loopback; other devices cannot reach it. Start `serve --lan` to allow LAN attach.",
         ] {
             assert!(zh(msgid).is_some(), "missing translation: {msgid}");
         }

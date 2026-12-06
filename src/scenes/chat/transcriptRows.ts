@@ -1,0 +1,256 @@
+// Transcript row projection. Turns the durable session into the flat row model
+// the transcript renders, including activity grouping, live-stream and failed
+// run markers, and approval rows. Caches keep row identity stable across
+// refreshes so virtualized rendering does not remount unchanged rows.
+
+import { createSignal, type Accessor } from "solid-js";
+import { ARTIFACT_TOOL_ID } from "../../components/artifact";
+import type { Block, Message, PendingApproval, Run, SessionDetail } from "../../types";
+import type { ActivityItemRow } from "./ActivityGroup";
+
+export type TranscriptRow =
+  | { key: string; kind: "user"; message: Message }
+  | { key: string; kind: "image"; assetId: string }
+  | { key: string; kind: "text"; text: string; ts: string }
+  | { key: string; kind: "redacted" }
+  | { key: string; kind: "artifact"; toolUseId: string; input: unknown }
+  | { key: string; kind: "generated"; toolUseId: string }
+  | { key: string; kind: "group"; items: ActivityItemRow[] }
+  | { key: string; kind: "stream" }
+  | {
+      key: string;
+      kind: "approval";
+      approval: Accessor<PendingApproval>;
+      update: (approval: PendingApproval) => void;
+    }
+  | { key: string; kind: "run" }
+  | ActivityItemRow;
+
+type UserRow = Extract<TranscriptRow, { kind: "user" }>;
+type GroupRow = Extract<TranscriptRow, { kind: "group" }>;
+type ApprovalRow = Extract<TranscriptRow, { kind: "approval" }>;
+
+const STREAM_ROW: TranscriptRow = { key: "stream", kind: "stream" };
+const RUN_ROW: TranscriptRow = { key: "run", kind: "run" };
+const FAILED_STATES = new Set(["AwaitingReconciliation", "Failed", "Aborted"]);
+
+const userRows = new WeakMap<Message, UserRow>();
+const blockRows = new WeakMap<Block, TranscriptRow[]>();
+
+export function isFailedRun(run: Run | null): boolean {
+  return Boolean(run && FAILED_STATES.has(run.state));
+}
+
+export function isRunActive(run: Run | null): boolean {
+  return run?.state === "Scheduled" || run?.state === "Running";
+}
+
+export function userText(message: Message): string {
+  return message.blocks
+    .flatMap((block) => (block.type === "text" && block.text.trim() ? [block.text] : []))
+    .join("\n\n");
+}
+
+function userRow(message: Message): UserRow {
+  let row = userRows.get(message);
+  if (!row) {
+    row = { key: `user:${message.id}`, kind: "user", message };
+    userRows.set(message, row);
+  }
+  return row;
+}
+
+function rowsForBlock(
+  message: Message,
+  block: Block,
+  index: number,
+  durationMs = 0,
+): TranscriptRow[] {
+  const cached = blockRows.get(block);
+  if (cached) return cached;
+  const key = block.type + ":" + message.id + ":" + index;
+  const rows: TranscriptRow[] = [];
+  switch (block.type) {
+    case "text":
+      if (block.text.trim()) rows.push({ key, kind: "text", text: block.text, ts: message.ts });
+      break;
+    case "thinking":
+      if (block.thinking.trim())
+        rows.push({ key, kind: "thinking", text: block.thinking, durationMs });
+      break;
+    case "redacted_thinking":
+      rows.push({ key, kind: "redacted" });
+      break;
+    case "image":
+      rows.push({ key, kind: "image", assetId: block.asset_id });
+      break;
+    case "tool_result":
+      rows.push({
+        key,
+        kind: "result",
+        toolUseId: block.tool_use_id,
+        name: null,
+        content: block.content,
+        isError: block.is_error,
+      });
+      break;
+    case "tool_use":
+      if (block.name === ARTIFACT_TOOL_ID) {
+        rows.push({ key, kind: "artifact", toolUseId: block.id, input: block.input });
+      } else {
+        rows.push({ key, kind: "tool", toolUseId: block.id, name: block.name, input: block.input });
+        if (block.name === "image_generate")
+          rows.push({ key: "generated:" + block.id, kind: "generated", toolUseId: block.id });
+      }
+      break;
+  }
+  blockRows.set(block, rows);
+  return rows;
+}
+
+function isActivityItemRow(row: TranscriptRow): row is ActivityItemRow {
+  return row.kind === "thinking" || row.kind === "tool" || row.kind === "result";
+}
+
+export function estimateTranscriptRow(row: TranscriptRow): number {
+  switch (row.kind) {
+    case "user":
+      return 58;
+    case "generated":
+    case "image":
+      return 220;
+    case "artifact":
+      return 84;
+    case "text":
+      return 96;
+    case "redacted":
+      return 36;
+    case "thinking":
+    case "tool":
+    case "result":
+    case "group":
+      return 36;
+    case "stream":
+      return 72;
+    case "approval":
+      return 180;
+    case "run":
+      return 72;
+  }
+}
+
+export interface ProjectionOptions {
+  streamVisible: boolean;
+  failedRun: boolean;
+}
+
+export function createTranscriptProjection() {
+  const groupCache = new Map<string, GroupRow>();
+  const approvalRows = new Map<string, ApprovalRow>();
+
+  function approvalRow(approval: PendingApproval): ApprovalRow {
+    const existing = approvalRows.get(approval.id);
+    if (existing) {
+      existing.update(approval);
+      return existing;
+    }
+    const [value, setValue] = createSignal(approval);
+    const row: ApprovalRow = {
+      key: `approval:${approval.id}`,
+      kind: "approval",
+      approval: value,
+      update: (next) => setValue(next),
+    };
+    approvalRows.set(approval.id, row);
+    return row;
+  }
+
+  return {
+    rows(detail: SessionDetail, options: ProjectionOptions): TranscriptRow[] {
+      const messages = detail.session.messages;
+
+      const toolUseIds = new Set<string>();
+      for (const message of messages) {
+        for (const block of message.blocks) {
+          if (block.type === "tool_use") toolUseIds.add(block.id);
+        }
+      }
+
+      const raw: TranscriptRow[] = [];
+      let previousTs: number | null = null;
+      for (const message of messages) {
+        const messageTs = Date.parse(message.ts);
+        const delta =
+          previousTs !== null && Number.isFinite(messageTs)
+            ? Math.max(0, messageTs - previousTs)
+            : 0;
+        if (Number.isFinite(messageTs)) previousTs = messageTs;
+
+        if (message.role === "user") {
+          if (userText(message)) raw.push(userRow(message));
+          for (const [index, block] of message.blocks.entries()) {
+            if (block.type === "image") {
+              raw.push(...rowsForBlock(message, block, index));
+            } else if (block.type === "tool_result" && !toolUseIds.has(block.tool_use_id)) {
+              raw.push(...rowsForBlock(message, block, index));
+            }
+          }
+          continue;
+        }
+
+        let durationAssigned = false;
+        for (const [index, block] of message.blocks.entries()) {
+          if (block.type === "tool_result" && toolUseIds.has(block.tool_use_id)) continue;
+          raw.push(...rowsForBlock(message, block, index, durationAssigned ? 0 : delta));
+          if (block.type === "thinking") durationAssigned = true;
+        }
+      }
+
+      // Group every consecutive run of thinking/tool steps into a single
+      // ActivityGroup. The cache is keyed by the full item list so a middle
+      // change cannot keep a stale group; the row key stays anchored to the
+      // first item, preserving disclosure state while items are appended.
+      const compressed: TranscriptRow[] = [];
+      const usedGroups = new Set<string>();
+      let i = 0;
+      while (i < raw.length) {
+        const row = raw[i];
+        if (!isActivityItemRow(row)) {
+          compressed.push(row);
+          i += 1;
+          continue;
+        }
+        let end = i + 1;
+        while (end < raw.length && isActivityItemRow(raw[end])) end += 1;
+        const items = raw.slice(i, end) as ActivityItemRow[];
+        const signature = items.map((item) => item.key).join("|");
+        usedGroups.add(signature);
+        let group = groupCache.get(signature);
+        if (!group) {
+          group = { key: `group:${items[0].key}`, kind: "group", items };
+          groupCache.set(signature, group);
+        }
+        compressed.push(group);
+        i = end;
+      }
+
+      for (const signature of groupCache.keys()) {
+        if (!usedGroups.has(signature)) groupCache.delete(signature);
+      }
+
+      if (options.streamVisible) compressed.push(STREAM_ROW);
+
+      const liveApprovals = new Set<string>();
+      for (const approval of detail.pendingApprovals) {
+        liveApprovals.add(approval.id);
+        compressed.push(approvalRow(approval));
+      }
+      for (const id of approvalRows.keys()) {
+        if (!liveApprovals.has(id)) approvalRows.delete(id);
+      }
+
+      if (options.failedRun) compressed.push(RUN_ROW);
+      return compressed;
+    },
+  };
+}

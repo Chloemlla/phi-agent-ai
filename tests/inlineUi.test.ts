@@ -8,13 +8,14 @@ describe("splitInlineUi", () => {
     ]);
   });
 
-  test("splits a closed fence into prose, html and prose", () => {
+  test("splits closed fences with backticks and tildes", () => {
     const input = "Before\n```html\n<button>Hi</button>\n```\nAfter";
     expect(splitInlineUi(input)).toEqual([
       { kind: "text", text: "Before" },
       { kind: "html", html: "<button>Hi</button>" },
       { kind: "text", text: "After" },
     ]);
+    expect(splitInlineUi("~~~html\n<i>x</i>\n~~~")).toEqual([{ kind: "html", html: "<i>x</i>" }]);
   });
 
   test("keeps the remaining lines of an unterminated fence as html", () => {
@@ -22,10 +23,6 @@ describe("splitInlineUi", () => {
       { kind: "text", text: "Intro" },
       { kind: "html", html: "<b>open</b>" },
     ]);
-  });
-
-  test("supports tilde fences", () => {
-    expect(splitInlineUi("~~~html\n<i>x</i>\n~~~")).toEqual([{ kind: "html", html: "<i>x</i>" }]);
   });
 
   test("leaves non-html fences as prose", () => {

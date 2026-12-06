@@ -10,49 +10,16 @@ export type PendingCall = {
   callId: string;
   runId: string;
   text: string;
+  completed?: boolean;
+  messageId?: string;
 };
 
 export function prunePendingCalls(
   calls: PendingCall[],
   detail: SessionDetail | null,
 ): PendingCall[] {
-  if (calls.length === 0) return calls;
-  const assistantTexts = (detail?.session.messages ?? [])
-    .filter((message) => message.role === "assistant")
-    .map((message) =>
-      message.blocks
-        .map((block) => (block.type === "text" ? block.text : ""))
-        .join("")
-        .trim(),
-    )
-    .filter(Boolean);
-  if (assistantTexts.length === 0) return calls;
-
-  // Only the newest messages can belong to the calls still on screen. Matching
-  // in order (not just "any message contains this text") handles repeated
-  // answers across turns without dropping live text early.
-  const remaining: PendingCall[] = [];
-  let cursor = Math.max(0, assistantTexts.length - calls.length - 1);
-  for (const call of calls) {
-    const text = call.text.trim();
-    if (!text) {
-      remaining.push(call);
-      continue;
-    }
-    let matched = -1;
-    for (let index = cursor; index < assistantTexts.length; index += 1) {
-      if (assistantTexts[index].includes(text)) {
-        matched = index;
-        break;
-      }
-    }
-    if (matched === -1) {
-      remaining.push(call);
-    } else {
-      cursor = matched + 1;
-    }
-  }
-  return remaining;
+  const messages = new Set(detail?.session.messages.map((message) => message.id));
+  return calls.filter((call) => !call.messageId || !messages.has(call.messageId));
 }
 
 /**

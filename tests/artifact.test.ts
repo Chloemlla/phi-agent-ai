@@ -59,18 +59,12 @@ describe("artifactState", () => {
 });
 
 describe("artifact presentation helpers", () => {
-  test("only non-other kinds are previewable", () => {
+  test("classifies previewability, sizes and base names", () => {
     expect(isPreviewable(SUMMARY)).toBe(true);
     expect(isPreviewable({ ...SUMMARY, kind: "other" })).toBe(false);
-  });
-
-  test("sizes stay compact", () => {
     expect(formatFileSize(512)).toBe("512 B");
     expect(formatFileSize(2048)).toBe("2.0 KB");
     expect(formatFileSize(1536 * 1024)).toBe("1.5 MB");
-  });
-
-  test("names come from either separator", () => {
     expect(artifactNameFromPath("reports/q3.md")).toBe("q3.md");
     expect(artifactNameFromPath("reports\\q3.md")).toBe("q3.md");
   });

@@ -1,21 +1,29 @@
-// Chat workspace state: bootstrap, the selected session, live streaming and
-// the actions the shell and page share. This is framework-reactive but has no
-// DOM or Tauri dependency of its own; platform capabilities enter through
-// `bridge` and the notification store.
+// Chat workspace state: bootstrap, selected session, live streaming, and
+// shared actions. All Tauri communication flows through `bridge` and `platform`.
 
+import { toast } from "@rya-ui/solid";
 import {
   createContext,
+  createEffect,
+  createResource,
   createSignal,
   onCleanup,
   onMount,
+  on,
+  untrack,
   useContext,
   type Accessor,
   type JSX,
   type Setter,
 } from "solid-js";
+import { createStore } from "solid-js/store";
+import { env } from "../../app/env";
+import { nav } from "../../app/nav";
+import { syncPrefsFromBootstrap } from "../../app/prefs";
 import {
   addImageAttachment,
   approve as approveCommand,
+  artifactAbsolutePath,
   cancelRun as cancelRunCommand,
   createSession as createSessionCommand,
   deleteSession as deleteSessionCommand,
@@ -26,17 +34,14 @@ import {
   settleAuxiliary,
 } from "../../bridge";
 import { errorText } from "../../errors";
-import { setLang, t } from "../../i18n";
-import { setPlatform } from "../../layout/environment";
+import { t } from "../../i18n";
 import { platform } from "../../platform";
-import { notify } from "../../ui/notifications";
-import { syncTheme } from "../../ui/theme";
 import { isActiveState } from "../../status";
 import type {
+  ArtifactSummary,
   Bootstrap,
   ImageAsset,
   ModelSelection,
-  ProviderView,
   Run,
   SessionDetail,
   UiPreferences,
@@ -49,6 +54,7 @@ export interface ChatStore {
   boot: Accessor<Bootstrap | null>;
   preferences: Accessor<UiPreferences | null>;
   detail: Accessor<SessionDetail | null>;
+  loadError: Accessor<unknown>;
   currentId: Accessor<string | null>;
   now: Accessor<number>;
   input: Accessor<string>;
@@ -61,7 +67,6 @@ export interface ChatStore {
   deletingSession: Accessor<string | null>;
   selection: Accessor<ModelSelection | null>;
   updateSelection: (selection: ModelSelection) => void;
-  provider: Accessor<ProviderView | null>;
   currentRun: Accessor<Run | null>;
   isRunning: Accessor<boolean>;
   modeOk: Accessor<boolean>;
@@ -79,88 +84,124 @@ export interface ChatStore {
   resolveApproval: (approvalId: string, approved: boolean) => Promise<void>;
   cancelRun: (runId: string) => Promise<void>;
   stopCurrentRun: () => void;
+  openArtifact: (artifact: ArtifactSummary) => void;
+  revealArtifact: (path: string) => Promise<void>;
+  openUrl: (url: string) => void;
   notifyError: (error: unknown) => void;
 }
 
 const ChatContext = createContext<ChatStore>();
 
 export function ChatProvider(props: { children: JSX.Element }) {
-  const [boot, setBoot] = createSignal<Bootstrap | null>(null);
-  const [detail, setDetail] = createSignal<SessionDetail | null>(null);
   const [currentId, setCurrentId] = createSignal<string | null>(null);
-  const [input, setInput] = createSignal("");
-  const [attachments, setAttachments] = createSignal<ImageAsset[]>([]);
+  const [bootstrap, { refetch: reloadBootstrap }] = createResource(getBootstrap);
+  const boot = () => (bootstrap.error ? null : (bootstrap() ?? null));
+  const [session, { refetch: reloadSession }] = createResource<SessionDetail, string>(
+    currentId,
+    async (id, info) => reuseMessages(info.value ?? null, await getSession(id)),
+  );
+  const detail = () => {
+    const value = session.error ? null : session();
+    return value?.session.id === currentId() ? value : null;
+  };
+  const loadError = () => bootstrap.error || session.error;
+  type Draft = { text: string; attachments: ImageAsset[]; sending: boolean };
+  const [drafts, setDrafts] = createStore<Record<string, Draft>>({});
+  const input = () => drafts[currentId() ?? ""]?.text ?? "";
+  const attachments = () => drafts[currentId() ?? ""]?.attachments ?? [];
+  const setInput: Setter<string> = (value) => {
+    const next = typeof value === "function" ? value(input()) : value;
+    const id = currentId();
+    if (id) setDrafts(id, { text: next });
+    return next;
+  };
+  createEffect(() => {
+    const id = currentId();
+    if (id && !drafts[id]) setDrafts(id, { text: "", attachments: [], sending: false });
+  });
   const [attaching, setAttaching] = createSignal(false);
   const [creatingSession, setCreatingSession] = createSignal(false);
   const [deletingSession, setDeletingSession] = createSignal<string | null>(null);
   const [now, setNow] = createSignal(Date.now());
-  let inlineSendBusy = false;
-  let composerSendBusy = false;
 
   const notifyError = (error: unknown) => {
-    notify(errorText(error), { tone: "danger" });
+    toast(errorText(error), "danger");
   };
 
   const stream = usePhiStream({
     currentId,
     currentRun: () => currentRun(),
-    refresh: () => refresh(),
+    refresh: (includeSession) => refresh(includeSession),
     notifyError,
-    // Titles and due memory maintenance are best-effort post-turn work; a
-    // failure stays in the node log and never blocks the conversation.
     onRunSucceeded: scheduleSettle,
   });
   const { selection, updateSelection } = useModelSelection(boot);
 
-  async function refresh() {
-    const bootstrap = await getBootstrap();
-    setLang(bootstrap.language);
-    syncTheme(bootstrap.preferences.theme);
-    setPlatform(bootstrap.platform);
-    setBoot(bootstrap);
-    const id = currentId() ?? bootstrap.lastSessionId;
-    if (!id) return;
-    setCurrentId(id);
-    const next = await getSession(id);
-    // A slower response for another session must not overwrite the one the
-    // user is looking at now.
-    if (currentId() !== id) return;
-    setDetail((prev) => reuseMessages(prev, next));
-    stream.setPendingCalls((calls) => prunePendingCalls(calls, next));
+  createEffect(
+    on(boot, (value) => {
+      if (!value) return;
+      syncPrefsFromBootstrap(value);
+      env.setHostPlatform(value.platform);
+      if (!untrack(currentId)) setCurrentId(value.lastSessionId);
+    }),
+  );
+  createEffect(() => {
+    const value = detail();
+    if (value) stream.setPendingCalls((calls) => prunePendingCalls(calls, value));
+  });
+
+  async function refresh(includeSession = true) {
+    await Promise.all([reloadBootstrap(), includeSession && reloadSession()]);
   }
 
   function currentRun(): Run | null {
     const runs = detail()?.session.runs ?? [];
-    return runs.length > 0 ? runs[runs.length - 1] : null;
+    for (let i = runs.length - 1; i >= 0; i--) {
+      if (runs[i].threadId === "main") return runs[i];
+    }
+    return null;
   }
 
   const isRunning = () => isActiveState(currentRun()?.state);
-  const modeOk = () => boot()?.mode === "Normal";
+  const modeOk = () => (boot() ? boot()!.mode === "Normal" : true);
   const provider = () => {
     const bootstrap = boot();
-    return bootstrap ? activeProviderOf(bootstrap) : null;
+    if (!bootstrap) return null;
+    const pick = selection();
+    if (pick) {
+      const found = bootstrap.providers.find((candidate) => candidate.id === pick.providerId);
+      if (found) return found;
+    }
+    return activeProviderOf(bootstrap);
   };
-  const composerDisabled = () => !modeOk() || isRunning() || !provider() || !selection();
+
+  const composerDisabled = () =>
+    !detail() ||
+    !modeOk() ||
+    isRunning() ||
+    !!drafts[currentId() ?? ""]?.sending ||
+    !provider() ||
+    !selection();
   const composerDisabledHint = () => {
     if (!modeOk()) {
-      return boot()?.modeReason || t("The node is not in normal mode; sending is disabled");
+      return boot()?.modeReason || t("chat.nodeNotNormal");
     }
-    if (isRunning()) return t("The model cannot be changed while a run is active.");
-    if (!provider()) return t("No model provider is configured. Add one in Settings.");
-    return t("Choose a model first.");
+    if (!detail()) return t("common.loading");
+    if (!provider()) return t("composer.noProviderConfigured");
+    return t("composer.chooseModelFirst");
   };
 
   async function attachImages() {
     if (attaching()) return;
     const id = currentId();
     if (!id) {
-      notify(t("Open or create a session before attaching images."), { tone: "warning" });
+      toast(t("composer.attachmentsNeedSession"), "warning");
       return;
     }
 
     let paths: string[];
     try {
-      paths = await platform.openImages(t("Images"));
+      paths = await platform.openImages(t("composer.imagesPicker"));
     } catch (error) {
       notifyError(error);
       return;
@@ -171,17 +212,15 @@ export function ChatProvider(props: { children: JSX.Element }) {
     const added: ImageAsset[] = [];
     try {
       for (const path of paths) {
-        // Stop uploading when the user switches away; the attachment list
-        // belongs to the session that is open now.
-        if (currentId() !== id) break;
+        if (!drafts[id]) break;
         try {
           added.push(await addImageAttachment(id, path));
         } catch (error) {
           notifyError(error);
         }
       }
-      if (added.length > 0 && currentId() === id) {
-        setAttachments((prev) => {
+      if (added.length > 0 && drafts[id]) {
+        setDrafts(id, "attachments", (prev) => {
           const seen = new Set(prev.map((asset) => asset.assetId));
           return [...prev, ...added.filter((asset) => !seen.has(asset.assetId))];
         });
@@ -192,59 +231,59 @@ export function ChatProvider(props: { children: JSX.Element }) {
   }
 
   function removeAttachment(assetId: string) {
-    setAttachments((prev) => prev.filter((asset) => asset.assetId !== assetId));
+    const id = currentId();
+    if (id)
+      setDrafts(id, "attachments", (prev) => prev.filter((asset) => asset.assetId !== assetId));
   }
 
   async function sendText(text: string, fromComposer: boolean) {
     const id = currentId();
     const outgoing = fromComposer ? attachments() : [];
     const attachmentIds = outgoing.map((asset) => asset.assetId);
-    if (!id || (!text && attachmentIds.length === 0)) return;
-    if (fromComposer) setInput("");
-    stream.resetStream(id);
+    if (!id || composerDisabled() || (!text && attachmentIds.length === 0)) return;
+    const submitted = input();
+    setDrafts(id, "sending", true);
+    stream.resetStream();
     const pick = selection();
     try {
       const result = await sendMessage({
         sessionId: id,
         text,
-        ...(pick ? { model: pick.modelId, thinking: pick.thinking } : {}),
+        ...(pick
+          ? { providerId: pick.providerId, model: pick.modelId, thinking: pick.thinking }
+          : {}),
         ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
       });
-      stream.setStreamRunId(result.runId);
-      if (fromComposer) setAttachments([]);
+      if (currentId() === id) stream.setStreamRunId(result.runId);
+      if (fromComposer) {
+        if (drafts[id].text === submitted) setDrafts(id, "text", "");
+        setDrafts(id, "attachments", (items) =>
+          items.filter((asset) => !attachmentIds.includes(asset.assetId)),
+        );
+      }
     } catch (error) {
       notifyError(error);
-      if (fromComposer && currentId() === id) setInput(text);
+    } finally {
+      setDrafts(id, "sending", false);
     }
     stream.scheduleRefresh();
   }
 
   function send() {
-    if (composerSendBusy || attaching()) return;
+    if (attaching()) return;
     const text = input().trim();
     if (!text && attachments().length === 0) return;
-    composerSendBusy = true;
-    void sendText(text, true).finally(() => {
-      composerSendBusy = false;
-    });
+    void sendText(text, true);
   }
 
-  /** A button or form inside an inline interface block. The run guard mirrors
-   * the composer: one run at a time, and the message goes through the same
-   * session turn. */
   async function handleInlineSend(text: string) {
     const value = text.trim();
-    if (!value || inlineSendBusy) return;
+    if (!value) return;
     if (isRunning()) {
-      notify(t("A run is already active."), { tone: "warning" });
+      toast(t("composer.runActive"), "warning");
       return;
     }
-    inlineSendBusy = true;
-    try {
-      await sendText(value, false);
-    } finally {
-      inlineSendBusy = false;
-    }
+    await sendText(value, false);
   }
 
   async function resolveApproval(approvalId: string, approved: boolean) {
@@ -268,13 +307,10 @@ export function ChatProvider(props: { children: JSX.Element }) {
   async function newSession() {
     if (creatingSession()) return;
     setCreatingSession(true);
-    setAttachments([]);
-    stream.resetStream(null);
+    const previous = currentId();
     try {
       const summary = await createSessionCommand(null);
-      setCurrentId(summary.id);
-      const next = await getSession(summary.id);
-      setDetail((prev) => reuseMessages(prev, next));
+      if (currentId() === previous) await selectSession(summary.id);
       await refresh();
     } catch (error) {
       notifyError(error);
@@ -285,19 +321,22 @@ export function ChatProvider(props: { children: JSX.Element }) {
 
   async function deleteSession(id: string) {
     if (deletingSession()) return;
+    const target = boot()?.sessions.find((session) => session.id === id);
+    if (drafts[id]?.sending || isActiveState(target?.lastRunState)) {
+      toast(t("composer.cancelActiveRun"), "warning");
+      return;
+    }
     setDeletingSession(id);
     try {
       await deleteSessionCommand(id);
       if (currentId() === id) {
-        stream.resetStream(null);
+        stream.resetStream();
         setCurrentId(null);
-        setDetail(null);
-        setAttachments([]);
+        nav.closeArtifact();
       }
-      // Bootstrap re-projects the session list and picks the next session (or
-      // creates a fresh one when the last session was removed).
+      setDrafts(id, undefined!);
       await refresh();
-      notify(t("Session deleted."), { tone: "success" });
+      toast(t("sessions.deleted"), "success");
     } catch (error) {
       notifyError(error);
     } finally {
@@ -311,11 +350,8 @@ export function ChatProvider(props: { children: JSX.Element }) {
     if (!next || existing?.title === next) return;
     try {
       await renameSessionCommand(id, next);
-      const current = detail();
-      if (current?.session.id === id) {
-        setDetail({ ...current, session: { ...current.session, title: next } });
-      }
       await refresh();
+      toast(t("sessions.renamed"));
     } catch (error) {
       notifyError(error);
     }
@@ -327,26 +363,38 @@ export function ChatProvider(props: { children: JSX.Element }) {
   }
 
   async function selectSession(id: string) {
-    stream.resetStream(null);
-    setCurrentId(id);
-    setAttachments([]);
+    if (currentId() === id) {
+      await reloadSession();
+    } else {
+      stream.resetStream();
+      setCurrentId(id);
+      nav.closeArtifact();
+    }
+  }
+
+  function openArtifact(artifact: ArtifactSummary) {
+    nav.openArtifact(artifact);
+  }
+
+  async function revealArtifact(path: string) {
+    if (!env.capabilities().revealInFolder) {
+      toast(t("artifact.revealUnsupported"), "warning");
+      return;
+    }
     try {
-      const next = await getSession(id);
-      if (currentId() !== id) return;
-      setDetail((prev) => reuseMessages(prev, next));
-      stream.setPendingCalls((calls) => prunePendingCalls(calls, next));
+      const fullPath = await artifactAbsolutePath(path);
+      await platform.revealInFolder(fullPath);
     } catch (error) {
       notifyError(error);
     }
   }
 
+  function openUrl(url: string) {
+    void platform.openExternal(url).catch(() => undefined);
+  }
+
   const settleTimers = new Map<string, number>();
 
-  /**
-   * Post-turn auxiliary work is best-effort. Subagent runs also succeed, so
-   * wait for the lead run's final settle before spending a model call on a
-   * title or memory maintenance.
-   */
   function scheduleSettle(sessionId: string) {
     const existing = settleTimers.get(sessionId);
     if (existing !== undefined) window.clearTimeout(existing);
@@ -360,7 +408,6 @@ export function ChatProvider(props: { children: JSX.Element }) {
   }
 
   onMount(() => {
-    void refresh().catch(notifyError);
     const ticker = window.setInterval(() => setNow(Date.now()), 1000);
     const stopStream = stream.start();
     onCleanup(() => {
@@ -377,6 +424,7 @@ export function ChatProvider(props: { children: JSX.Element }) {
     boot,
     preferences,
     detail,
+    loadError,
     currentId,
     now,
     input,
@@ -389,7 +437,6 @@ export function ChatProvider(props: { children: JSX.Element }) {
     deletingSession,
     selection,
     updateSelection,
-    provider,
     currentRun,
     isRunning,
     modeOk,
@@ -407,6 +454,9 @@ export function ChatProvider(props: { children: JSX.Element }) {
     resolveApproval,
     cancelRun,
     stopCurrentRun,
+    openArtifact,
+    revealArtifact,
+    openUrl,
     notifyError,
   };
 

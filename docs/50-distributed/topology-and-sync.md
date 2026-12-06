@@ -1,8 +1,10 @@
 # 拓扑与同步
 
-> 状态：🌿 · 最后更新：2026-11-08
+> 状态：🌿 · 最后更新：2026-12-06
 > 上游：ADR-0004（对等节点）、`50-distributed/local-first.md`（本地事实源）
-> 关联：`50-distributed/handoff.md`（换端）、`10-architecture/overview.md` §4（运行时全景）
+> 关联：`50-distributed/handoff.md`（换端）、`50-distributed/attach-protocol.md`（v1 落地契约）、`10-architecture/overview.md` §4（运行时全景）
+
+> **实现状态（2026-12-06）**：同机/局域网 attach 已落地为 TLS WebSocket 上的类型化「命令 + 事件」契约（`phi-attach`、`phi-headless serve|attach`）。配对使用一次性连接链接：Ed25519 公钥即身份、TLS 证书按指纹固定、设备列表可吊销；命令按 `commandId` 幂等并带 `expiresAt`，事件按 `(sessionId, seq)` 续传。跨公网、复制与换端仍是预留。线协议细节见 `attach-protocol.md`。
 
 ---
 

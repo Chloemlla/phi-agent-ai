@@ -61,9 +61,6 @@ export const HOST_ICONS: Record<string, LucideIcon> = {
   x: X,
 };
 
-/** Icons the prompt is allowed to advertise. */
-export const HOST_ICON_NAMES = new Set(Object.keys(HOST_ICONS));
-
 const ICON_SIZES: Record<string, number> = {
   xs: 12,
   sm: 14,

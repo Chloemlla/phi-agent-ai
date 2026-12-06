@@ -1,4 +1,6 @@
-// Model selection persistence and the selection derived from the bootstrap.
+// Multi-provider model selection persistence and derivation from Bootstrap.
+// Users may choose any enabled model from any main-gateway provider; choosing
+// a model carries both `providerId` and `modelId` into `send_message`.
 
 import { createEffect, createSignal, type Accessor } from "solid-js";
 import {
@@ -9,7 +11,7 @@ import {
   type ThinkingLevel,
 } from "../../types";
 
-const STORAGE_PREFIX = "phi.model.";
+const STORAGE_KEY = "phi.model.selection";
 
 export function activeProviderOf(bootstrap: Bootstrap): ProviderView | null {
   return (
@@ -20,81 +22,94 @@ export function activeProviderOf(bootstrap: Bootstrap): ProviderView | null {
   );
 }
 
-export function readStoredSelection(
-  providerId: string,
-): { modelId: string; thinking: ThinkingLevel } | null {
+function readStoredSelection(): ModelSelection | null {
   try {
-    const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${providerId}`);
+    const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as {
+      providerId?: unknown;
       modelId?: unknown;
       thinking?: unknown;
     };
-    if (typeof parsed.modelId !== "string" || !parsed.modelId) return null;
-    return {
-      modelId: parsed.modelId,
-      thinking: isThinkingLevel(parsed.thinking) ? parsed.thinking : "off",
-    };
+    if (
+      typeof parsed.providerId !== "string" ||
+      !parsed.providerId ||
+      typeof parsed.modelId !== "string" ||
+      !parsed.modelId
+    ) {
+      return null;
+    }
+    const thinking: ThinkingLevel =
+      isThinkingLevel(parsed.thinking) && parsed.thinking !== "off" ? parsed.thinking : "high";
+    return { providerId: parsed.providerId, modelId: parsed.modelId, thinking };
   } catch {
     return null;
   }
 }
 
-export function writeStoredSelection(selection: ModelSelection) {
+function writeStoredSelection(selection: ModelSelection) {
   try {
-    window.localStorage.setItem(
-      `${STORAGE_PREFIX}${selection.providerId}`,
-      JSON.stringify({
-        modelId: selection.modelId,
-        thinking: selection.thinking,
-      }),
-    );
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(selection));
   } catch {
-    // Persistence is best-effort; the selection still applies to this window.
+    // Best-effort persistence.
   }
+}
+
+function findEnabledModel(providers: readonly ProviderView[], providerId: string, modelId: string) {
+  const provider = providers.find((candidate) => candidate.id === providerId);
+  if (!provider) return null;
+  const enabled = provider.models.filter((model) => model.enabled);
+  if (enabled.some((model) => model.id === modelId)) return { provider, modelId };
+  return null;
 }
 
 /**
- * Pick the selection that stays valid for `active`. Returning `current` means
- * "already valid", so setting it back is a no-op for Solid's equality check.
+ * Pick the selection that stays valid for `bootstrap`. Returning `current`
+ * keeps Solid's equality check quiet when nothing changed.
  */
 export function deriveSelection(
-  active: ProviderView | null,
+  bootstrap: Bootstrap,
   current: ModelSelection | null,
 ): ModelSelection | null {
-  if (!active) return null;
+  const providers = bootstrap.providers;
+  if (providers.length === 0) return null;
 
-  if (current && current.providerId === active.id) {
-    const model = active.models.find(
-      (candidate) => candidate.id === current.modelId && candidate.enabled,
-    );
-    if (model) return current;
+  if (current && findEnabledModel(providers, current.providerId, current.modelId)) {
+    return current;
   }
 
-  const enabled = active.models.filter((candidate) => candidate.enabled);
-  if (enabled.length === 0) return null;
+  const stored = readStoredSelection();
+  if (stored && findEnabledModel(providers, stored.providerId, stored.modelId)) {
+    return stored;
+  }
 
-  const primary = enabled.find((candidate) => candidate.id === active.model) ?? enabled[0];
-  const stored = readStoredSelection(active.id);
-  const storedModel = stored ? enabled.find((candidate) => candidate.id === stored.modelId) : null;
+  const active = activeProviderOf(bootstrap);
+  const candidates = active
+    ? [active, ...providers.filter((provider) => provider.id !== active.id)]
+    : providers;
 
-  const modelId = storedModel?.id ?? primary.id;
-  // High is the product default; the picker's effort range is low→max, so a
-  // legacy stored "off" coerces to the default instead of a value the UI can
-  // no longer express.
-  const thinking: ThinkingLevel =
-    stored && stored.modelId === modelId && stored.thinking !== "off" ? stored.thinking : "high";
-  return { providerId: active.id, modelId, thinking };
+  for (const provider of candidates) {
+    const enabled = provider.models.filter((model) => model.enabled);
+    if (enabled.length > 0) {
+      const primary = enabled.find((model) => model.id === provider.model) ?? enabled[0];
+      return {
+        providerId: provider.id,
+        modelId: primary.id,
+        thinking: current?.thinking ?? stored?.thinking ?? "high",
+      };
+    }
+  }
+
+  return null;
 }
 
-/** Keep the composer's model choice valid for the active provider. */
 export function useModelSelection(boot: Accessor<Bootstrap | null>) {
   const [selection, setSelection] = createSignal<ModelSelection | null>(null);
 
   createEffect(() => {
     const bootstrap = boot();
     if (!bootstrap) return;
-    setSelection(deriveSelection(activeProviderOf(bootstrap), selection()));
+    setSelection(deriveSelection(bootstrap, selection()));
   });
 
   function updateSelection(next: ModelSelection) {

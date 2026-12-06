@@ -1,6 +1,6 @@
 # 范围增补记录
 
-> 状态：🌿 · 最后更新：2026-11-29
+> 状态：🌿 · 最后更新：2026-12-06
 > 上游：原始设计文档集（2026-11-08 版，`00-overview/` 至 `80-roadmap/` 与 `adr/`）
 > 用途：记录**原设计文档里没有、后续实现阶段新增**的能力。设计文档描述目标，本文件记录两者之间的增量；被移除的增补也保留，不抹掉历史。
 
@@ -21,18 +21,18 @@
 |---|---|---|---|---|
 | 1 | Intelligent UI | 界面 | **已移除**（先被工作台视图取代，现为内联 HTML 界面块） | 残留代码已删除 |
 | 2 | 工作台视图（Workbench view） | 界面 + 协议 | **已移除**（被内联 HTML 界面块取代） | 残留代码已删除 |
-| 3 | Provider 管理面 | 设置 / CLI | 已实现（后端、CLI、桌面设置页） | `provider_store.rs`、`model_catalog.rs`、`src/settings/` |
-| 4 | 多语言（i18n） | 基础设施 | 已实现（含桌面切换入口） | `phi-i18n`、`src/i18n.ts`、设置 → 通用 |
+| 3 | Provider 管理面 | 设置 / CLI | 已实现（后端、CLI、桌面设置页） | `provider_store.rs`、`model_catalog.rs`、`src/scenes/settings/ProvidersSection.tsx` |
+| 4 | 多语言（i18n） | 基础设施 | 已实现（含桌面切换入口；前端 2026-12-06 重做为稳定键双语目录，见 #34） | `phi-i18n`、`src/i18n/` |
 | 5 | 离线演示模型 | 模型 | **已移除**（2026-11-15，被真实 Provider 与测试夹具取代） | 无（测试用进程内脚本化 HTTP provider） |
 | 6 | 无头 CLI | 外壳 | 已实现 | `phi-headless` |
 | 7 | 文档增补规则 | 流程 | 已生效 | `AGENT.md` 第 6 条、本文件 |
 | 8 | 视觉设计规格 v1 | 界面 | 已实现 | `docs/design/SPEC.md`、`src/App.css` |
-| 9 | 记忆 MVP 的落地增量 | 运行时 + 界面 | 已实现（工具、设置页、CLI、golden 集） | `phi-plugins/src/memory/`、`phi-adapters/src/memory_sqlite.rs`、`src/settings/MemoryPage.tsx` |
+| 9 | 记忆 MVP 的落地增量 | 运行时 + 界面 | 已实现（工具、设置页、CLI、golden 集） | `phi-plugins/src/memory/`、`phi-adapters/src/memory_sqlite.rs`、`src/scenes/settings/MemorySection.tsx` |
 | 10 | 移除 Run 级预算硬上限 | 运行时 + 界面 | 已移除（保留用量计量与取消） | `loop_plugin.rs`、`src/components/Runbar.tsx` |
 | 11 | 模型目录改为可替换数据 | 模型 | 已实现（维护当前模型家族） | `src-tauri/assets/model-catalog.json`、`model_catalog.rs` |
 | 12 | 只记 token，不再计价 | 运行时 + 界面 | 已实现（移除全部价格字段） | `phi-contracts`、`model_gateway.rs`、`src/components/Runbar.tsx` |
 | 13 | 工具参数损坏与截断的单轮恢复 | 运行时 | 已实现（含无头回归测试） | `model_protocol.rs`、`loop_plugin.rs` |
-| 14 | 供应商接入向导 | 设置 / 协议 | 已实现（两步、预览模型、手动勾选） | `src/settings/`、`preview_models` 命令 |
+| 14 | 供应商接入向导 | 设置 / 协议 | 已实现（两步、预览模型、手动勾选） | `src/scenes/settings/ProviderEditor.tsx`、`preview_models` 命令 |
 | 15 | 平台原生标题栏与移动端适配 | 界面 | 已实现（Windows/Linux/macOS/Android） | `src/components/Titlebar.tsx`、`src/App.css`、`gen/android/` |
 | 16 | 聊天体验重构 | 界面 | 已实现（模型选择、toast、Markdown、流式交接） | `src/components/`、`src/toast.ts` |
 | 17 | 内联 HTML 界面块 | 界面 + 提示词 + 状态 | 已实现（取代工作台视图） | `src/components/RichHtml.tsx`、`uiExpression.ts`、`InlineChart.tsx`、`assets/inline-ui-system-prompt.txt` |
@@ -47,9 +47,12 @@
 | 26 | Janus 风格界面对齐 | 界面 | 已实现（2026-11-22） | `src/components/`、`src/styles/app/` |
 | 27 | 上下文占用面板 | 运行时 + 界面 | 已实现（2026-11-22） | `ContextUsageView`、`src/components/ContextMeter.tsx`、`session.rs` |
 | 28 | 审批白名单与安全命令自动放行 | 安全 + 运行时 | 已实现（2026-11-22） | `policy.rs`、`tools.rs`、`context.rs` |
-| 29 | Agent 文件产物（artifact） | 运行时 + 界面 | 已实现（2026-11-28） | `phi-contracts/src/artifacts.rs`、`phi-plugins/src/artifact.rs`、`tools.rs`、`src/components/ArtifactCard.tsx`、`ArtifactPanel.tsx` |
-| 30 | 设置基础体验补全 | 界面 + 偏好 | 已实现（2026-11-29） | `src/core/settings/`、`src/settings/`、`src/ui/theme.ts`、`phi-adapters/src/config.rs`、`phi-node/src/node.rs` |
+| 29 | Agent 文件产物（artifact） | 运行时 + 界面 | 已实现（2026-11-28） | `phi-contracts/src/artifacts.rs`、`phi-plugins/src/artifact.rs`、`tools.rs`、`src/components/ArtifactCard.tsx`、`src/scenes/chat/ArtifactView.tsx` |
+| 30 | 设置基础体验补全 | 界面 + 偏好 | 已实现（2026-11-29） | `src/core/settings/`、`src/app/env.ts`、`src/app/prefs.ts`、`src/scenes/settings/`、`phi-adapters/src/config.rs`、`phi-node/src/node.rs` |
 | 31 | 梦整理（离线记忆巩固）与上下文压缩 | 运行时 + 记忆 | 已实现（后端、headless、测试；2026-11-29） | `phi-plugins/src/memory/dream.rs`、`phi-plugins/src/loop_plugin/compaction.rs`、`phi-contracts/src/auxiliary.rs`、`phi-node/src/node.rs` |
+| 32 | 前端状态清理与独立 UI 交付 | 界面 + 工程 | 已实现（2026-12-06；两轮：UI v2 重写 + 死代码清理） | `70-quality/frontend-cleanup-2026-12-06.md`、`70-quality/frontend-review-2026-12-06.md` |
+| 33 | Attach v1：服务端节点与设备附加 | 分布式 + 协议 | 已实现（后端、headless、集成测试；2026-12-06） | `phi-attach`、`50-distributed/attach-protocol.md` |
+| 34 | 前端 i18n 稳定键与类型化双语目录 | 工程 + 界面 | 已实现（2026-12-06；取代「英文原文即 key」） | `src/i18n/`、`70-quality/frontend-cleanup-2026-12-06.md` §1.4 |
 
 ---
 
@@ -93,7 +96,7 @@
 ### 2.4 多语言（i18n）
 
 - **原始设计**：未提及界面语言。
-- **新增内容**：English 语句作为消息 id，中文只存在于翻译目录；Rust 侧 `phi-i18n`（`t` / `t_args`），前端侧 `src/i18n.ts`；无头模式支持 `--lang`；桌面 UI 从 bootstrap 读取语言。
+- **新增内容**：English 语句作为消息 id，中文只存在于翻译目录；Rust 侧 `phi-i18n`（`t` / `t_args`），前端侧 `src/i18n.ts`；无头模式支持 `--lang`；桌面 UI 从 bootstrap 读取语言。（2026-12-06 前端改为稳定键 + 类型化双语目录，Rust 仍用英文 id；见增补 #34。）
 - **当前状态**：现有界面文案均有中英对照；桌面设置 → 通用提供语言切换，切换后节点与所有外壳同步。
 - **约束**：源码、注释、标识符为英文；中文只能出现在翻译目录。
 
@@ -393,7 +396,7 @@
 - **设计**：
   - 新增内建工具 `artifact_publish`（仅 Lead）：参数 `path`（工作区相对路径，经沙箱解析）、可选 `title` / `description`。工具只发布已存在的文件；新内容先用 `fs_write` 落盘再发布，发布本身不读取、不修改文件。
   - 工具结果是 `ArtifactSummary` JSON（标题、路径、文件名、MIME、类型、字节数、描述），只含元数据；正文既不进入模型上下文，也不进入事件日志。类型按扩展名加 UTF-8 / NUL 嗅探判定为 `text` / `markdown` / `html` / `other`。
-  - 桌面端把该工具调用渲染为正文流里的文件卡片，而不是折叠的工具活动行。文本类打开右侧 `ArtifactPanel`：`read_artifact` 重新经沙箱解析路径并最多读取 1 MB；Markdown 走安全渲染器，HTML 复用富视觉块的禁用脚本沙盒，纯文本原样显示，超限给出截断提示。其他类型通过 `artifact_absolute_path` 与系统文件管理器的「在文件夹中显示」定位文件。
+  - 桌面端把该工具调用渲染为正文流里的文件卡片，而不是折叠的工具活动行。文本类打开右侧 `ArtifactView`：`read_artifact` 重新经沙箱解析路径并最多读取 1 MB；Markdown 走安全渲染器，HTML 复用富视觉块的禁用脚本沙盒，纯文本原样显示，超限给出截断提示。其他类型通过 `artifact_absolute_path` 与系统文件管理器的「在文件夹中显示」定位文件。
   - 移动端不支持「打开文件夹」，会得到明确提示；预览面板是桌面外壳能力。
   - 系统提示词新增一条：可交付文件应写入工作区并用 `artifact_publish` 发布，用一句话说明而不是粘贴全文。
 - **安全边界**：路径解析复用 `SandboxPort`，工作区外一律拒绝；HTML 预览沿用既有沙箱（无脚本、表单与网络，除 https 图片），模型生成的 HTML 不会进入宿主文档。
@@ -428,6 +431,31 @@
 - **文档影响**：新增 `docs/40-runtime/dreaming.md`；更新 `docs/40-runtime/context-and-memory.md` §12 / §12.1；`AGENT.md` 的 Runtime loop、辅助角色与 Memory 章节；`phi-i18n` 增补中文文案。
 
 ---
+
+### 2.32 前端状态清理与独立 UI 交付（2026-12-06）
+
+- 用户授权修复前端审查问题、删除旧兼容路径，rya-ui 独立维护。主应用改为固定 npm 0.1.0；源码交付到 `Sukirya/rya-ui`，不再依赖嵌套目录或路径别名。两个包的旧 `0.0.0-stage`、`0.0.1` 删除被 npm 2FA 策略拒绝，用户决定先完成其余工作、记录受阻。
+- 删除重复 `SettingsIndex`，设置首页复用 `GeneralSection`；页面所有权从 frame 移到 AppShell。统一未保存保护与失败重试，供应商按钮明确表达“保存并测试连接 / 保存并获取模型”。
+- `image_generate` 结果按 `assets[].assetId` 展示图片，兼容当前 assistant image 内容块；点击打开预览并可通过系统保存对话框导出。新增桌面 `export_image_asset` 命令，复用 `Node::image_asset_bytes`，与已有 headless 图片导出走同一数据入口。未增加新的后端图像存储机制。
+- 会话与记忆列表分批展示；原始图片读取与列表传输仍使用现有后端接口。没有新增缩略图服务或数据库分页。
+- 前端直接使用结构化 `riskLevel`，移除 §2.22 所述旧日志英文句子/tool id 推断及专属测试。服务端旧数据反序列化和持久文件不在本轮修改范围。
+- 检查与边界见 [清理记录](../70-quality/frontend-cleanup-2026-12-06.md)；未本地编译 Rust，也未进行原生保存、窗口按钮或手势的实机验证。
+
+### 2.33 Attach v1：服务端节点与设备附加（2026-12-06）
+
+- **原状**：设计与路线图（M4）只说了「v1 服务端节点 + 同机/局域网 attach」，没有命令面、身份载体、配对方式或线协议；代码里也没有任何网络传输。
+- **为什么加**：让一个常开的无头节点可以被本机或局域网内的另一台设备查看与控制，同时保留「外壳只发命令、写者仍是节点」的单写者模型。实现前参考了 `references/Varin` 的多设备流程（一次性二维码/连接链接、每设备凭据、设备列表与吊销、连接候选与 LAN 可达性提示）。
+- **新增内容**：
+  - `phi-attach` crate：TLS WebSocket 之上的「命令 + 事件流」契约、Ed25519 节点/设备身份、一次性连接链接、设备登记与吊销、命令幂等/过期、按 seq 续传。
+  - `phi-headless serve`：组合与桌面相同的可写 `Node`，常驻并暴露 attach 端点（默认回环，`--lan` 开放局域网），`RunSucceeded` 后触发既有的 `settle_auxiliary`。
+  - `phi-headless attach`：参考客户端（pair / invite / devices / revoke / sessions / show / create / send / approve / cancel / watch）。
+  - `EventBus::current_seq` / `records_since`：只读的高水位与续读 API，供 attach 的补发与实时衔接使用。
+- **与原始设计的差异**：
+  - 身份与鉴权完全按 `topology-and-sync.md` §3：节点密钥对即身份、每次连接签名挑战；没有采用 bearer token 作为长期凭据。
+  - 传输统一为 TLS WebSocket（含回环），自签名证书按连接链接中的指纹固定；同机不另走 IPC 路径。
+  - 配对产品面（一次性链接、哈希存储、设备列表、吊销、LAN 可达性提示）是原设计未展开的部分，按 Varin 的经验落地。
+- **当前状态**：服务端、客户端、CLI 与真实 TLS 的集成测试均已完成；桌面/移动前端的 attach 适配层不在本次范围，后续按同一线协议接入。
+- **文档影响**：新增 `docs/50-distributed/attach-protocol.md`；`topology-and-sync.md` 增加实现状态；`AGENT.md` 增加 attach 章节与 crate 布局；`phi-i18n` 增补中文文案。
 
 ## 3. 维护约定
 

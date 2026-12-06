@@ -1,162 +1,137 @@
-// Application assembly: providers, shell choice and the chat/settings switch.
-// No chat or settings business logic lives here.
+// Root application: wires RyaProvider (adaptive overlay mode, reduced motion,
+// LIFO back layers, localized confirm labels) and ChatProvider, mounts either
+// SplitFrame or StackFrame according to the width-driven frame signal, and
+// binds global keyboard shortcuts.
 
-import { Show, Suspense, createEffect, createSignal, lazy, onCleanup, onMount } from "solid-js";
-import { Spinner } from "@rya-ui/solid";
-import { ChatPage } from "../pages/shared/ChatPage";
+import { Button, ConfirmHost, RyaProvider, ToastHost } from "@rya-ui/solid";
+import {
+  ErrorBoundary,
+  Show,
+  createMemo,
+  mapArray,
+  createSignal,
+  onCleanup,
+  onMount,
+} from "solid-js";
 import { ChatProvider, useChat } from "../core/chat/ChatProvider";
-import { NotificationContainer } from "../ui/notifications";
-import { isDrawerMode, isMobileShell, initEnvironment, shellKind } from "../layout/environment";
-import { platform } from "../platform";
-import { DesktopShell } from "../shells/DesktopShell";
-import { MobileShell } from "../shells/MobileShell";
+import { SplitFrame } from "../frames/SplitFrame";
+import { StackFrame } from "../frames/StackFrame";
 import { t } from "../i18n";
-import "../styles/app.css";
+import { env } from "./env";
+import { nav, type Page } from "./nav";
+import { createPageScene } from "./PageScene";
+import { ChatScene } from "../scenes/chat/ChatScene";
+import { CaptionButtons, TrafficLightInset } from "../frames/WindowChrome";
 
-const SettingsRoute = lazy(() =>
-  import("../pages/split/settings/SettingsRoute").then((module) => ({
-    default: module.SettingsRoute,
-  })),
-);
-
-function AppFrame() {
+function AppShell() {
   const chat = useChat();
-  const [view, setView] = createSignal<"chat" | "settings">("chat");
-  const [sidebarOpen, setSidebarOpen] = createSignal(!isDrawerMode());
-  let sidebarInitialized = false;
-  let wasDrawer = isDrawerMode();
-
-  function closeSidebar() {
-    setSidebarOpen(false);
-  }
-
-  function openSettings() {
-    if (isDrawerMode()) closeSidebar();
-    setView("settings");
-  }
-
-  function requestCloseSettings() {
-    // Settings may hold an unsaved provider draft and can cancel this event.
-    if (window.dispatchEvent(new CustomEvent("phi:settings-leave", { cancelable: true }))) {
-      setView("chat");
-    }
-  }
-
-  function backToChat() {
-    setView("chat");
-  }
-
-  onMount(() => {
-    const stopEnvironment = initEnvironment();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && sidebarOpen() && isDrawerMode()) {
-        closeSidebar();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-
-    let unlistenBack: (() => void) | undefined;
-
-    void platform
-      .onBackButton((canGoBack) => {
-        if (view() === "settings") {
-          // Let a settings pane consume one level first (provider detail,
-          // settings index), then let the settings shell guard drafts.
-          if (window.dispatchEvent(new CustomEvent("phi:settings-back", { cancelable: true }))) {
-            requestCloseSettings();
-          }
-          return;
-        }
-        if (sidebarOpen() && isDrawerMode()) {
-          closeSidebar();
-          return;
-        }
-        if (canGoBack) {
-          window.history.back();
-          return;
-        }
-        void platform.exitApp().catch(() => undefined);
-      })
-      .then((listener) => {
-        unlistenBack = listener;
-      });
-
-    onCleanup(() => {
-      document.removeEventListener("keydown", onKeyDown);
-      stopEnvironment();
-      unlistenBack?.();
-    });
-  });
-
-  // The first bootstrap decides whether the rail starts open.
-  createEffect(() => {
-    const bootstrap = chat.boot();
-    if (!bootstrap || sidebarInitialized) return;
-    sidebarInitialized = true;
-    setSidebarOpen(!isDrawerMode());
-  });
-
-  // Crossing into drawer mode must not leave a backdrop-less open drawer.
-  createEffect(() => {
-    const drawer = isDrawerMode();
-    if (drawer && !wasDrawer) closeSidebar();
-    wasDrawer = drawer;
-  });
-
-  // Mobile shells use a taller app bar; the title bar variable follows it.
-  createEffect(() => {
-    document.documentElement.dataset.shell = shellKind();
-  });
-
-  const content = () => (
-    <Show when={view() === "settings"} fallback={<ChatPage />}>
-      <Suspense
-        fallback={
-          <div class="settings-route-loading" role="status">
-            <Spinner size="sm" />
-            <span>{t("Loading…")}</span>
-          </div>
-        }
-      >
-        <SettingsRoute onBack={backToChat} />
-      </Suspense>
-    </Show>
+  const [sidebarCollapsed, setSidebarCollapsed] = createSignal(false);
+  let searchInput: HTMLInputElement | undefined;
+  let openDrawer = () => {};
+  // Scene ownership follows navigation, independent of either frame's lifetime.
+  const scenes = createMemo(
+    mapArray(nav.pages, (page) => ({ page, content: createPageScene(page) })),
+  );
+  const renderPage = (page: Page) => scenes().find((scene) => scene.page === page)?.content;
+  const chatScene = (
+    <ChatScene
+      sidebarCollapsed={sidebarCollapsed()}
+      onExpandSidebar={() => setSidebarCollapsed(false)}
+      onOpenDrawer={() => openDrawer()}
+    />
   );
 
-  return (
-    <Show
-      when={isMobileShell()}
-      fallback={
-        <DesktopShell
-          settingsOpen={view() === "settings"}
-          sidebarOpen={sidebarOpen()}
-          onToggleSidebar={() => setSidebarOpen((open) => !open)}
-          onOpenSettings={openSettings}
-          onCloseSidebar={closeSidebar}
-        >
-          {content()}
-        </DesktopShell>
+  onMount(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.isComposing) return;
+      const key = event.key.toLowerCase();
+
+      if (key === "n") {
+        event.preventDefault();
+        if (nav.inSettings()) nav.closeSettings();
+        void chat.newSession();
+      } else if (key === ",") {
+        event.preventDefault();
+        if (nav.inSettings()) nav.closeSettings();
+        else nav.openSettings();
+      } else if (key === "b" && env.frame() === "split" && !nav.inSettings()) {
+        event.preventDefault();
+        setSidebarCollapsed((v) => !v);
+      } else if (key === "k" && env.frame() === "split") {
+        event.preventDefault();
+        if (nav.inSettings()) nav.closeSettings();
+        if (sidebarCollapsed()) setSidebarCollapsed(false);
+        queueMicrotask(() => searchInput?.focus());
       }
-    >
-      <MobileShell
-        settingsOpen={view() === "settings"}
-        sidebarOpen={sidebarOpen()}
-        onToggleSidebar={() => setSidebarOpen((open) => !open)}
-        onOpenSettings={openSettings}
-        onCloseSidebar={closeSidebar}
-      >
-        {content()}
-      </MobileShell>
-    </Show>
+    };
+    window.addEventListener("keydown", onKeyDown);
+    onCleanup(() => window.removeEventListener("keydown", onKeyDown));
+  });
+
+  return (
+    <div class="app-shell">
+      <Show when={env.frame() === "stack" && env.capabilities().chrome !== "none"}>
+        <div class="native-titlebar" data-tauri-drag-region="">
+          <TrafficLightInset />
+          <CaptionButtons />
+        </div>
+      </Show>
+      <div class="app-frame">
+        <Show
+          when={env.frame() === "stack"}
+          fallback={
+            <SplitFrame
+              chat={chatScene}
+              renderPage={renderPage}
+              collapsed={sidebarCollapsed()}
+              onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+              searchRef={(el) => {
+                searchInput = el;
+              }}
+            />
+          }
+        >
+          <StackFrame
+            chat={chatScene}
+            renderPage={renderPage}
+            drawerRef={(open) => {
+              openDrawer = open;
+            }}
+          />
+        </Show>
+      </div>
+    </div>
   );
 }
 
-function App() {
+export function App() {
   return (
-    <ChatProvider>
-      <AppFrame />
-      <NotificationContainer />
-    </ChatProvider>
+    <RyaProvider
+      isSheet={() => env.frame() === "stack"}
+      reducedMotion={() => env.motion() === "reduced"}
+      pushLayer={(close) => nav.pushLayer(close)}
+      cancelLabel={() => t("common.cancel")}
+      confirmLabel={() => t("common.confirm")}
+    >
+      <ChatProvider>
+        <ErrorBoundary
+          fallback={(error, reset) => (
+            <div class="crash-screen" role="alert">
+              <h1>{t("common.somethingWentWrong")}</h1>
+              <p class="mono">{String(error)}</p>
+              <Button variant="primary" onClick={reset}>
+                {t("common.reload")}
+              </Button>
+            </div>
+          )}
+        >
+          <AppShell />
+        </ErrorBoundary>
+      </ChatProvider>
+
+      <ConfirmHost />
+      <ToastHost />
+    </RyaProvider>
   );
 }
 

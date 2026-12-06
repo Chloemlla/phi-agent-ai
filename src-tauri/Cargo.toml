@@ -18,6 +18,7 @@ members = [
     "crates/phi-adapters",
     "crates/phi-plugins",
     "crates/phi-node",
+    "crates/phi-attach",
     "crates/phi-headless",
 ]
 # `cargo build` / `cargo test` in this directory still build the desktop shell

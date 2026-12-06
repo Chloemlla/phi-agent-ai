@@ -1,0 +1,463 @@
+/* Layout frames: SplitFrame (desktop/wide), StackFrame (push-pull drawer +
+ * swipeable view stack), WindowChrome, and split View Transitions. */
+
+@property --drawer-p {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@layer frame {
+  .app-shell {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .app-frame {
+    flex: 1;
+    min-height: 0;
+  }
+  .native-titlebar {
+    display: flex;
+    height: 32px;
+    flex-shrink: 0;
+    background: var(--bg);
+  }
+
+  /* ── Window chrome ──────────────────────────────────────────────── */
+  .traffic-inset {
+    width: 72px;
+    height: 100%;
+    flex-shrink: 0;
+  }
+
+  .caption-glyph {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1;
+  }
+
+  .caption-buttons {
+    display: inline-flex;
+    align-items: stretch;
+    height: 100%;
+    margin-inline-start: auto;
+    flex-shrink: 0;
+  }
+  .caption-btn {
+    width: 46px;
+    height: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-2);
+    transition:
+      background-color var(--dur-hover) var(--ease-out),
+      color var(--dur-hover) var(--ease-out);
+  }
+  .caption-btn:hover {
+    background: var(--fill-hover);
+    color: var(--text);
+  }
+  .caption-btn[data-kind="close"]:hover {
+    background: #e81123;
+    color: #ffffff;
+  }
+
+  /* ── Split frame ────────────────────────────────────────────────── */
+  .split-frame {
+    --sidebar-col: var(--sidebar-w);
+    display: grid;
+    grid-template-columns: var(--sidebar-col) minmax(0, 1fr);
+    grid-template-rows: 100%;
+    height: 100%;
+    width: 100%;
+    background: var(--bg);
+    transition: grid-template-columns var(--dur-panel) var(--ease-move);
+  }
+  .split-frame[data-collapsed] {
+    --sidebar-col: 0px;
+  }
+  :root[data-motion="reduced"] .split-frame {
+    transition: none;
+  }
+
+  .split-sidebar {
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-sidebar);
+    border-inline-end: 1px solid var(--line);
+    view-transition-name: split-sidebar;
+  }
+  .split-frame[data-collapsed] .split-sidebar {
+    border-inline-end-color: transparent;
+  }
+  .split-sidebar-inner {
+    width: var(--sidebar-w);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    opacity: 1;
+    transition: opacity 160ms var(--ease-out);
+  }
+  .split-frame[data-collapsed] .split-sidebar-inner {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .split-main {
+    position: relative;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg);
+    container: split-main / inline-size;
+    view-transition-name: split-main;
+  }
+
+  .split-workspace {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .split-chat-pane {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .split-artifact-pane {
+    width: min(46%, 640px);
+    min-width: 340px;
+    height: 100%;
+    border-inline-start: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    opacity: 1;
+    transform: translateX(0);
+    transition:
+      opacity var(--dur-enter) var(--ease-out),
+      transform var(--dur-enter) var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      transform: translateX(var(--travel-md));
+    }
+  }
+
+  @container split-main (max-width: 1099px) {
+    .split-artifact-pane {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: 0;
+      width: min(88%, 560px);
+      min-width: 0;
+      box-shadow: var(--shadow-lg);
+      z-index: 20;
+    }
+  }
+
+  /* ── Stack frame (push-pull drawer + stage) ─────────────────────── */
+  .stack-frame {
+    --drawer-w: min(84vw, 340px);
+    --drawer-p: 0;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-sidebar);
+  }
+
+  .drawer-scroller {
+    display: grid;
+    grid-template-columns: var(--drawer-w) 100%;
+    grid-template-rows: 100%;
+    width: 100%;
+    height: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: none;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .drawer-scroller::-webkit-scrollbar {
+    display: none;
+  }
+  .drawer-scroller[data-locked] {
+    overflow-x: hidden;
+  }
+  :root[data-motion="full"] .drawer-scroller {
+    scroll-behavior: smooth;
+  }
+
+  .drawer-pane {
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-sidebar);
+  }
+  .drawer-inner {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    transform: translateX(calc((1 - var(--drawer-p)) * -24px));
+    will-change: transform;
+  }
+  :root[data-motion="reduced"] .drawer-inner {
+    transform: none;
+  }
+
+  .stage-pane {
+    position: relative;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+  .stage-card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    overflow: hidden;
+    transform-origin: left center;
+    transform: scale(calc(1 - var(--drawer-p) * 0.06));
+    border-radius: calc(var(--drawer-p) * 24px);
+    box-shadow: var(--shadow-stage);
+    will-change: transform, border-radius;
+  }
+  :root[data-motion="reduced"] .stage-card {
+    transform: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .stage-card[data-drawer-closed] {
+    box-shadow: none;
+  }
+  .stage-content {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .stage-veil {
+    position: absolute;
+    inset: 0;
+    background: var(--stage-veil);
+    opacity: var(--drawer-p);
+    pointer-events: none;
+    z-index: 30;
+    transition: opacity 140ms var(--ease-out);
+  }
+  .stage-veil[data-active] {
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  @supports (animation-timeline: scroll()) and (animation-range: 0% 100%) {
+    .stack-frame {
+      timeline-scope: --drawer-scroll;
+      animation: drawer-progress linear both;
+      animation-timeline: --drawer-scroll;
+    }
+    .drawer-scroller {
+      scroll-timeline: --drawer-scroll x;
+    }
+    @keyframes drawer-progress {
+      0% {
+        --drawer-p: 1;
+      }
+      100% {
+        --drawer-p: 0;
+      }
+    }
+  }
+
+  /* ── Stack view scroller (drill-down pages) ─────────────────────── */
+  .stack-scroller {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 100%;
+    grid-template-rows: 100%;
+    width: 100%;
+    height: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: none;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .stack-scroller::-webkit-scrollbar {
+    display: none;
+  }
+  .stack-scroller[data-locked],
+  .stack-scroller[data-depth="0"] {
+    overflow-x: hidden;
+  }
+  :root[data-motion="full"] .stack-scroller {
+    scroll-behavior: smooth;
+  }
+
+  .stack-view {
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .stack-view-content {
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    background: var(--bg);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    outline: none;
+  }
+
+  :root[data-motion="reduced"] .stack-view-pushed {
+    opacity: 1;
+    transition: opacity 160ms var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  @supports (animation-timeline: view()) {
+    :root[data-motion="full"] .stack-view-content {
+      animation: stack-parallax linear both;
+      animation-timeline: view(inline);
+      animation-range: exit 0% exit 100%;
+    }
+    :root[data-motion="full"] .stack-view:not(:first-child) .stack-view-content {
+      animation:
+        stack-parallax linear both,
+        stack-shadow linear both;
+      animation-timeline: view(inline), view(inline);
+      animation-range:
+        exit 0% exit 100%,
+        entry 0% exit 100%;
+    }
+    @keyframes stack-parallax {
+      to {
+        transform: translateX(30%);
+        filter: brightness(0.92);
+      }
+    }
+    @keyframes stack-shadow {
+      0%,
+      100% {
+        box-shadow: -8px 0 28px rgb(0 0 0 / 0);
+      }
+      20%,
+      80% {
+        box-shadow: -8px 0 28px var(--shadow-tint-strong);
+      }
+    }
+  }
+}
+
+/* ── Split View Transitions (must live at top-level outside @layer) ─── */
+::view-transition-group(split-sidebar),
+::view-transition-group(split-main) {
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html:active-view-transition-type(settings-enter)::view-transition-old(split-sidebar) {
+  animation: vt-fade-out-left 220ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+html:active-view-transition-type(settings-enter)::view-transition-new(split-sidebar) {
+  animation: vt-fade-in-right 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+html:active-view-transition-type(settings-enter)::view-transition-old(split-main) {
+  animation: vt-fade-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+html:active-view-transition-type(settings-enter)::view-transition-new(split-main) {
+  animation: vt-fade-in-up 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+html:active-view-transition-type(settings-leave)::view-transition-old(split-sidebar) {
+  animation: vt-fade-out-right 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+html:active-view-transition-type(settings-leave)::view-transition-new(split-sidebar) {
+  animation: vt-fade-in-left 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+html:active-view-transition-type(settings-leave)::view-transition-old(split-main) {
+  animation: vt-fade-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+html:active-view-transition-type(settings-leave)::view-transition-new(split-main) {
+  animation: vt-fade-in-up 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+html:active-view-transition-type(drill-in)::view-transition-old(split-sidebar),
+html:active-view-transition-type(drill-in)::view-transition-new(split-sidebar),
+html:active-view-transition-type(drill-out)::view-transition-old(split-sidebar),
+html:active-view-transition-type(drill-out)::view-transition-new(split-sidebar) {
+  animation: none;
+}
+
+html:active-view-transition-type(drill-in)::view-transition-old(split-main) {
+  animation: vt-fade-out-left 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+html:active-view-transition-type(drill-in)::view-transition-new(split-main) {
+  animation: vt-fade-in-right 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+html:active-view-transition-type(drill-out)::view-transition-old(split-main) {
+  animation: vt-fade-out-right 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+html:active-view-transition-type(drill-out)::view-transition-new(split-main) {
+  animation: vt-fade-in-left 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(var(--travel-sm));
+  }
+}
+@keyframes vt-fade-out-left {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--travel-md) * -1));
+  }
+}
+@keyframes vt-fade-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(var(--travel-md));
+  }
+}
+@keyframes vt-fade-out-right {
+  to {
+    opacity: 0;
+    transform: translateX(var(--travel-md));
+  }
+}
+@keyframes vt-fade-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--travel-md) * -1));
+  }
+}

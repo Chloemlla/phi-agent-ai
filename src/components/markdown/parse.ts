@@ -281,11 +281,17 @@ function parseList(lines: string[], start: number): { node: BlockNode; next: num
   };
 }
 
-export function parseBlocks(lines: string[]): BlockNode[] {
+export function parseBlocks(lines: string[], starts?: number[]): BlockNode[] {
   const blocks: BlockNode[] = [];
   let index = 0;
+  let start = 0;
+  const emit = (block: BlockNode) => {
+    starts?.push(start);
+    blocks.push(block);
+  };
 
   while (index < lines.length) {
+    start = index;
     const line = lines[index];
 
     if (!line.trim()) {
@@ -310,16 +316,16 @@ export function parseBlocks(lines: string[]): BlockNode[] {
         index += 1;
       }
       if (lang.toLowerCase() === "html") {
-        blocks.push({ kind: "html", html: code.join("\n") });
+        emit({ kind: "html", html: code.join("\n") });
       } else {
-        blocks.push({ kind: "code", lang, code: code.join("\n") });
+        emit({ kind: "code", lang, code: code.join("\n") });
       }
       continue;
     }
 
     const heading = line.match(HEADING);
     if (heading) {
-      blocks.push({
+      emit({
         kind: "heading",
         level: heading[1].length,
         text: heading[2].replace(/\s+#+\s*$/, "").trim(),
@@ -329,7 +335,7 @@ export function parseBlocks(lines: string[]): BlockNode[] {
     }
 
     if (RULE.test(line)) {
-      blocks.push({ kind: "rule" });
+      emit({ kind: "rule" });
       index += 1;
       continue;
     }
@@ -348,7 +354,7 @@ export function parseBlocks(lines: string[]): BlockNode[] {
         quoted.push(quoteLine.replace(/^\s{0,3}>\s?/, ""));
         index += 1;
       }
-      blocks.push({ kind: "quote", lines: quoted });
+      emit({ kind: "quote", lines: quoted });
       continue;
     }
 
@@ -362,7 +368,7 @@ export function parseBlocks(lines: string[]): BlockNode[] {
         rows.push(header.map((_, column) => row[column] ?? ""));
         index += 1;
       }
-      blocks.push({ kind: "table", header, rows });
+      emit({ kind: "table", header, rows });
       continue;
     }
 
@@ -373,13 +379,13 @@ export function parseBlocks(lines: string[]): BlockNode[] {
         html.push(lines[index]);
         index += 1;
       }
-      blocks.push({ kind: "html", html: html.join("\n") });
+      emit({ kind: "html", html: html.join("\n") });
       continue;
     }
 
     if (matchList(line)) {
       const parsed = parseList(lines, index);
-      blocks.push(parsed.node);
+      emit(parsed.node);
       index = parsed.next;
       continue;
     }
@@ -390,8 +396,29 @@ export function parseBlocks(lines: string[]): BlockNode[] {
       paragraph.push(lines[index].trim());
       index += 1;
     }
-    blocks.push({ kind: "paragraph", lines: paragraph });
+    emit({ kind: "paragraph", lines: paragraph });
   }
 
   return blocks;
+}
+
+/** Reparse the unfinished tail; completed blocks retain identity across deltas. */
+export function createMarkdownParser() {
+  let previous = "";
+  let blocks: BlockNode[] = [];
+  let starts: number[] = [];
+  return (source: string) => {
+    const text = source.replace(/\r\n?/g, "\n");
+    if (text === previous) return blocks;
+    const append = text.startsWith(previous) && blocks.length > 0;
+    const start = append ? starts.at(-1)! : 0;
+    const tailStarts: number[] = [];
+    const tail = parseBlocks(text.split("\n").slice(start), tailStarts);
+    if (append && JSON.stringify(tail[0]) === JSON.stringify(blocks.at(-1)))
+      tail[0] = blocks.at(-1)!;
+    blocks = [...(append ? blocks.slice(0, -1) : []), ...tail];
+    starts = [...(append ? starts.slice(0, -1) : []), ...tailStarts.map((i) => i + start)];
+    previous = text;
+    return blocks;
+  };
 }

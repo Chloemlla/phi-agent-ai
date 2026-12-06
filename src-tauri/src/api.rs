@@ -190,6 +190,24 @@ pub async fn image_asset_data_url(
 }
 
 #[tauri::command]
+pub async fn export_image_asset(
+    state: State<'_, AppStateHandle>,
+    asset_id: String,
+    path: String,
+) -> Result<(), String> {
+    blocking(&state, move |node| {
+        let bytes = node.image_asset_bytes(&asset_id)?;
+        std::fs::write(path, bytes).map_err(|error| {
+            i18n::t_args(
+                "Failed to write image: {error}",
+                &[("error", error.to_string())],
+            )
+        })
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn read_artifact(
     state: State<'_, AppStateHandle>,
     path: String,

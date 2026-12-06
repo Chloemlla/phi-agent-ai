@@ -1,12 +1,10 @@
 // Block state: parse the inert DOM and keep declared state values for the
-// session, keyed by the block source.
+// application lifetime, keyed by the message and block identity.
 
 import type { UiValues } from "../uiExpression";
 import { BLOCKED_KEYS, MAX_CACHED_STATES } from "./allowlist";
 
-/** States live for the session, keyed by the block source. The source changes
- * only when the model writes a different answer, so a reply keeps its choices
- * while the transcript refreshes. */
+/** Bounded state survives transcript virtualization without crossing message identities. */
 export const stateCache = new Map<string, UiValues>();
 
 export function cacheState(key: string, values: UiValues) {

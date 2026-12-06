@@ -1,0 +1,32 @@
+[package]
+name = "phi-attach"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+phi-kernel = { path = "../phi-kernel" }
+phi-domain = { path = "../phi-domain" }
+phi-contracts = { path = "../phi-contracts" }
+phi-node = { path = "../phi-node" }
+phi-i18n = { path = "../phi-i18n" }
+phi-adapters = { path = "../phi-adapters" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+base64 = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
+tokio-util = { workspace = true }
+futures-util = "0.3"
+ed25519-dalek = "3"
+getrandom = "0.3"
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12", "logging"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
+
+[dev-dependencies]
+uuid = { workspace = true }

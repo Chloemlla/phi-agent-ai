@@ -4,7 +4,11 @@
 
 import { t } from "../i18n";
 import type { ArtifactKind, ArtifactSummary } from "../types";
-import type { ToolResultInfo } from "./activity";
+
+export type ToolResultInfo = {
+  content: string;
+  isError: boolean;
+};
 
 export const ARTIFACT_TOOL_ID = "artifact_publish";
 
@@ -57,17 +61,17 @@ export function artifactState(
   if (!result) {
     return runActive
       ? { status: "pending" }
-      : { status: "error", message: t("No result recorded.") };
+      : { status: "error", message: t("common.noResultRecorded") };
   }
   if (result.isError) {
     return {
       status: "error",
-      message: result.content.trim() || t("Artifact publishing failed"),
+      message: result.content.trim() || t("artifact.publishFailed"),
     };
   }
   const summary = parseArtifactSummary(result.content);
   if (!summary) {
-    return { status: "error", message: t("The artifact result is unreadable.") };
+    return { status: "error", message: t("artifact.unreadable") };
   }
   return { status: "ready", summary };
 }
@@ -79,13 +83,13 @@ export function isPreviewable(summary: ArtifactSummary): boolean {
 export function artifactKindLabel(kind: ArtifactKind): string {
   switch (kind) {
     case "text":
-      return t("Text document");
+      return t("artifact.kindText");
     case "markdown":
-      return t("Markdown document");
+      return t("artifact.kindMarkdown");
     case "html":
-      return t("HTML page");
+      return t("artifact.kindHtml");
     case "other":
-      return t("File");
+      return t("artifact.kindFile");
   }
 }
 

@@ -1,128 +1,119 @@
-// UI icons come from Lucide (stroke icons on a 24 viewBox). The brand mark is
-// the only custom glyph: φ, per the visual spec.
+// Icons: Lucide strokes sized and weighted by CSS density tokens
+// (`--icon`, `--icon-stroke`), plus custom glyphs for the drawer handle,
+// the φ brand mark, and Windows/Linux caption controls.
+
+import type { JSX } from "solid-js";
 
 export {
-  ArrowLeft as IconArrowLeft,
+  ArrowDown as IconArrowDown,
   ArrowUp as IconArrowUp,
   Brain as IconBrain,
   Check as IconCheck,
-  CheckCircle2 as IconCheckCircle,
   ChevronDown as IconChevronDown,
   ChevronLeft as IconChevronLeft,
-  ChevronRight as IconChevron,
-  CircleAlert as IconCircleAlert,
-  Clock as IconClock,
+  ChevronRight as IconChevronRight,
+  CircleAlert as IconAlert,
   Copy as IconCopy,
+  CornerDownLeft as IconEnter,
+  Cpu as IconCpu,
+  Database as IconDatabase,
   Ellipsis as IconEllipsis,
   Eye as IconEye,
   EyeOff as IconEyeOff,
   File as IconFile,
+  FilePen as IconFilePen,
+  FileSearch as IconFileSearch,
   FileText as IconFileText,
+  Folder as IconFolder,
   FolderOpen as IconFolderOpen,
-  Hash as IconHash,
+  Gavel as IconGavel,
+  Globe as IconGlobe,
+  HardDrive as IconHardDrive,
   Image as IconImage,
   ImageOff as IconImageOff,
   Info as IconInfo,
-  Menu as IconMenu,
-  MessageSquare as IconMessageSquare,
-  PanelLeft as IconPanel,
+  KeyRound as IconKey,
+  Languages as IconLanguages,
+  Layers as IconLayers,
+  PanelLeftClose as IconPanelClose,
+  PanelLeftOpen as IconPanelOpen,
   Pencil as IconPencil,
+  Plug as IconPlug,
   Plus as IconPlus,
   RefreshCw as IconRefresh,
-  Scale as IconScale,
   Search as IconSearch,
   Server as IconServer,
   Settings as IconSettings,
+  ShieldAlert as IconShieldAlert,
+  ShieldCheck as IconShieldCheck,
   Sparkles as IconSparkles,
-  Square as IconStop,
+  Square as IconSquare,
+  SquarePen as IconCompose,
   Star as IconStar,
+  SunMoon as IconAppearance,
+  Terminal as IconTerminal,
+  Text as IconText,
   Trash2 as IconTrash,
-  TriangleAlert as IconAlert,
-  Wrench as IconWrench,
-  X as IconClose,
-  XCircle as IconXCircle,
+  Type as IconType,
+  Users as IconUsers,
+  Wind as IconMotion,
+  X as IconX,
 } from "lucide-solid";
 
-export function IconPhi(props: { size?: number }) {
+type SvgProps = JSX.SvgSVGAttributes<SVGSVGElement>;
+
+function glyph(props: SvgProps, children: JSX.Element) {
   return (
     <svg
-      width={props.size ?? 18}
-      height={props.size ?? 18}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      stroke-width="1.9"
       stroke-linecap="round"
+      stroke-linejoin="round"
       aria-hidden="true"
+      class="lucide"
+      {...props}
     >
-      <path d="M12 21V8.5" />
-      <circle cx="12" cy="9.5" r="5.5" />
+      {children}
     </svg>
   );
 }
 
-// Crisp caption glyphs for the Windows/Linux window controls (10 px grid).
-export function IconWinMinimize(props: { size?: number }) {
-  return (
-    <svg
-      width={props.size ?? 10}
-      height={props.size ?? 10}
-      viewBox="0 0 10 10"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1"
-      aria-hidden="true"
-    >
-      <path d="M0 5.5h10" />
-    </svg>
+/** Drawer handle: a long and a short line, lighter than a three-bar burger. */
+export function IconDrawer(props: SvgProps) {
+  return glyph(
+    props,
+    <>
+      <path d="M4 8.5h16" />
+      <path d="M4 15.5h10" />
+    </>,
   );
 }
 
-export function IconWinMaximize(props: { size?: number }) {
-  return (
-    <svg
-      width={props.size ?? 10}
-      height={props.size ?? 10}
-      viewBox="0 0 10 10"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1"
-      aria-hidden="true"
-    >
-      <rect x="0.5" y="0.5" width="9" height="9" />
-    </svg>
+/** Brand mark: φ drawn as a stroke glyph so it follows text colour. */
+export function IconPhi(props: SvgProps) {
+  return glyph(
+    props,
+    <>
+      <ellipse cx="12" cy="12" rx="6.5" ry="4.75" />
+      <path d="M12 3.5v17" />
+    </>,
   );
 }
 
-export function IconWinRestore(props: { size?: number }) {
+/** Window caption glyphs drawn on a 10px grid, Fluent-style hairlines. */
+export function CaptionGlyph(props: { kind: "minimize" | "maximize" | "restore" | "close" }) {
   return (
-    <svg
-      width={props.size ?? 10}
-      height={props.size ?? 10}
-      viewBox="0 0 10 10"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1"
-      aria-hidden="true"
-    >
-      <path d="M2.5 2.5V0.5h7v7h-2" />
-      <rect x="0.5" y="2.5" width="7" height="7" />
-    </svg>
-  );
-}
-
-export function IconWinClose(props: { size?: number }) {
-  return (
-    <svg
-      width={props.size ?? 10}
-      height={props.size ?? 10}
-      viewBox="0 0 10 10"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1"
-      aria-hidden="true"
-    >
-      <path d="M0.5 0.5l9 9M9.5 0.5l-9 9" />
+    <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" class="caption-glyph">
+      {props.kind === "minimize" && <path d="M0 5h10" />}
+      {props.kind === "maximize" && <rect x="0.5" y="0.5" width="9" height="9" rx="1" />}
+      {props.kind === "restore" && (
+        <>
+          <rect x="0.5" y="2.5" width="7" height="7" rx="0.8" />
+          <path d="M2.5 2.5V1.2A0.7 0.7 0 0 1 3.2 0.5h5.6a0.7 0.7 0 0 1 0.7 0.7v5.6a0.7 0.7 0 0 1-0.7 0.7H7.5" />
+        </>
+      )}
+      {props.kind === "close" && <path d="M0.5 0.5l9 9M9.5 0.5l-9 9" />}
     </svg>
   );
 }

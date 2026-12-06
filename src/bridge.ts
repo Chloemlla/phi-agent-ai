@@ -1,7 +1,7 @@
 // Typed wrappers around the Tauri command/event boundary.
 //
 // The Rust side is the source of truth. DTOs in `src/types.ts` and
-// `src/settings/types.ts` re-export the generated bindings; regenerate them
+// `src/core/settings/types.ts` re-export the generated bindings; regenerate them
 // with `cargo run -p phi-node --bin export-types` after changing a Rust DTO.
 
 import { invoke } from "@tauri-apps/api/core";
@@ -34,7 +34,7 @@ import type {
   ProviderInput,
   ProviderTestView,
   ProviderView,
-} from "./settings/types";
+} from "./core/settings/types";
 
 // ─────────────────────────── bootstrap / workspace ──────────────────────────
 
@@ -92,6 +92,10 @@ export function sendMessage(input: SendMessageInput): Promise<SendResult> {
 /** Upload a local image and bind it to a session (or to no session yet). */
 export function addImageAttachment(sessionId: string | null, path: string): Promise<ImageAsset> {
   return invoke<ImageAsset>("add_image_attachment", { sessionId, path });
+}
+
+export function exportImageAsset(assetId: string, path: string): Promise<void> {
+  return invoke("export_image_asset", { assetId, path });
 }
 
 /** A `data:<mime>;base64,...` URL for rendering a stored image asset. */
@@ -236,6 +240,10 @@ export type PhiEventPayload = {
   type?: string;
   runId?: string;
   callId?: string;
+  messageId?: string;
+  role?: string;
+  threadId?: string | null;
+  agentId?: string | null;
   /** Session id, copied from the record's aggregate id. */
   sessionId?: string;
 };

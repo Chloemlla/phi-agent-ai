@@ -13,10 +13,14 @@ easy to violate by accident.
    `phi_i18n::t_args("Hello {name}", &[("name", name)])` (a crate may
    `use phi_i18n as i18n;`). The English text is the message id;
    `src-tauri/crates/phi-i18n/src/lib.rs` is the Rust translation catalog.
-   Add the Chinese translation there when you add a message. The desktop UI has
-   its own catalog in `src/i18n.ts`; a user-visible string added on the frontend
-   must be added there too. Later UI work should follow the same rule (English
-   source, translated catalog).
+   Add the Chinese translation there when you add a message. The desktop UI
+   uses stable dotted message ids: English and Chinese live side by side in
+   `src/i18n/catalog.ts` (`id: [English, Chinese]`), and `t(key, args)` /
+   `tPlural(key, count, args)` are typed by that catalog, so a missing, extra
+   or misspelled key fails typecheck. Schema and status tables store
+   `MessageKey`s, never raw copy. Chinese text appears only in
+   `src/i18n/catalog.ts`; the i18n test enforces catalog completeness and that
+   rule. Later UI work must follow the same design.
 3. **Headless mode is mandatory.** Every shared feature must be usable and
    tested without the desktop UI. `phi-headless` is the reference shell:
    `cargo run -p phi-headless -- <command>`.
@@ -67,22 +71,50 @@ dependency direction at compile time:
 - `crates/phi-i18n/` — language selection and the translation catalog.
 - `crates/phi-node/` — shell-independent composition. Desktop and headless
   both call `compose` and use the same `Node`.
+- `crates/phi-attach/` — attach transport and pairing for a long-running
+  node: TLS WebSocket server/client, Ed25519 node and device identities,
+  single-use connection links, command idempotency and event replay. It is a
+  shell layer around `phi-node`; no Tauri type appears here.
 - `crates/phi-headless/` — headless shell. Durable events and live model deltas
-  are JSONL on stdout; logs and summaries are on stderr.
+  are JSONL on stdout; logs and summaries are on stderr. `serve` keeps a
+  writable node running with the attach endpoint; `attach` is the reference
+  client.
 - `src-tauri/src/` — desktop shell only (Tauri commands, sinks, entry point).
   No Tauri type may appear outside this crate.
 - `src/` — SolidJS desktop UI.
 
-### Desktop UI foundation (rya-ui)
+### UI foundation (UI v2 & rya-ui)
 
-The frontend is built on the rya-ui design system (`@rya-ui/styles` and
-`@rya-ui/solid` from npm): `@rya-ui/styles` provides the tokens, base reset and
-component CSS; `@rya-ui/solid` provides the interaction components (Button,
-IconButton, Input, Textarea, Field, Select, Menu, Dialog, AlertDialog, Toaster,
-Tooltip, Spinner, Switch). App CSS is unlayered and may override rya layers; new
-UI should reference `--rya-*` roles and the rya components instead of adding
-parallel primitives. `src/styles/theme.css` holds only app-specific roles (chart
-palette, CJK leading, window chrome).
+The frontend consumes pinned npm releases of the standalone `rya-ui` library
+(`@rya-ui/styles` and `@rya-ui/solid`, currently `0.1.0`). Its repository is
+`Sukirya/rya-ui`; `./rya-ui` is an optional, independent development checkout,
+not an application dependency. Do not add `file:` dependencies, application
+workspace overrides or TypeScript paths into that checkout. Publish library
+changes there, then update the application's package versions and lockfile.
+The new API intentionally does not support the retired experimental releases.
+
+`@rya-ui/styles` provides the four-axis CSS tokens (`data-theme`, `data-input`,
+`data-frame`, `data-motion`), base reset and primitive stylesheets;
+`@rya-ui/solid` provides the Solid primitives (`RyaProvider`, `Button`,
+`IconButton`, `Switch`, `TextField`, `Textarea`, `Segmented`, `createOverlay`,
+`Overlay`, `Sheet`, `Menu`, `Choice`, `ListGroup`, `NavRow`, `ChoiceRow`,
+`SwitchRow`, `FieldRow`, `InfoRow`, `confirmDialog`, `ConfirmHost`, `toast`,
+`ToastHost`, `Spinner`).
+
+`src/app/env.ts` owns the four presentation signals (`frame`, `input`, `motion`,
+`scheme`) and host `capabilities`; `src/app/nav.ts` owns the single typed page
+stack and unified `back()` path; `src/frames/` projects the stack into
+`SplitFrame` (`>= 760px`) or `StackFrame` (`< 760px`). App CSS layers cleanly
+above `@rya-ui/styles` (`@layer reset, tokens, base, ui, frame, scene;`), and
+`src/styles/base.css` holds the app-specific chart palette tokens.
+
+`AppShell` owns one scene per immutable navigation entry and the permanent
+chat scene. Frames place these existing scenes; changing layout must not
+remount editors or their leave guards. `GeneralSection` also serves as the
+stack settings index. Session resources and composer drafts are keyed by
+session identity; durable message IDs complete stream handoffs. Regression
+coverage and bounded rendering rules are recorded in
+`docs/70-quality/frontend-cleanup-2026-12-06.md`.
 
 The dependency direction is enforced where it matters: `phi-kernel` and
 `phi-domain` are leaves; `phi-contracts` depends on `phi-domain`; `phi-plugins`
@@ -139,6 +171,50 @@ resolves in another. Credentials are references (`env:NAME`, `literal:VALUE`,
 `keychain:NAME`). Read APIs only ever return a redacted hint. The keychain
 adapter is not implemented yet and fails honestly.
 
+## Attach (server node and devices)
+
+`phi-headless serve` keeps a writable node running and exposes the attach
+endpoint; `phi-headless attach …` is the reference client. The wire contract,
+persistence layout, security model and v1 limits are specified in
+`docs/50-distributed/attach-protocol.md`; keep that file and the protocol
+types in `phi-attach/src/protocol.rs` in step.
+
+```bash
+# Server node: loopback by default, --lan to bind 0.0.0.0
+phi-headless --data-dir /srv/phi serve --lan
+
+# Mint a single-use connection link from the server machine
+phi-headless --data-dir /srv/phi attach invite --label "My phone"
+
+# Client: pair once, then query/control/subscribe
+phi-headless --data-dir ~/.phi-client attach pair --link phi1.…
+phi-headless --data-dir ~/.phi-client attach sessions
+phi-headless --data-dir ~/.phi-client attach watch <session-id> --once
+```
+
+- Identity is an Ed25519 key on each side. Pairing links are single-use,
+  expire (default 10 minutes), and carry candidate addresses plus the node's
+  public key and TLS certificate fingerprint. The node stores only the
+  secret's SHA-256. Every later connection signs a fresh nonce; there are no
+  long-lived bearer tokens.
+- Every connection is TLS, including loopback. The client pins the
+  certificate fingerprint from the link; regenerating the node certificate
+  requires re-pairing.
+- Paired devices have role `control` or `view`; the device list shows
+  fingerprints, last-seen time and online state, and revoking closes live
+  connections immediately.
+- Commands carry a `commandId` (persistent idempotency, 7-day/2000-entry
+  window) and `expiresAt` (expired commands are rejected). A duplicate id
+  returns the stored result; it never executes twice.
+- Event subscriptions replay `seq > cursor` up to a high-water mark and then
+  stream live events; model deltas are transient and routed to subscribers of
+  the owning session.
+- `attach invite` runs on the server machine and uses `--data-dir` as the
+  server's data directory; all other `attach` commands use it as the client's
+  identity and pin store.
+- The desktop/mobile frontends do not speak this protocol yet; a frontend
+  adapter is a separate task and must use the same typed frames.
+
 ## Model gateway
 
 The main gateway covers chat and text auxiliary roles. Image generation and
@@ -179,26 +255,24 @@ the same values. Writes go through `set_language`, `set_theme` and
 `set_send_key`, which validate before persisting and are tested through
 `phi-headless/tests/preferences.rs`.
 
-The desktop settings information architecture lives in
-`src/core/settings/schema.ts`: Preferences (General), Models (Model providers,
-Image gateway, Image generation, Decision gateway, Decision model, Auxiliary
-models) and Data (memory). The main, image and decision gateways each expose
-their own provider list and active provider; auxiliary roles are bound to the
-main gateway. A surface page (image generation, decision model) lists the
-models of the selected gateway provider and uses a star icon button to set the
-model that serves that surface. The main gateway has no per-model "set as
-primary" action: the composer model picker groups every main-gateway provider's
-models under provider headings, and choosing a model also chooses its provider
-(`send_message` carries `providerId`). The optional model pages are thin forms
-over the node commands; a page must show the backend's `reason` verbatim rather
-than inventing readiness, and credentials are write-only (status exposes only
-`keyHint`).
+The settings information architecture lives in `src/core/settings/schema.ts`:
+Preferences (General), Models (Providers with a Chat / Image / Decision pool
+switcher, and Model roles merging image generation, decision model, and the
+three auxiliary roles) and Data (Memory). The main, image and decision gateways
+each expose their own provider list and active provider; auxiliary roles are
+bound to the main gateway. The composer model picker (`src/scenes/chat/ModelMenu.tsx`)
+groups every main-gateway provider's enabled models under provider headings,
+and choosing a model also chooses its provider (`send_message` carries
+`providerId`). The optional role detail forms are thin views over the node
+commands; each shows the backend's `reason` verbatim rather than inventing
+readiness, and credentials are write-only (status exposes only `keyHint`).
 
-Theme reaches the DOM as `data-theme` on `<html>` (`src/ui/theme.ts`);
-rya-ui's `light-dark()` tokens do the rest. The resolved mode is cached in
-`localStorage` for the first paint and re-applied from the node afterwards.
-App CSS must keep using `--rya-*` roles; the chart palette is the only
-app-owned color set and carries a separately validated dark variant.
+Theme and motion preferences reach the DOM as `data-theme` and `data-motion`
+on `<html>` (`src/app/env.ts` and `src/app/prefs.ts`); `@rya-ui/styles`'s
+`light-dark()` and motion tokens do the rest. Preferences are cached in
+`localStorage` for the first paint and reconciled from `Bootstrap` afterwards.
+Reduced motion zeroes travel and scale tokens while preserving opacity and
+color feedback.
 
 ## Runtime loop
 
@@ -424,7 +498,7 @@ afterwards; publishing itself never reads or changes the file.
 into `text`, `markdown`, `html` or `other`. The desktop transcript renders the
 tool result as an artifact card rather than a tool activity row
 (`src/components/ArtifactCard.tsx`). Previewable kinds open
-`src/components/ArtifactPanel.tsx`, which reads at most 1 MB through the
+`src/scenes/chat/ArtifactView.tsx`, which reads at most 1 MB through the
 `read_artifact` command (the path is re-resolved by the sandbox); Markdown
 uses the safe renderer, HTML reuses the script-disabled rich-block sandbox,
 plain text renders as-is, and larger files show a truncation notice. `other`
@@ -436,8 +510,18 @@ surface.
 ## Tests and CI
 
 - Rust unit tests live next to the code; integration tests live in the
-  `tests/` directory of `phi-headless`, `phi-adapters` and `phi-plugins`.
+  `tests/` directory of `phi-headless`, `phi-attach`, `phi-adapters` and
+  `phi-plugins`. `phi-attach/tests/attach.rs` drives a real TLS server over
+  loopback: pairing, roles, revocation, idempotency, expiry and resume.
 - Headless smoke tests use `env!("CARGO_BIN_EXE_phi-headless")`.
+- `bun run visual` renders the real app against a fixture Tauri bridge
+  (`tests/visual/`) in headless Edge and writes screenshots under `.visual/`
+  (gitignored): empty chat, a rich transcript, providers, the model fetch
+  sheet and settings at 1440×900 and 390×844, light/dark, DPR 1/1.25/2 and
+  English/Chinese. `bun run visual:measure -- --scenario <scene> --width <px>
+  --height <px>` prints layout overflow at the exact viewport and DPR. Measure
+  before changing CSS; never add Playwright or another browser-automation
+  dependency for this.
 - CI runs `cargo fmt --all -- --check`, frontend typecheck/build, the full
   workspace test suite on Windows, and a Linux job for every crate except the
   desktop shell (`cargo test --workspace --exclude phi-agent`).

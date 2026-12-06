@@ -1,0 +1,567 @@
+/* Settings styles: split sidebar nav, stack collapsing large title, grouped
+ * cards, provider list/editor, fetch sheet, model roles, and memory list. */
+
+@layer scene {
+  fieldset.settings-groups,
+  fieldset.workspace-field-row {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+  }
+  /* ── Split settings navigation sidebar ──────────────────────────── */
+  .settings-nav-head {
+    padding-inline: 8px;
+  }
+  .settings-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 8px 0 4px;
+    border-radius: var(--r-sm);
+    font-size: var(--text-md);
+    font-weight: var(--weight-strong);
+    color: var(--text);
+    transition: background-color var(--dur-hover) var(--ease-out);
+  }
+  .settings-back-btn:hover {
+    background: var(--fill-hover);
+  }
+  .settings-back-btn .lucide {
+    width: 18px;
+    height: 18px;
+    color: var(--text-2);
+  }
+
+  .settings-nav-list {
+    padding-top: 8px;
+  }
+  .settings-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: var(--row-h);
+    padding: 0 10px;
+    border-radius: var(--r-row);
+    color: var(--text-2);
+    font-size: var(--ui-text);
+    font-weight: var(--weight-regular);
+    transition:
+      background-color var(--dur-hover) var(--ease-out),
+      color var(--dur-hover) var(--ease-out);
+  }
+  .settings-nav-item:hover {
+    background: var(--fill-hover);
+    color: var(--text);
+  }
+  .settings-nav-item[data-selected] {
+    background: var(--accent-tint);
+    color: var(--accent-text);
+    font-weight: var(--weight-medium);
+  }
+  .settings-nav-icon {
+    display: inline-flex;
+    color: currentColor;
+    opacity: 0.85;
+  }
+  .settings-nav-icon .lucide {
+    width: 17px;
+    height: 17px;
+  }
+
+  /* ── Settings page shell ────────────────────────────────────────── */
+  .settings-page {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    background: var(--bg);
+  }
+  :root[data-frame="stack"] .settings-page {
+    background: var(--bg-grouped);
+  }
+
+  .settings-split-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 44px;
+    padding-inline-start: 20px;
+    flex-shrink: 0;
+  }
+  .settings-breadcrumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--text-sm);
+    color: var(--text-3);
+  }
+  .breadcrumb-link {
+    color: var(--text-3);
+    padding: 3px 6px;
+    border-radius: var(--r-xs);
+    transition:
+      background-color var(--dur-hover) var(--ease-out),
+      color var(--dur-hover) var(--ease-out);
+  }
+  .breadcrumb-link:hover {
+    background: var(--fill-hover);
+    color: var(--text);
+  }
+  .breadcrumb-sep {
+    display: inline-flex;
+    color: var(--text-4);
+  }
+  .breadcrumb-sep .lucide {
+    width: 14px;
+    height: 14px;
+  }
+  .breadcrumb-current {
+    color: var(--text);
+    font-weight: var(--weight-medium);
+  }
+
+  .settings-stack-bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    min-height: calc(52px + var(--safe-top));
+    padding: var(--safe-top) 8px 0;
+    background: var(--bg-grouped);
+    border-bottom: 1px solid var(--line);
+    flex-shrink: 0;
+  }
+
+  .stack-back-btn {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: var(--hit);
+    padding: 0 8px 0 2px;
+    border-radius: var(--r-sm);
+    color: var(--accent-text);
+    font-size: var(--ui-text);
+    font-weight: var(--weight-medium);
+  }
+  .stack-back-btn:active {
+    background: var(--fill-press);
+  }
+  .stack-back-btn .lucide {
+    width: 20px;
+    height: 20px;
+  }
+  .settings-stack-title {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-strong);
+    color: var(--text);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .settings-stack-trail {
+    justify-self: end;
+    display: inline-flex;
+    align-items: center;
+    padding-inline-end: 4px;
+  }
+
+  .settings-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .settings-column {
+    width: 100%;
+    max-width: calc(var(--page-max) + var(--gutter) * 2);
+    margin: 0 auto;
+    padding: 8px var(--gutter) calc(40px + var(--safe-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  :root[data-frame="stack"] .settings-column {
+    padding-top: 12px;
+    gap: 20px;
+  }
+
+  .settings-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .settings-head-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .settings-title {
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-tight);
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  .settings-desc {
+    font-size: var(--text-sm);
+    color: var(--text-3);
+    text-wrap: pretty;
+  }
+  .settings-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .settings-empty {
+    padding: 28px 16px;
+    text-align: center;
+    color: var(--text-3);
+    font-size: var(--text-sm);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  /* ── Workspace & form rows ──────────────────────────────────────── */
+  /* Stacked FieldRow children must take the card width; without this the
+     control's max-content width can push the row past the viewport. */
+  .list-row-field[data-stacked] .list-row-head,
+  .list-row-field[data-stacked] .list-row-control {
+    width: 100%;
+  }
+  .workspace-field-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+  :root[data-frame="stack"] .workspace-field-row {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  :root[data-frame="stack"] .workspace-field-row .field {
+    flex: 1 1 100%;
+  }
+
+  /* ── Providers list & editor ────────────────────────────────────── */
+  .provider-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline-end: 12px;
+    transition: background-color var(--dur-hover) var(--ease-out);
+  }
+  .provider-row + .provider-row::before,
+  .model-edit-row + .model-edit-row::before,
+  .add-model-row::before,
+  .memory-row + .memory-row::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 16px 0;
+    height: 1px;
+    background: var(--line);
+  }
+  .provider-row:hover {
+    background: var(--fill-hover);
+  }
+  .provider-row-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 13px 0 13px 16px;
+    text-align: start;
+  }
+  .provider-row-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .provider-name {
+    font-size: var(--ui-text);
+    font-weight: var(--weight-medium);
+    color: var(--text);
+  }
+  .provider-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+  .provider-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .dirty-banner {
+    padding: 10px 14px;
+    border-radius: var(--r-md);
+    background: var(--warning-tint);
+    color: var(--warning-text);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+
+  .model-edit-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding-inline-end: 8px;
+  }
+  .model-edit-row .list-row {
+    flex: 1;
+    min-width: 0;
+    padding-inline-end: 8px;
+  }
+  .model-remove-btn {
+    color: var(--text-3);
+  }
+
+  .add-model-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+  }
+
+  .headers-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    align-items: flex-start;
+  }
+  .header-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 8px;
+    width: 100%;
+    align-items: center;
+  }
+
+  .editor-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 4px;
+  }
+  .editor-footer-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* ── Fetch models sheet ─────────────────────────────────────────── */
+  .fetch-models-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .fetch-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .fetch-bulk {
+    display: flex;
+    gap: 6px;
+  }
+  .fetch-error {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+    border-radius: var(--r-md);
+    background: var(--danger-tint);
+    color: var(--danger-text);
+    font-size: var(--text-sm);
+  }
+  .fetch-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 46dvh;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+  }
+  .fetch-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--line);
+  }
+  .fetch-row:last-child {
+    border-bottom: 0;
+  }
+  .fetch-row:hover {
+    background: var(--fill-hover);
+  }
+  .fetch-row input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent);
+    flex-shrink: 0;
+  }
+  .fetch-row-copy {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .fetch-row-id {
+    font-size: var(--text-sm);
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fetch-row-name {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+  .fetch-row-meta {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+    flex-shrink: 0;
+  }
+
+  /* ── Model role quick picks ─────────────────────────────────────── */
+  .role-model-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+  .role-model-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .role-model-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--r-full);
+    background: var(--fill);
+    color: var(--text-2);
+    font-size: var(--text-xs);
+    transition:
+      background-color var(--dur-hover) var(--ease-out),
+      color var(--dur-hover) var(--ease-out);
+  }
+  .role-model-chip .lucide {
+    width: 12px;
+    height: 12px;
+  }
+  .role-model-chip:hover {
+    background: var(--fill-strong);
+    color: var(--text);
+  }
+  .role-model-chip[data-selected] {
+    background: var(--accent-tint);
+    color: var(--accent-text);
+  }
+
+  /* ── Memory section ─────────────────────────────────────────────── */
+  .memory-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .memory-stat-card {
+    padding: 14px 16px;
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  :root[data-frame="stack"] .memory-stat-card {
+    border-color: transparent;
+    border-radius: var(--r-xl);
+  }
+  .memory-stat-val {
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-strong);
+    line-height: 1.2;
+  }
+  .memory-stat-lbl {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .memory-add-form {
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .memory-add-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .memory-add-bar .segmented {
+    width: 180px;
+  }
+
+  .memory-row {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 13px 12px 13px 16px;
+  }
+  .memory-row[data-superseded] .memory-text {
+    color: var(--text-3);
+    text-decoration: line-through;
+  }
+  .memory-copy {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .memory-text {
+    font-size: var(--ui-text);
+    line-height: var(--leading-ui);
+    color: var(--text);
+    text-wrap: pretty;
+  }
+  .memory-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .memory-meta {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+}

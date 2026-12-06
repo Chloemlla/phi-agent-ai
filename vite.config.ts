@@ -22,6 +22,10 @@ function woff2Only(): Plugin {
 export default defineConfig(() => ({
   plugins: [woff2Only(), solid()],
 
+  resolve: {
+    dedupe: ["solid-js", "solid-js/web", "solid-js/store"],
+  },
+
   // Tauri ships modern webviews (WebView2 / WKWebView / WebKitGTK), so we can
   // target ES2021 and skip legacy transpilation and modulepreload polyfills.
   build: {
@@ -35,8 +39,12 @@ export default defineConfig(() => ({
   },
 
   // Pre-bundle the hot dependencies once so dev startup does not discover them
-  // lazily, and warm the entry files for faster first paint in dev.
+  // lazily, and warm the entry files for faster first paint in dev. The repo
+  // also hosts reference prototypes with their own HTML; only the app and the
+  // visual harness are dependency-scan entries.
   optimizeDeps: {
+    entries: ["./index.html", "./tests/visual/harness.html"],
+    exclude: ["@rya-ui/solid"],
     include: [
       "solid-js",
       "solid-js/web",
@@ -65,8 +73,8 @@ export default defineConfig(() => ({
       clientFiles: ["./src/index.tsx", "./src/app/App.tsx"],
     },
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
+      // 3. ignore Rust builds, local reference trees and visual-run artifacts
+      ignored: ["**/src-tauri/**", "**/references/**", "**/.visual/**"],
     },
   },
 }));

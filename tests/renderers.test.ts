@@ -138,7 +138,7 @@ describe("RichHtml sanitizer", () => {
     const circle = host.querySelector("circle");
     expect(circle?.getAttribute("cx")).toBe("3");
     expect(circle?.getAttribute("fill")).toBe("var(--accent)");
-    expect(circle?.getAttribute("stroke")).toBe("var(--text-muted)");
+    expect(circle?.getAttribute("stroke")).toBe("var(--text-3)");
   });
 
   test("a range binding updates SVG attributes and computed text", () => {
@@ -256,7 +256,7 @@ describe("RichHtml sanitizer", () => {
     expect(host.querySelector("figcaption.ui-caption")?.textContent).toContain("derailleur");
   });
 
-  test("a send button invokes onSend with its label", () => {
+  test("a send button invokes onSend only when a handler exists", () => {
     const sent: string[] = [];
     const host = mount(() =>
       RichHtml({
@@ -264,18 +264,15 @@ describe("RichHtml sanitizer", () => {
         onSend: (text) => sent.push(text),
       }),
     );
-
     const button = host.querySelector("button");
-    expect(button).not.toBeNull();
     expect(button?.disabled).toBe(false);
     button?.click();
     expect(sent).toEqual(["Send report"]);
-  });
+    dispose!();
+    host.remove();
 
-  test("a send button is disabled when onSend is absent", () => {
-    const host = mount(() => RichHtml({ html: "<button data-ui-send>Send report</button>" }));
-
-    expect(host.querySelector("button")?.disabled).toBe(true);
+    const inert = mount(() => RichHtml({ html: "<button data-ui-send>Send report</button>" }));
+    expect(inert.querySelector("button")?.disabled).toBe(true);
   });
 });
 

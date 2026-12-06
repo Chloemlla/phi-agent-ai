@@ -1,7 +1,7 @@
 // Measured windowing for the transcript. Short conversations keep the plain
 // flow (the exact original DOM); only long ones switch to an absolutely
 // positioned window measured with ResizeObserver. The scroll container stays
-// in Conversation and is shared with the auto-scroll logic here.
+// in Transcript and is shared with the auto-scroll logic here.
 
 import {
   For,
@@ -35,7 +35,6 @@ export function VirtualTranscript<T extends VirtualRow>(props: {
   const [gap, setGap] = createSignal(24);
   const [viewport, setViewport] = createSignal({ top: 0, height: 0 });
   const [focusedKey, setFocusedKey] = createSignal<string | null>(null);
-  const [keyboardFocus, setKeyboardFocus] = createSignal(false);
   const heights = new Map<string, number>();
 
   let scrollEl: HTMLElement | undefined;
@@ -84,30 +83,26 @@ export function VirtualTranscript<T extends VirtualRow>(props: {
   const range = createMemo(() => {
     const rows = props.rows;
     if (rows.length === 0) return { start: 0, end: 0 };
-    // Rendering every row while keyboard focus is inside keeps native tab
-    // order and offscreen links reachable.
-    if (keyboardFocus()) return { start: 0, end: rows.length };
-    const { offsets, indexByKey } = layout();
+    const { offsets } = layout();
     const { top, height } = viewport();
     const bottom = top + Math.max(height, 320);
     let start = firstAtOrAfter(offsets, top) - 1 - OVERSCAN;
     let end = firstAtOrAfter(offsets, bottom) + OVERSCAN;
     start = Math.min(Math.max(0, start), rows.length);
     end = Math.min(Math.max(end, start + 1), rows.length);
-    const focused = focusedKey();
-    if (focused) {
-      const index = indexByKey.get(focused);
-      if (index !== undefined) {
-        if (index < start) start = index;
-        if (index >= end) end = index + 1;
-      }
-    }
     return { start, end };
   });
 
   const visible = createMemo(() => {
     const { start, end } = range();
-    return props.rows.slice(start, end);
+    const indices = new Set(Array.from({ length: end - start }, (_, i) => start + i));
+    const focused = layout().indexByKey.get(focusedKey() ?? "");
+    if (focused !== undefined) {
+      // Keep focus and its immediate Tab neighbours, even when scrolled away.
+      for (let i = Math.max(0, focused - 1); i <= Math.min(props.rows.length - 1, focused + 1); i++)
+        indices.add(i);
+    }
+    return [...indices].sort((a, b) => a - b).map((i) => props.rows[i]);
   });
 
   function nearBottom(element: HTMLElement) {
@@ -176,7 +171,6 @@ export function VirtualTranscript<T extends VirtualRow>(props: {
   }
 
   function onFocusIn(event: FocusEvent) {
-    setKeyboardFocus(true);
     const target = event.target instanceof Element ? event.target : null;
     const row = target?.closest("[data-row-key]");
     if (row) setFocusedKey(row.getAttribute("data-row-key"));
@@ -184,9 +178,6 @@ export function VirtualTranscript<T extends VirtualRow>(props: {
 
   function onFocusOut(event: FocusEvent) {
     const next = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-    if (!scrollEl || !next || !scrollEl.contains(next)) {
-      setKeyboardFocus(false);
-    }
     const row = next instanceof Element ? next.closest("[data-row-key]") : null;
     if (row && row.getAttribute("data-row-key") === focusedKey()) return;
     setFocusedKey(null);

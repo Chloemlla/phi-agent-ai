@@ -16,22 +16,15 @@
 // Allowlists, state and attribute validation live under `rich-html/`; this
 // file owns the component and the JSX rendering walk.
 
-import { For, Show, createEffect, createMemo, untrack, type JSX } from "solid-js";
+import { toast } from "@rya-ui/solid";
+import { For, Show, createEffect, createMemo, createUniqueId, untrack, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
 import { t } from "../i18n";
-import { notify } from "../ui/notifications";
 import { createCoalesced } from "./inlineUi";
 import { InlineChart, readChartTable } from "./InlineChart";
 import { RichSandbox } from "./RichSandbox";
-import {
-  applyAssignments,
-  asList,
-  evaluate,
-  hashString,
-  interpolate,
-  type UiValues,
-} from "./uiExpression";
+import { applyAssignments, asList, evaluate, interpolate, type UiValues } from "./uiExpression";
 import {
   BIND_NAME,
   BLOCKED_KEYS,
@@ -70,25 +63,24 @@ export const INLINE_UI_MAX_CHARS = 100_000;
 
 export function RichHtml(props: {
   html: string;
+  stateKey?: string;
   onOpenUrl?: (url: string) => void;
   onSend?: (text: string) => void;
 }) {
-  const firstSource = props.html;
-  const firstBlock = parseBlock(firstSource);
-  const firstKey = `ui:${hashString(firstSource)}`;
-  const [state, setState] = createStore<UiValues>(
-    mergeState(firstBlock.state, stateCache.get(firstKey) ?? {}),
-  );
+  const key = props.stateKey ?? createUniqueId();
+  const bounded = (html: string) => (html.length <= INLINE_UI_MAX_CHARS ? html : "");
   // Streaming appends to the same block. Parsing the growing document at most
   // once per coalescing window keeps token-rate work out of the parser; a
   // durable message that never changes parses once.
   const liveHtml = createCoalesced(() => props.html, 64);
-  const parsed = createMemo(() => parseBlock(liveHtml()), firstBlock);
+  const parsed = createMemo(() => parseBlock(bounded(liveHtml())));
+  const [state, setState] = createStore<UiValues>(
+    mergeState(parsed().state, stateCache.get(key) ?? {}),
+  );
 
   // New content may add state names; already-known names keep their value.
   createEffect(() => {
     const block = parsed();
-    const key = `ui:${hashString(liveHtml())}`;
     const saved = stateCache.get(key) ?? {};
     for (const [name, value] of Object.entries(block.state)) {
       if (BLOCKED_KEYS.has(name)) continue;
@@ -105,10 +97,11 @@ export function RichHtml(props: {
   const assign = (name: string, value: unknown) => {
     if (!BIND_NAME.test(name) || BLOCKED_KEYS.has(name)) return;
     setState(name, plain(value));
-    cacheState(`ui:${hashString(liveHtml())}`, plain(untrack(() => state)) as UiValues);
+    cacheState(key, plain(untrack(() => state)) as UiValues);
   };
 
   const content = createMemo(() => {
+    if (liveHtml().length > INLINE_UI_MAX_CHARS) return <p role="status">{t("inline.tooLarge")}</p>;
     const block = parsed();
     const context: RenderContext = {
       onOpenUrl: props.onOpenUrl,
@@ -144,7 +137,13 @@ function EachView(props: { element: HTMLTemplateElement; context: RenderContext 
       {(row, index) =>
         renderChildren(Array.from(props.element.content.childNodes), {
           ...props.context,
-          locals: { ...props.context.locals, [name]: row, index: index() },
+          locals: {
+            ...props.context.locals,
+            [name]: row,
+            get index() {
+              return index();
+            },
+          },
         })
       }
     </For>
@@ -284,6 +283,8 @@ function renderButton(
   const props: Record<string, unknown> = {};
   applyVisibility(element, props, context);
   if (title) props.title = cap(title, 200);
+  const label = element.getAttribute("aria-label");
+  if (label) props["aria-label"] = cap(label, 200);
 
   if (action) {
     const requiresSend = sendExpression !== null && !context.onSend;
@@ -379,9 +380,9 @@ async function copyText(text: string) {
   if (!value) return;
   try {
     await navigator.clipboard.writeText(value);
-    notify(t("Copied"), { tone: "success" });
+    toast(t("common.copied"), "success");
   } catch (error) {
-    notify(String(error), { tone: "danger" });
+    toast(String(error), "danger");
   }
 }
 
