@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -223,11 +223,17 @@ impl SandboxPort for FsSandboxPlugin {
             .map_err(|error| format!("Failed to start command: {error}"))?;
         let stdout = Arc::new(Mutex::new(Vec::new()));
         let stderr = Arc::new(Mutex::new(Vec::new()));
+        let stdout_done = Arc::new(AtomicBool::new(false));
+        let stderr_done = Arc::new(AtomicBool::new(false));
         if let Some(pipe) = child.stdout.take() {
-            spawn_background_reader(pipe, stdout.clone());
+            spawn_background_reader(pipe, stdout.clone(), stdout_done.clone());
+        } else {
+            stdout_done.store(true, Ordering::Relaxed);
         }
         if let Some(pipe) = child.stderr.take() {
-            spawn_background_reader(pipe, stderr.clone());
+            spawn_background_reader(pipe, stderr.clone(), stderr_done.clone());
+        } else {
+            stderr_done.store(true, Ordering::Relaxed);
         }
         let id = format!(
             "bash_{}",
@@ -240,6 +246,8 @@ impl SandboxPort for FsSandboxPlugin {
                 child,
                 stdout,
                 stderr,
+                stdout_done,
+                stderr_done,
                 stdout_read: 0,
                 stderr_read: 0,
                 exited: false,
@@ -254,29 +262,42 @@ impl SandboxPort for FsSandboxPlugin {
         shell_id: &str,
         owner: &str,
     ) -> Result<BackgroundOutput, String> {
-        let mut shells = background_shells().lock().unwrap();
-        let Some(shell) = shells.get_mut(shell_id) else {
-            return Err(format!("Unknown shell: {shell_id}"));
-        };
-        // Another session's shell is indistinguishable from an unknown one so
-        // its existence is not revealed.
-        if shell.owner != owner {
-            return Err(format!("Unknown shell: {shell_id}"));
-        }
-        if !shell.exited {
-            if let Ok(Some(status)) = shell.child.try_wait() {
-                shell.exited = true;
-                shell.exit_code = status.code();
+        // Detect exit and, when the pipe readers have not reached EOF yet,
+        // wait briefly for them so the final bytes are not lost to the race
+        // between process exit and the reader tasks.
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(500);
+        loop {
+            let mut shells = background_shells().lock().unwrap();
+            let Some(shell) = shells.get_mut(shell_id) else {
+                return Err(format!("Unknown shell: {shell_id}"));
+            };
+            // Another session's shell is indistinguishable from an unknown
+            // one so its existence is not revealed.
+            if shell.owner != owner {
+                return Err(format!("Unknown shell: {shell_id}"));
             }
+            if !shell.exited {
+                if let Ok(Some(status)) = shell.child.try_wait() {
+                    shell.exited = true;
+                    shell.exit_code = status.code();
+                }
+            }
+            let drained = shell.stdout_done.load(Ordering::Relaxed)
+                && shell.stderr_done.load(Ordering::Relaxed);
+            if shell.exited && !drained && tokio::time::Instant::now() < deadline {
+                drop(shells);
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                continue;
+            }
+            let stdout = take_new_output(&shell.stdout, &mut shell.stdout_read);
+            let stderr = take_new_output(&shell.stderr, &mut shell.stderr_read);
+            return Ok(BackgroundOutput {
+                running: !shell.exited,
+                exit_code: shell.exit_code,
+                stdout,
+                stderr,
+            });
         }
-        let stdout = take_new_output(&shell.stdout, &mut shell.stdout_read);
-        let stderr = take_new_output(&shell.stderr, &mut shell.stderr_read);
-        Ok(BackgroundOutput {
-            running: !shell.exited,
-            exit_code: shell.exit_code,
-            stdout,
-            stderr,
-        })
     }
 
     async fn kill_background(&self, shell_id: &str, owner: &str) -> Result<bool, String> {
@@ -321,6 +342,10 @@ struct BackgroundShell {
     child: tokio::process::Child,
     stdout: Arc<Mutex<Vec<u8>>>,
     stderr: Arc<Mutex<Vec<u8>>>,
+    /// Set by the pipe reader tasks once EOF is reached, so a poll that sees
+    /// the process exit can wait for the final bytes instead of racing them.
+    stdout_done: Arc<AtomicBool>,
+    stderr_done: Arc<AtomicBool>,
     stdout_read: usize,
     stderr_read: usize,
     exited: bool,
@@ -345,7 +370,7 @@ fn pipe_stdio(cmd: &mut Command) {
     }
 }
 
-fn spawn_background_reader<R>(mut pipe: R, buffer: Arc<Mutex<Vec<u8>>>)
+fn spawn_background_reader<R>(mut pipe: R, buffer: Arc<Mutex<Vec<u8>>>, done: Arc<AtomicBool>)
 where
     R: AsyncRead + Unpin + Send + 'static,
 {
@@ -364,6 +389,7 @@ where
                 }
             }
         }
+        done.store(true, Ordering::Relaxed);
     });
 }
 
