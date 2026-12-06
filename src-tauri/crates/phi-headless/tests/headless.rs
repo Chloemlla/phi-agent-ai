@@ -390,6 +390,14 @@ fn request_system(request: &Value) -> String {
     }
 }
 
+/// Per-step context notes injected by the run loop (the agent listing) are not
+/// user turns; scenario dispatch must look past them.
+fn is_context_note(text: &str) -> bool {
+    let trimmed = text.trim_start();
+    trimmed.starts_with("## Current agents")
+        || trimmed.starts_with("## Other agents in this session")
+}
+
 fn scripted_response(request: &Value) -> Value {
     let system = request_system(request).to_lowercase();
     let mut last_user_text = String::new();
@@ -401,7 +409,9 @@ fn scripted_response(request: &Value) -> Value {
                 Some("tool_use") => tool_use_count += 1,
                 Some("text") if message["role"] == "user" => {
                     if let Some(text) = block["text"].as_str() {
-                        last_user_text = text.to_string();
+                        if !is_context_note(text) {
+                            last_user_text = text.to_string();
+                        }
                     }
                 }
                 Some("tool_result") => {

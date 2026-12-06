@@ -107,11 +107,17 @@ pub(super) fn agents_note(
     let agents = session.agents(&ctx.session_id);
     match ctx.role {
         AgentRole::Lead => {
-            if agents.is_empty() {
+            // The lead is always present; only subagents are actionable
+            // recipients, so a session without subagents has nothing to list.
+            let subagents: Vec<_> = agents
+                .iter()
+                .filter(|agent| agent.role == AgentRole::Subagent)
+                .collect();
+            if subagents.is_empty() {
                 return None;
             }
             let mut note = String::from("## Current agents\n");
-            for agent in &agents {
+            for agent in subagents {
                 note.push_str(&format!(
                     "- {} ({}, {}, model {}, {})\n",
                     agent.id,
