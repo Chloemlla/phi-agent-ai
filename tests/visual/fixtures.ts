@@ -516,7 +516,7 @@ export function createFixtures(params: URLSearchParams): Fixtures {
     providers: [anthropic, openai],
     activeProviderId: anthropic.id,
     language,
-    preferences: { theme, sendKey: "enter" },
+    preferences: { theme, sendKey: "enter", approvalMode: "standard" },
     dataDir: "C:\\Users\\Administrator\\.phi",
     version: "0.1.0",
     platform: "windows",

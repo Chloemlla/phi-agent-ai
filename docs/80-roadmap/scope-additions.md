@@ -53,6 +53,7 @@
 | 32 | 前端状态清理与独立 UI 交付 | 界面 + 工程 | 已实现（2026-12-06；两轮：UI v2 重写 + 死代码清理） | `70-quality/frontend-cleanup-2026-12-06.md`、`70-quality/frontend-review-2026-12-06.md` |
 | 33 | Attach v1：服务端节点与设备附加 | 分布式 + 协议 | 已实现（后端、headless、集成测试；2026-12-06） | `phi-attach`、`50-distributed/attach-protocol.md` |
 | 34 | 前端 i18n 稳定键与类型化双语目录 | 工程 + 界面 | 已实现（2026-12-06；取代「英文原文即 key」） | `src/i18n/`、`70-quality/frontend-cleanup-2026-12-06.md` §1.4 |
+| 35 | 审批完全访问模式 | 安全 + 运行时 + 界面 | 已实现（2026-12-06） | `phi-contracts/src/services.rs`、`phi-plugins/src/loop_plugin/tool_pipeline.rs`、`phi-adapters/src/config.rs`、`phi-node/src/node.rs`、`src/scenes/settings/GeneralSection.tsx` |
 
 ---
 
@@ -456,6 +457,19 @@
   - 配对产品面（一次性链接、哈希存储、设备列表、吊销、LAN 可达性提示）是原设计未展开的部分，按 Varin 的经验落地。
 - **当前状态**：服务端、客户端、CLI 与真实 TLS 的集成测试均已完成；桌面/移动前端的 attach 适配层不在本次范围，后续按同一线协议接入。
 - **文档影响**：新增 `docs/50-distributed/attach-protocol.md`；`topology-and-sync.md` 增加实现状态；`AGENT.md` 增加 attach 章节与 crate 布局；`phi-i18n` 增补中文文案。
+
+### 2.35 审批完全访问模式（2026-12-06）
+
+- **原状**：白名单之外的命令一律进入人工审批卡，用户只能在每次弹窗里逐条决定；没有节点级的「不再询问」开关（无头 CLI 的 `--approval allow` 只作用于单次运行）。
+- **为什么加**：用户要求在设置页提供完全访问模式，不弹审批弹窗、一律批准，适合受控环境或连续执行长任务。
+- **当前实现**：
+  - `config.json` 增加 `approvalMode`（`standard` / `full_access`），经 `Bootstrap.preferences` 同步到所有外壳；写入走 `Node::set_approval_mode` 与桌面命令 `set_approval_mode`，非法值被拒绝且不改变状态。
+  - 运行时状态由组合根注入；工具管线在策略返回 `Ask` 且完全访问开启时，直接以带审计理由的 `Allow` 继续，不创建审批请求、不进入 `WaitingApproval`。
+  - `Deny` 不受影响：危险命令模式、工作区之外的文件工具、角色/工作模式限制、写租约与沙箱检查照常执行。
+  - 设置页「审批」分组提供「先询问 / 完全访问」选择；切换到完全访问前有危险色调的确认对话框，并说明哪些操作仍会被拒绝。
+- **安全边界**：这是用户显式管理操作，模型、技能或工具请求不能隐式开启；每次决策仍写入 `ToolInvokeDecided` 审计事件，只是理由变为「完全访问模式已开启」。
+- **测试**：`phi-headless/tests/preferences.rs` 覆盖默认值、持久化与非法值；`phi-headless/tests/headless.rs` 覆盖完全访问下 `Ask` 直接执行，以及完全访问不能越过危险命令的 `Deny`。
+- **文档影响**：`AGENT.md` 设置章节、`docs/40-runtime/policy-and-approval.md` §5.3；README / README.zh-CN 安全说明同步。
 
 ## 3. 维护约定
 

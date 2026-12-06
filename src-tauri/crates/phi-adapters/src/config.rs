@@ -20,6 +20,9 @@ pub struct AppConfig {
     pub theme: Option<String>,
     /// Composer send behavior: `enter` or `mod_enter`. Missing means `enter`.
     pub send_key: Option<String>,
+    /// Tool approval behavior: `standard` or `full_access`. Missing means
+    /// `standard`; full access skips approval prompts for `ask` decisions.
+    pub approval_mode: Option<String>,
 }
 
 pub struct ConfigStore {

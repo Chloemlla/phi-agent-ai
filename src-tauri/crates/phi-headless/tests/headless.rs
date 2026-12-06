@@ -798,6 +798,20 @@ fn scripted_response(request: &Value) -> Value {
         );
     }
 
+    if lower.contains("destructive shell") {
+        // The dangerous-pattern rule denies this before any approval gate, so
+        // even full access must not execute it.
+        return message_response(
+            vec![json!({
+                "type": "tool_use",
+                "id": next_id(),
+                "name": "Bash",
+                "input": { "command": "rm -rf /", "timeout": 30000 }
+            })],
+            "tool_use",
+        );
+    }
+
     let (name, input) = if lower.contains("write") {
         (
             "Write",
@@ -1088,6 +1102,52 @@ fn workspace_writes_run_without_approval() {
     assert!(path.is_file(), "workspace write should create {path:?}");
     let content = std::fs::read_to_string(path).unwrap();
     assert!(content.contains("# phi-agent demo"));
+}
+
+#[test]
+fn full_access_auto_approves_ask_decisions() {
+    let env = TestEnv::new("full-access");
+    let _provider = env.with_scripted_provider();
+    std::fs::write(
+        env.data_dir.join("config.json"),
+        br#"{"approvalMode":"full_access"}"#,
+    )
+    .unwrap();
+
+    // `--approval deny` would reject any human approval; full access must not
+    // create an approval at all, so the command still runs.
+    let result = env.run("run an unsafe shell command", &["--approval", "deny"]);
+    assert_eq!(result["run"]["state"], "Succeeded", "{result}");
+    let session = env.show(result["sessionId"].as_str().unwrap());
+    let results = tool_result_text(&session);
+    assert!(
+        !results.contains("Action denied"),
+        "full access must approve the ask decision: {results}"
+    );
+    assert!(
+        !results.trim().is_empty(),
+        "the command should have produced output: {results}"
+    );
+}
+
+#[test]
+fn full_access_still_denies_hard_denials() {
+    let env = TestEnv::new("full-access-deny");
+    let _provider = env.with_scripted_provider();
+    std::fs::write(
+        env.data_dir.join("config.json"),
+        br#"{"approvalMode":"full_access"}"#,
+    )
+    .unwrap();
+
+    let result = env.run("run a destructive shell command", &["--approval", "deny"]);
+    assert_eq!(result["run"]["state"], "Succeeded", "{result}");
+    let session = env.show(result["sessionId"].as_str().unwrap());
+    let results = tool_result_text(&session);
+    assert!(
+        results.contains("Action denied"),
+        "full access must not override a policy deny: {results}"
+    );
 }
 
 #[test]

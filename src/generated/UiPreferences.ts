@@ -13,4 +13,9 @@ theme: string,
 /**
  * `enter` or `mod_enter`; what the composer sends with.
  */
-sendKey: string, };
+sendKey: string,
+/**
+ * `standard` or `full_access`; full access skips approval prompts for
+ * actions the policy would otherwise ask about.
+ */
+approvalMode: string, };

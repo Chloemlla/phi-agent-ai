@@ -89,6 +89,14 @@ pub async fn set_send_key(
 }
 
 #[tauri::command]
+pub async fn set_approval_mode(
+    state: State<'_, AppStateHandle>,
+    mode: String,
+) -> Result<UiPreferences, String> {
+    blocking(&state, move |node| node.set_approval_mode(&mode)).await
+}
+
+#[tauri::command]
 pub async fn create_session(
     state: State<'_, AppStateHandle>,
     title: Option<String>,

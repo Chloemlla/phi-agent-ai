@@ -29,7 +29,7 @@ const bootstrap = {
   platform: "web",
   mode: "Normal",
   language: "en",
-  preferences: { theme: "system", sendKey: "enter" },
+  preferences: { theme: "system", sendKey: "enter", approvalMode: "standard" },
   sessions: [],
   activeProviderId: "p",
   providers: [{ id: "p", model: "m", models: [{ id: "m", enabled: true }] }],

@@ -4,6 +4,7 @@
 
 export type ThemePreference = "system" | "light" | "dark";
 export type SendKeyPreference = "enter" | "mod_enter";
+export type ApprovalModePreference = "standard" | "full_access";
 
 export function normalizeTheme(value: unknown): ThemePreference {
   return value === "light" || value === "dark" ? value : "system";
@@ -11,6 +12,10 @@ export function normalizeTheme(value: unknown): ThemePreference {
 
 export function normalizeSendKey(value: unknown): SendKeyPreference {
   return value === "mod_enter" ? "mod_enter" : "enter";
+}
+
+export function normalizeApprovalMode(value: unknown): ApprovalModePreference {
+  return value === "full_access" ? "full_access" : "standard";
 }
 
 /**

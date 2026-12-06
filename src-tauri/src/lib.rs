@@ -34,6 +34,7 @@ pub fn run() {
             api::set_workspace,
             api::set_theme,
             api::set_send_key,
+            api::set_approval_mode,
             api::create_session,
             api::delete_session,
             api::rename_session,

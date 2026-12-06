@@ -9,6 +9,7 @@ import {
   ListGroup,
   NavRow,
   TextField,
+  confirmDialog,
   toast,
 } from "@rya-ui/solid";
 import { Show, createEffect, createSignal, on } from "solid-js";
@@ -17,6 +18,7 @@ import { useEditGuard } from "../../core/settings/editGuard";
 import { env } from "../../app/env";
 import { prefs, setPref, type Prefs, type MotionPref } from "../../app/prefs";
 import {
+  setApprovalMode as setNodeApprovalMode,
   setLanguage as setNodeLanguage,
   setSendKey as setNodeSendKey,
   setTheme as setNodeTheme,
@@ -32,9 +34,15 @@ import {
   IconLanguages,
   IconLayers,
   IconMotion,
+  IconShieldAlert,
 } from "../../components/Icons";
 import { useChat } from "../../core/chat/ChatProvider";
-import { type SendKeyPreference, type ThemePreference } from "../../core/settings/preferences";
+import {
+  normalizeApprovalMode,
+  type ApprovalModePreference,
+  type SendKeyPreference,
+  type ThemePreference,
+} from "../../core/settings/preferences";
 import { errorText } from "../../errors";
 import { t, type Lang } from "../../i18n";
 import { platform } from "../../platform";
@@ -102,6 +110,45 @@ export function GeneralSection(props: { page: Page; index?: boolean }) {
     ] as const satisfies readonly { value: SendKeyPreference; label: string }[];
 
   const [savingPreference, setSavingPreference] = createSignal(false);
+
+  const approvalMode = () => normalizeApprovalMode(chat.boot()?.preferences.approvalMode);
+  const [pendingApprovalMode, setPendingApprovalMode] = createSignal<ApprovalModePreference | null>(
+    null,
+  );
+  const currentApprovalMode = () => pendingApprovalMode() ?? approvalMode();
+
+  const approvalOptions = () =>
+    [
+      { value: "standard", label: t("settings.approvalStandard") },
+      { value: "full_access", label: t("settings.approvalFullAccess") },
+    ] as const satisfies readonly { value: ApprovalModePreference; label: string }[];
+
+  async function chooseApprovalMode(next: ApprovalModePreference) {
+    if (next === currentApprovalMode()) return;
+    if (next === "full_access") {
+      const ok = await confirmDialog({
+        title: t("settings.approvalConfirmTitle"),
+        message: t("settings.approvalConfirmMessage"),
+        confirmLabel: t("settings.approvalConfirmAction"),
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
+    const previous = currentApprovalMode();
+    setSavingPreference(true);
+    setPendingApprovalMode(next);
+    try {
+      await setNodeApprovalMode(next);
+      await chat.refresh();
+      setPendingApprovalMode(null);
+    } catch (error) {
+      setPendingApprovalMode(previous);
+      toast(errorText(error), "danger");
+    } finally {
+      setSavingPreference(false);
+    }
+  }
+
   async function choosePref<K extends keyof Prefs>(
     key: K,
     next: Prefs[K],
@@ -212,6 +259,24 @@ export function GeneralSection(props: { page: Page; index?: boolean }) {
             onChange={(value) => void choosePref("sendKey", value, () => setNodeSendKey(value))}
           />
         </Show>
+      </ListGroup>
+
+      <ListGroup
+        title={t("settings.approvals")}
+        footer={
+          currentApprovalMode() === "full_access"
+            ? t("settings.approvalFullAccessNote")
+            : t("settings.approvalStandardNote")
+        }
+      >
+        <ChoiceRow
+          icon={<IconShieldAlert />}
+          title={t("settings.approvalMode")}
+          description={t("settings.approvalDescription")}
+          value={currentApprovalMode()}
+          options={approvalOptions()}
+          onChange={(value) => void chooseApprovalMode(value)}
+        />
       </ListGroup>
 
       <ListGroup title={t("settings.workspace")} footer={t("settings.workspaceDescription")}>

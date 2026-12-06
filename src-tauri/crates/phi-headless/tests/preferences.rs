@@ -33,12 +33,16 @@ fn preferences_default_and_persist_across_restarts() {
         let initial = node.bootstrap().expect("bootstrap").preferences;
         assert_eq!(initial.theme, "system");
         assert_eq!(initial.send_key, "enter");
+        assert_eq!(initial.approval_mode, "standard");
 
         node.set_theme("dark").expect("set theme");
         node.set_send_key("mod_enter").expect("set send key");
+        node.set_approval_mode("full_access")
+            .expect("set approval mode");
         let updated = node.bootstrap().expect("bootstrap").preferences;
         assert_eq!(updated.theme, "dark");
         assert_eq!(updated.send_key, "mod_enter");
+        assert_eq!(updated.approval_mode, "full_access");
     }
 
     {
@@ -46,6 +50,7 @@ fn preferences_default_and_persist_across_restarts() {
         let restored = node.bootstrap().expect("bootstrap").preferences;
         assert_eq!(restored.theme, "dark");
         assert_eq!(restored.send_key, "mod_enter");
+        assert_eq!(restored.approval_mode, "full_access");
     }
 
     // The node keeps file handles open on Windows; the OS temp directory
@@ -62,6 +67,9 @@ fn invalid_preferences_are_rejected_without_changing_state() {
     assert!(error.contains("sepia"), "{error}");
     let error = node.set_send_key("tab").unwrap_err();
     assert!(error.contains("tab"), "{error}");
+    let error = node.set_approval_mode("always").unwrap_err();
+    assert!(error.contains("always"), "{error}");
     assert_eq!(node.preferences().theme, "light");
     assert_eq!(node.preferences().send_key, "enter");
+    assert_eq!(node.preferences().approval_mode, "standard");
 }

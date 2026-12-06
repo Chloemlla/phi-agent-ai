@@ -272,6 +272,28 @@ export const messages = {
   ],
   "settings.appearanceLight": ["Light", "浅色"],
   "settings.appearanceSystem": ["System", "跟随系统"],
+  "settings.approvalConfirmAction": ["Enable full access", "开启完全访问"],
+  "settings.approvalConfirmMessage": [
+    "Every action outside the safe allowlist will run without asking. Actions the safety policy always denies, such as destructive commands and file tools outside the workspace, are still blocked. This applies to every session on this node.",
+    "安全白名单之外的操作将不再询问、直接执行。安全策略始终拒绝的操作（如危险命令和工作区之外的文件工具）仍会被阻止。此设置对节点上的所有会话生效。",
+  ],
+  "settings.approvalConfirmTitle": ["Enable full access?", "开启完全访问？"],
+  "settings.approvalDescription": [
+    "Choose whether actions outside the safe allowlist ask before they run.",
+    "选择安全白名单之外的操作是否在执行前询问。",
+  ],
+  "settings.approvalFullAccess": ["Full access", "完全访问"],
+  "settings.approvalFullAccessNote": [
+    "Full access approves every prompt automatically. Actions the safety policy always denies are still blocked.",
+    "完全访问会自动批准所有审批请求。安全策略始终拒绝的操作仍会被阻止。",
+  ],
+  "settings.approvalMode": ["Tool approvals", "工具审批"],
+  "settings.approvalStandard": ["Ask first", "先询问"],
+  "settings.approvalStandardNote": [
+    "Actions outside the safe allowlist wait for your approval. An approval applies only to that exact action.",
+    "安全白名单之外的操作会等待你确认。每次批准只对当次操作有效。",
+  ],
+  "settings.approvals": ["Approvals", "审批"],
   "settings.breadcrumb": ["Breadcrumb", "面包屑导航"],
   "settings.choose": ["Choose…", "选择…"],
   "settings.dataDirectory": ["Data directory", "数据目录"],

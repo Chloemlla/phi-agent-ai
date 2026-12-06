@@ -167,6 +167,12 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Run was cancelled; approval is void" => "运行已取消，审批失效",
 
         // Policy
+        "Full access mode is on; the approval prompt was skipped" => {
+            "完全访问模式已开启，已跳过审批提示"
+        }
+        "Unknown approval mode {mode}; expected standard or full_access" => {
+            "未知审批模式 {mode}；可选 standard、full_access"
+        }
         "Read-only access inside the workspace" => "工作区内只读访问",
         "Workspace writes are reversible and backed up; no approval required" => {
             "工作区写入可回退且会备份旧内容，无需审批"

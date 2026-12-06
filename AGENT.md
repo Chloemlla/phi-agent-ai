@@ -250,12 +250,16 @@ and cached usage is parsed into `ModelCallReturned`.
 ## Settings and preferences
 
 `config.json` in the data directory holds node-wide settings: `language`,
-`theme` (`system`/`light`/`dark`) and `sendKey` (`enter`/`mod_enter`). The node
-normalizes them in `Node::preferences()` and exposes the result as
-`Bootstrap.preferences`, along with `dataDir` and `version`; both shells read
-the same values. Writes go through `set_language`, `set_theme` and
-`set_send_key`, which validate before persisting and are tested through
-`phi-headless/tests/preferences.rs`.
+`theme` (`system`/`light`/`dark`), `sendKey` (`enter`/`mod_enter`) and
+`approvalMode` (`standard`/`full_access`). Full access is an explicit user
+management choice: the tool pipeline turns policy `Ask` decisions into audited
+`Allow` decisions instead of opening an approval prompt, while `Deny`
+decisions (dangerous command patterns, file tools outside the workspace) are
+unchanged. The node normalizes them in `Node::preferences()` and exposes the
+result as `Bootstrap.preferences`, along with `dataDir` and `version`; both
+shells read the same values. Writes go through `set_language`, `set_theme`,
+`set_send_key` and `set_approval_mode`, which validate before persisting and
+are tested through `phi-headless/tests/preferences.rs`.
 
 The settings information architecture lives in `src/core/settings/schema.ts`:
 Preferences (General), Models (Providers with a Chat / Image / Decision pool

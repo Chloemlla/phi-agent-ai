@@ -58,6 +58,10 @@ export function setSendKey(sendKey: string): Promise<UiPreferences> {
   return invoke<UiPreferences>("set_send_key", { sendKey });
 }
 
+export function setApprovalMode(mode: string): Promise<UiPreferences> {
+  return invoke<UiPreferences>("set_approval_mode", { mode });
+}
+
 // ─────────────────────────── sessions / runs ────────────────────────────────
 
 export function createSession(title: string | null = null): Promise<SessionSummary> {

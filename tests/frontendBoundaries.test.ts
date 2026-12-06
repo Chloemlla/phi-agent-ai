@@ -38,7 +38,7 @@ async function mountApp(sessions: Bootstrap["sessions"] = []) {
       platform: "web",
       mode: "Normal",
       language: "en",
-      preferences: { theme: "system", sendKey: "enter" },
+      preferences: { theme: "system", sendKey: "enter", approvalMode: "standard" },
       providers: [],
       sessions,
     } as unknown as Bootstrap),

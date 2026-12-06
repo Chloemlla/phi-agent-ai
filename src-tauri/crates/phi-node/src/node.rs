@@ -124,6 +124,9 @@ pub struct UiPreferences {
     pub theme: String,
     /// `enter` or `mod_enter`; what the composer sends with.
     pub send_key: String,
+    /// `standard` or `full_access`; full access skips approval prompts for
+    /// actions the policy would otherwise ask about.
+    pub approval_mode: String,
 }
 
 impl Default for UiPreferences {
@@ -131,6 +134,7 @@ impl Default for UiPreferences {
         Self {
             theme: "system".to_string(),
             send_key: "enter".to_string(),
+            approval_mode: "standard".to_string(),
         }
     }
 }
@@ -329,6 +333,7 @@ pub fn compose(config: NodeConfig) -> Result<Arc<Node>, String> {
     });
 
     let services = Arc::new(Services::new());
+    services.set_full_access(app_config.snapshot().approval_mode.as_deref() == Some("full_access"));
     services.set_session(session.clone());
     services.set_model(model_gateway.clone());
     services.set_policy(policy.clone());
@@ -719,6 +724,11 @@ impl Node {
                 _ => "enter",
             }
             .to_string(),
+            approval_mode: match config.approval_mode.as_deref() {
+                Some("full_access") => "full_access",
+                _ => "standard",
+            }
+            .to_string(),
         }
     }
 
@@ -754,6 +764,24 @@ impl Node {
         };
         self.config
             .update(|config| config.send_key = Some(send_key.to_string()))?;
+        Ok(self.preferences())
+    }
+
+    pub fn set_approval_mode(&self, mode: &str) -> Result<UiPreferences, String> {
+        self.require_writable()?;
+        let mode = match mode.trim() {
+            "standard" => "standard",
+            "full_access" => "full_access",
+            other => {
+                return Err(i18n::t_args(
+                    "Unknown approval mode {mode}; expected standard or full_access",
+                    &[("mode", other.to_string())],
+                ));
+            }
+        };
+        self.config
+            .update(|config| config.approval_mode = Some(mode.to_string()))?;
+        self.services.set_full_access(mode == "full_access");
         Ok(self.preferences())
     }
 

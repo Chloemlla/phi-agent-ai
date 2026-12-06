@@ -43,7 +43,7 @@ Everything — sessions, settings, memory, and API keys — stays on your device
 
 Everything optional stays off until you configure it:
 
-- 🎨 **General** — Choose workspace folder, UI language (English / 简体中文), theme (System / Light / Dark), and send shortcut (`Enter` or `Ctrl/⌘+Enter`).
+- 🎨 **General** — Choose workspace folder, UI language (English / 简体中文), theme (System / Light / Dark), send shortcut (`Enter` or `Ctrl/⌘+Enter`), and approval behavior (ask first or full access).
 - 🔌 **Model providers** — Add one or more Anthropic or OpenAI-compatible providers, fetch their model lists, and switch models straight from the composer (grouped by provider).
 - 🖌️ **Image generation** *(optional)* — Connect a dedicated image provider and pick the model, default size, and format. The agent decides when to generate and writes the prompt; you control the model and whether prompts can leave your machine.
 - ⚖️ **Decision model** *(optional)* — Connect a typed-judgment endpoint for approval triage and handling oversized tool output. It never writes chat prose, and anything uncertain falls back to you.
@@ -55,7 +55,7 @@ Everything optional stays off until you configure it:
 Giving an agent access to files and a terminal is serious, so here is what phi-agent actually enforces today — and where the boundaries still are:
 
 - **Workspace jail for file tools.** File reads and writes are confined to the folder you selected. Unknown tools are refused by default.
-- **Narrow auto-allow list.** Workspace edits, read-only commands, and common verification commands run automatically. Everything else asks, and an approval only applies to that exact tool, workspace, and arguments.
+- **Narrow auto-allow list.** Workspace edits, read-only commands, and common verification commands run automatically. Everything else asks by default, and an approval only applies to that exact tool, workspace, and arguments. Settings offers an opt-in **Full access** mode that skips those prompts; actions the policy always denies, such as destructive commands and file tools outside the workspace, stay blocked.
 - **Not a VM or container sandbox yet.** Shell commands run under your own OS user permissions. Treat the approval prompt as the real boundary for commands outside the safe list, and avoid choosing a folder full of secrets as your workspace.
 - **Honest cancellation and crash handling.** Stopping a command that may already have changed something marks its outcome as unknown rather than guessing. Crashed runs are never auto-retried.
 - **Local key storage.** API keys stay on your machine and are only sent to the endpoints you configure. OS keychain integration is not implemented yet, so keys entered in Settings are saved in the app's local config folder.

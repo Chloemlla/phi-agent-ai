@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
 use super::auxiliary::{AuxiliaryPort, DecisionPort, ImagePort};
@@ -26,6 +27,9 @@ pub struct Services {
     decision: RwLock<Option<Arc<dyn DecisionPort>>>,
     auxiliary: RwLock<Option<Arc<dyn AuxiliaryPort>>>,
     tools: RwLock<Vec<Arc<dyn ToolPort>>>,
+    /// User-selected approval behavior. Full access turns policy `ask`
+    /// decisions into `allow`; `deny` decisions are never affected.
+    full_access: AtomicBool,
 }
 
 impl Services {
@@ -110,6 +114,15 @@ impl Services {
     }
     pub fn tool_providers(&self) -> Vec<Arc<dyn ToolPort>> {
         self.tools.read().unwrap().clone()
+    }
+
+    /// Whether the user has enabled full access for this node.
+    pub fn full_access(&self) -> bool {
+        self.full_access.load(Ordering::Relaxed)
+    }
+
+    pub fn set_full_access(&self, enabled: bool) {
+        self.full_access.store(enabled, Ordering::Relaxed);
     }
     pub fn tool_definitions(&self) -> Vec<super::ports::ToolDefinition> {
         self.tools

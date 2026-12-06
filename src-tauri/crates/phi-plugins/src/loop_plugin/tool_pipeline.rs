@@ -204,7 +204,15 @@ pub(super) async fn execute_tool(
         let _ = decide(ctx, &call, "deny", &rationale);
         return deny_result(&call, &rationale);
     };
-    let decision = policy.evaluate(&policy_input);
+    let mut decision = policy.evaluate(&policy_input);
+    // Full access is the user's explicit management choice: it replaces the
+    // approval prompt for `ask` decisions but never overrides `deny`, so hard
+    // safety rules (dangerous patterns, file tools outside the workspace)
+    // still block the action.
+    if decision.effect == PolicyEffect::Ask && ctx.services.full_access() {
+        decision.effect = PolicyEffect::Allow;
+        decision.rationale = i18n::t("Full access mode is on; the approval prompt was skipped");
+    }
     let risk_level = if has(ToolCapability::Shell) {
         "high"
     } else {
