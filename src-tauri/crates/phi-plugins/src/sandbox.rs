@@ -267,36 +267,37 @@ impl SandboxPort for FsSandboxPlugin {
         // between process exit and the reader tasks.
         let deadline = tokio::time::Instant::now() + Duration::from_millis(500);
         loop {
-            let mut shells = background_shells().lock().unwrap();
-            let Some(shell) = shells.get_mut(shell_id) else {
-                return Err(format!("Unknown shell: {shell_id}"));
-            };
-            // Another session's shell is indistinguishable from an unknown
-            // one so its existence is not revealed.
-            if shell.owner != owner {
-                return Err(format!("Unknown shell: {shell_id}"));
-            }
-            if !shell.exited {
-                if let Ok(Some(status)) = shell.child.try_wait() {
-                    shell.exited = true;
-                    shell.exit_code = status.code();
+            // End the guard's scope before awaiting so this future stays Send.
+            {
+                let mut shells = background_shells().lock().unwrap();
+                let Some(shell) = shells.get_mut(shell_id) else {
+                    return Err(format!("Unknown shell: {shell_id}"));
+                };
+                // Another session's shell is indistinguishable from an unknown
+                // one so its existence is not revealed.
+                if shell.owner != owner {
+                    return Err(format!("Unknown shell: {shell_id}"));
+                }
+                if !shell.exited {
+                    if let Ok(Some(status)) = shell.child.try_wait() {
+                        shell.exited = true;
+                        shell.exit_code = status.code();
+                    }
+                }
+                let drained = shell.stdout_done.load(Ordering::Relaxed)
+                    && shell.stderr_done.load(Ordering::Relaxed);
+                if !shell.exited || drained || tokio::time::Instant::now() >= deadline {
+                    let stdout = take_new_output(&shell.stdout, &mut shell.stdout_read);
+                    let stderr = take_new_output(&shell.stderr, &mut shell.stderr_read);
+                    return Ok(BackgroundOutput {
+                        running: !shell.exited,
+                        exit_code: shell.exit_code,
+                        stdout,
+                        stderr,
+                    });
                 }
             }
-            let drained = shell.stdout_done.load(Ordering::Relaxed)
-                && shell.stderr_done.load(Ordering::Relaxed);
-            if shell.exited && !drained && tokio::time::Instant::now() < deadline {
-                drop(shells);
-                tokio::time::sleep(Duration::from_millis(10)).await;
-                continue;
-            }
-            let stdout = take_new_output(&shell.stdout, &mut shell.stdout_read);
-            let stderr = take_new_output(&shell.stderr, &mut shell.stderr_read);
-            return Ok(BackgroundOutput {
-                running: !shell.exited,
-                exit_code: shell.exit_code,
-                stdout,
-                stderr,
-            });
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }
 
