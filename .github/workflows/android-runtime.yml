@@ -35,6 +35,7 @@ jobs:
       - name: Build engine and loader for all four ABIs
         run: |
           python3 src-tauri/android-runtime/build.py \
+            --ndk "$ANDROID_HOME/ndk/27.2.12479018" \
             --sdk "$ANDROID_HOME" \
             --output "$RUNNER_TEMP/linux-runtime/jniLibs" \
             --assets "$RUNNER_TEMP/linux-runtime/assets"

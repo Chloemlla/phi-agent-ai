@@ -22,6 +22,8 @@ target_compile_options(proot_loader PRIVATE -O2 -fPIC -ffreestanding -fno-builti
     -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables)
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(LOADER_ADDRESS 0x5400000000)
+    # PRoot jumps to this symbol by offset; no relocation keeps it alive for GC.
+    target_link_options(proot_loader PRIVATE -Wl,--undefined=pokedata_workaround)
 elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
     set(LOADER_ADDRESS 0x20000000)
 elseif(ANDROID_ABI STREQUAL "x86_64")
