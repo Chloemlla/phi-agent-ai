@@ -5,11 +5,11 @@
  * `Bootstrap`, so a change made in one window reaches the others on the next
  * refresh.
  */
-export type UiPreferences = { 
+export type UiPreferences = {
 /**
  * `system`, `light` or `dark`.
  */
-theme: string, 
+theme: string,
 /**
  * `enter` or `mod_enter`; what the composer sends with.
  */

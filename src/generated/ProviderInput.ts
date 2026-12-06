@@ -5,11 +5,11 @@ import type { ModelSpec } from "./ModelSpec";
  * Patch-style input used by both the settings UI and the headless CLI.
  * Omitted fields keep their current value on update.
  */
-export type ProviderInput = { id: string | null, name: string | null, protocol: string | null, baseUrl: string | null, 
+export type ProviderInput = { id: string | null, name: string | null, protocol: string | null, baseUrl: string | null,
 /**
  * `None` keeps the current secret; `Some("")` clears it.
  */
-apiKey: string | null, model: string | null, models: Array<ModelSpec> | null, modelMap: { [key in string]: string } | null, auth: string | null, headers: { [key in string]: string } | null, maxOutputTokens: number | null, temperature: number | null, 
+apiKey: string | null, model: string | null, models: Array<ModelSpec> | null, modelMap: { [key in string]: string } | null, auth: string | null, headers: { [key in string]: string } | null, maxOutputTokens: number | null, temperature: number | null,
 /**
  * Patch inputs cannot express "set to null", so these flags let the
  * settings UI clear a previously configured override.

@@ -8,13 +8,13 @@
  * capability for delegation caps, while `description` and `tags` are
  * catalogue data for humans and future model routing.
  */
-export type ModelSpec = { id: string, name: string, description: string, tags: Array<string>, contextWindow?: number | null, maxOutputTokens?: number | null, 
+export type ModelSpec = { id: string, name: string, description: string, tags: Array<string>, contextWindow?: number | null, maxOutputTokens?: number | null,
 /**
  * Capability scale from 1 (small, fast) to 5 (frontier). Used to keep a
  * delegated agent from calling a model larger than its parent; `3` when
  * the catalogue has no entry.
  */
-scale: number, temperature?: number | null, enabled: boolean, 
+scale: number, temperature?: number | null, enabled: boolean,
 /**
  * Provenance for the settings UI: `catalog`, `fetched` or `manual`.
  */

@@ -88,7 +88,10 @@ pub(crate) async fn run(
             if output.stderr_truncated {
                 text.push_str("(stderr truncated at 1 MB; the rest was discarded)\n");
             }
-            text.push_str(&format!("exit code: {:?}\n", output.exit_code));
+            text.push_str(&match output.exit_code {
+                Some(code) => format!("exit code: {code}\n"),
+                None => "exit code: unknown (terminated by signal)\n".to_string(),
+            });
             text.push_str("--- stdout ---\n");
             text.push_str(output.stdout.trim_end());
             text.push_str("\n--- stderr ---\n");

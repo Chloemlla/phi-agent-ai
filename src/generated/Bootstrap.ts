@@ -4,15 +4,15 @@ import type { ProviderView } from "./ProviderView";
 import type { SessionSummary } from "./SessionSummary";
 import type { UiPreferences } from "./UiPreferences";
 
-export type Bootstrap = { nodeId: string, mode: string, modeReason: string, model: ModelStatus, workspace: string | null, sessions: Array<SessionSummary>, lastSessionId: string | null, providers: Array<ProviderView>, activeProviderId: string | null, language: string, preferences: UiPreferences, 
+export type Bootstrap = { nodeId: string, mode: string, modeReason: string, model: ModelStatus, workspace: string | null, sessions: Array<SessionSummary>, lastSessionId: string | null, providers: Array<ProviderView>, activeProviderId: string | null, language: string, preferences: UiPreferences,
 /**
  * Absolute path of the node's data directory.
  */
-dataDir: string, 
+dataDir: string,
 /**
  * Version of the node binary the shell is connected to.
  */
-version: string, 
+version: string,
 /**
  * Host platform (`windows`, `macos`, `linux`, `android`, `ios`). The
  * desktop title bar uses it to match the window chrome.

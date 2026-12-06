@@ -1,6 +1,6 @@
 # 工具与技能
 
-> 状态：🌿 · 最后更新：2026-11-08
+> 状态：🌿 · 最后更新：2026-12-06
 > 上游：`20-domain/domain-model.md` §5（ToolInvocation/状态机）、`30-extension/plugin-system.md`（provider.tool / content.skill）
 > 关联：`40-runtime/policy-and-approval.md`（闸门）、`40-runtime/agent-loop.md`（谁在调用）
 
@@ -65,6 +65,25 @@ Requested ──policy──▶ Denied（终态，可审计）
 - **大对象外置**：图片/大文件/日志走 Blob，上下文里只放**引用 + 摘要**（`ContentRef`）。
 - **结构化优先**：能用结构化输出就别回大段文本（省 token、好渲染）。
 - **回灌**：结果作为 Observation 进入下一步上下文（`agent-loop.md` §6）。
+
+### 1.5 当前内置工具集（2026-12-06）
+
+内置工具对齐 **Claude Code 的工具契约**（名称、参数名、输出风格），让按 Claude Code 习惯调优的模型直接套用既有模式。文件路径相对工作区；工作区内的绝对路径会被归一化接受，越界由沙箱拒绝。
+
+| 工具 | 参数（必填加粗） | 副作用 / 能力 | 说明 |
+|---|---|---|---|
+| `Read` | **`file_path`**, `offset`, `limit` | none / WorkspaceRead | 带行号的文本读取；默认 2000 行，单行截断 2000 字符；二进制与 >1.5 MB 拒绝 |
+| `Write` | **`file_path`**, **`content`** | reversible / WorkspaceWrite | 整文件写入，自动建父目录；覆盖前备份旧内容 |
+| `Edit` | **`file_path`**, **`old_string`**, **`new_string`**, `replace_all` | reversible / WorkspaceWrite | 精确字符串替换；默认要求 `old_string` 唯一，`replace_all=true` 才全量替换 |
+| `Glob` | **`pattern`**, `path` | none / WorkspaceRead | 文件名模式匹配（`**`、`*`、`?`、`[]`、`{a,b}`），按修改时间倒序，最多 100 条 |
+| `Grep` | **`pattern`**, `path`, `glob`, `type`, `output_mode`, `-i`, `-n`, `-A`, `-B`, `-C`, `multiline`, `head_limit`, `offset` | none / WorkspaceRead | 正则内容搜索；默认 `files_with_matches`，最多 250 条 |
+| `Bash` | **`command`**, `description`, `timeout` | irreversible / Shell | cwd = 工作区；Windows 走 Git Bash（`PHI_GIT_BASH` 或标准安装路径），找不到时回退 `cmd.exe` |
+| `artifact_publish` | **`path`**, `title`, `description` | none / WorkspaceRead | phi 特有：把文件发布到会话（仅 Lead） |
+
+- `Read` / `Glob` / `Grep` 与 `artifact_publish` 在工作区内自动放行；`Write` / `Edit` 工作区内自动放行并备份；`Bash` 只对只读与项目验证命令自动放行，其余进入审批，危险模式直接拒绝。
+- `Glob` / `Grep` 跳过 `.git`、`node_modules`、`target` 等依赖与构建目录，不跟随目录符号链接（防越狱）。
+- 工具描述、结果与错误是**给模型看的**，保持英文原文，不进 i18n 目录；只有人可见的 UI 文案走 i18n。
+- 委托工具有独立契约，见 `multi-agent.md` §5：`Agent`（`description` / `prompt` / `model` / `thinking` / `work_mode` / `wait`）、`wait_for_agents`、`SendMessage`（`to` / `message`）、`TaskStop`（`task_id` / `reason`）。
 
 ---
 

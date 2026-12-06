@@ -84,8 +84,30 @@ fn main() -> Result<(), Box<dyn Error>> {
     ForgetReport::export_all(&config)?;
 
     write_index(&out_dir)?;
+    normalize_generated(&out_dir)?;
 
     println!("exported TypeScript DTOs to {}", out_dir.display());
+    Ok(())
+}
+
+/// ts-rs emits trailing spaces before wrapped lines and may omit the final
+/// newline. The freshness job compares regenerated output byte-for-byte, so
+/// the generator itself must produce the canonical formatting instead of
+/// relying on whoever last regenerated the files.
+fn normalize_generated(out_dir: &Path) -> Result<(), Box<dyn Error>> {
+    for entry in fs::read_dir(out_dir)? {
+        let path = entry?.path();
+        if path.extension().is_none_or(|extension| extension != "ts") {
+            continue;
+        }
+        let text = fs::read_to_string(&path)?;
+        let mut normalized = String::with_capacity(text.len());
+        for line in text.lines() {
+            normalized.push_str(line.trim_end());
+            normalized.push('\n');
+        }
+        fs::write(&path, normalized)?;
+    }
     Ok(())
 }
 

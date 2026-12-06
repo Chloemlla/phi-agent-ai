@@ -2190,7 +2190,12 @@ fn decision_compaction_replaces_long_tool_output() {
         "decision configure failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    std::fs::write(env.workspace.join("LARGE.txt"), "x".repeat(10_000)).unwrap();
+    // Read caps each line, so the fixture must have many lines to clear the
+    // compaction threshold and the head/tail compaction cutoff.
+    let body: String = (0..200)
+        .map(|index| format!("line {index}: {}\n", "x".repeat(60)))
+        .collect();
+    std::fs::write(env.workspace.join("LARGE.txt"), body).unwrap();
 
     let result = env.run("read the large file", &["--approval", "deny"]);
     assert_eq!(result["run"]["state"], "Succeeded", "{result}");

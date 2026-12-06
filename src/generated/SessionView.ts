@@ -4,7 +4,7 @@ import type { ContextUsageView } from "./ContextUsageView";
 import type { MessageView } from "./MessageView";
 import type { RunView } from "./RunView";
 
-export type SessionView = { id: string, ownerNodeId: string, title: string, createdAt: string, updatedAt: string, messages: Array<MessageView>, runs: Array<RunView>, agents: Array<AgentView>, 
+export type SessionView = { id: string, ownerNodeId: string, title: string, createdAt: string, updatedAt: string, messages: Array<MessageView>, runs: Array<RunView>, agents: Array<AgentView>,
 /**
  * Prompt size and session throughput for the composer's context meter.
  */
