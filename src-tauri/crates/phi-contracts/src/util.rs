@@ -149,7 +149,7 @@ pub fn truncate_chars(text: &str, max_chars: usize) -> String {
     }
     let mut out: String = text.chars().take(max_chars).collect();
     out.push('\n');
-    out.push_str(&phi_i18n::t("… (truncated)"));
+    out.push_str("… (truncated)");
     out
 }
 

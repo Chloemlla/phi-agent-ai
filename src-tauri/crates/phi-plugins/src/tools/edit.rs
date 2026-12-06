@@ -66,7 +66,12 @@ pub(crate) fn run(
         return Err(format!("File not found: {requested}"));
     }
     let bytes = read::load(&path)?;
-    let content = String::from_utf8_lossy(&bytes).to_string();
+    // Editing is a textual operation: lossy decoding would write U+FFFD back
+    // and silently corrupt the file, so require strict UTF-8.
+    let content = String::from_utf8(bytes).map_err(|_| {
+        "File is not valid UTF-8; refusing to edit it as text. Convert the file to UTF-8 first."
+            .to_string()
+    })?;
 
     let occurrences = content.matches(old_string).count();
     if occurrences == 0 {
@@ -197,6 +202,29 @@ mod tests {
         .unwrap_err();
         assert!(error.contains("was not found"));
         assert_eq!(fs::read_to_string(ws.join("a.txt")).unwrap(), "alpha");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn refuses_non_utf8_files_without_writing() {
+        let (dir, ws, backups) = root("non-utf8");
+        // GBK-encoded "中文" followed by ASCII: valid GBK, invalid UTF-8.
+        let original: &[u8] = b"\xd6\xd0\xce\xc4\nASCII\n";
+        fs::write(ws.join("gbk.txt"), original).unwrap();
+        let error = run(
+            &json!({ "file_path": "gbk.txt", "old_string": "ASCII", "new_string": "X" }),
+            &ws,
+            &FsSandboxPlugin,
+            &backups,
+        )
+        .unwrap_err();
+        assert!(error.contains("not valid UTF-8"), "{error}");
+        assert_eq!(fs::read(ws.join("gbk.txt")).unwrap(), original);
+        assert_eq!(
+            fs::read_dir(&backups).unwrap().count(),
+            0,
+            "a refused edit must not write a backup"
+        );
         fs::remove_dir_all(dir).unwrap();
     }
 }

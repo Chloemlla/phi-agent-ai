@@ -6,7 +6,7 @@ use std::time::Duration;
 use phi_contracts::memory::{MemoryQuery, Principal};
 use phi_contracts::ports::AssembledContext;
 use phi_contracts::util::truncate_chars;
-use phi_domain::agent::AgentRole;
+use phi_domain::agent::{AgentRole, WorkMode};
 use phi_domain::message::{ChatMessage, ContentBlock, Role};
 use phi_i18n as i18n;
 
@@ -42,10 +42,9 @@ pub(super) fn images_for(
 }
 
 pub(super) fn role_prompt(
-    session: &Arc<dyn phi_contracts::ports::SessionPort>,
+    _session: &Arc<dyn phi_contracts::ports::SessionPort>,
     ctx: &RunContext,
 ) -> String {
-    let agents = session.agents(&ctx.session_id);
     match ctx.role {
         AgentRole::Lead => {
             let mut prompt = String::from(
@@ -53,8 +52,9 @@ pub(super) fn role_prompt(
                  You are the lead agent and the only agent that talks to the user.\n\
                  You may delegate separable work to subagents with the Agent tool. Each subagent runs in its own message thread; you only receive its report, not its full trajectory.\n\
                  Choose the subagent model yourself from the list below. A subagent must not be more capable than you (scale must be <= your scale). The runtime rejects invalid choices; it never silently falls back.\n\
+                 - Delegations default to work_mode=\"read_only\", which hides write and shell tools; pass work_mode=\"shared\" for tasks that must modify the workspace. Only one shared writer exists at a time.\n\
                  You may run several subagents at once (at most 4 active). A subagent cannot delegate to another subagent.\n\
-                 Call wait_for_agents to collect reports before you finish. If you try to finish while subagents are active, the runtime will ask you to wait or cancel them. Never claim a subagent finished unless you have its report.\n\
+                 If you stop while subagents are still active, the run waits for their reports and then continues; it does not end. Never claim a subagent finished unless you have its report.\n\
                  Use SendMessage only for directed questions; never broadcast.\n\nAvailable models:\n",
             );
             let roster = ctx
@@ -70,9 +70,49 @@ pub(super) fn role_prompt(
                 };
                 prompt.push_str(&format!("- {}: scale {}{}\n", model.id, model.scale, tags));
             }
-            prompt.push_str("\nCurrent agents:\n");
+            prompt
+        }
+        AgentRole::Subagent => {
+            let access = match ctx.work_mode {
+                WorkMode::ReadOnly => {
+                    "This delegation is read-only: you cannot modify files or run shell commands; report what the lead should change."
+                }
+                WorkMode::Shared => {
+                    "Workspace writes, read-only commands and project verification commands run automatically; other shell commands require human approval."
+                }
+            };
+            format!(
+                "## Subagent\n\
+                 You are a subagent working for the lead agent ({}). This thread contains your brief and your work.\n\
+                 - Work only on this brief; do not address the user directly.\n\
+                 - You cannot delegate to another subagent.\n\
+                 - Use SendMessage to ask a sibling agent a directed question. Do not block waiting for a reply; continue with what you can verify.\n\
+                 - {} Never claim a file changed without a tool call.\n\
+                 - When finished, reply with a concise report: what you did, files changed, verification results, and open questions. This final text is delivered to the lead.\n",
+                ctx.report_to.clone().unwrap_or_else(|| "lead".to_string()),
+                access
+            )
+        }
+    }
+}
+
+/// List the agents in the session for a non-persisted per-step note. The
+/// listing is deliberately kept out of the system prompt: it changes as
+/// subagents spawn and finish, and mutating the system prefix would invalidate
+/// the provider's prompt cache across turns.
+pub(super) fn agents_note(
+    session: &Arc<dyn phi_contracts::ports::SessionPort>,
+    ctx: &RunContext,
+) -> Option<String> {
+    let agents = session.agents(&ctx.session_id);
+    match ctx.role {
+        AgentRole::Lead => {
+            if agents.is_empty() {
+                return None;
+            }
+            let mut note = String::from("## Current agents\n");
             for agent in &agents {
-                prompt.push_str(&format!(
+                note.push_str(&format!(
                     "- {} ({}, {}, model {}, {})\n",
                     agent.id,
                     agent.role.as_str(),
@@ -81,25 +121,19 @@ pub(super) fn role_prompt(
                     agent.thread_id
                 ));
             }
-            prompt
+            Some(note)
         }
         AgentRole::Subagent => {
-            let mut prompt = format!(
-                "## Subagent\n\
-                 You are a subagent working for the lead agent ({}). This thread contains your brief and your work.\n\
-                 - Work only on this brief; do not address the user directly.\n\
-                 - You cannot delegate to another subagent.\n\
-                 - Use SendMessage to ask a sibling agent a directed question. Do not block waiting for a reply; continue with what you can verify.\n\
-                 - Workspace writes, read-only commands and project verification commands run automatically; other shell commands require human approval. Never claim a file changed without a tool call.\n\
-                 - When finished, reply with a concise report: what you did, files changed, verification results, and open questions. This final text is delivered to the lead.\n",
-                ctx.report_to.clone().unwrap_or_else(|| "lead".to_string())
-            );
-            prompt.push_str("\nOther agents in this session:\n");
-            for agent in &agents {
-                if agent.id == ctx.agent_id {
-                    continue;
-                }
-                prompt.push_str(&format!(
+            let others: Vec<_> = agents
+                .iter()
+                .filter(|agent| agent.id != ctx.agent_id)
+                .collect();
+            if others.is_empty() {
+                return None;
+            }
+            let mut note = String::from("## Other agents in this session\n");
+            for agent in others {
+                note.push_str(&format!(
                     "- {} ({}, {}, model {})\n",
                     agent.id,
                     agent.role.as_str(),
@@ -107,7 +141,7 @@ pub(super) fn role_prompt(
                     agent.model
                 ));
             }
-            prompt
+            Some(note)
         }
     }
 }
@@ -204,19 +238,24 @@ pub(super) fn fallback_context(history: Vec<ChatMessage>, workspace: &Path) -> A
     }
 }
 
-/// Character budget for conversation history. The model's advertised context
-/// window is the physical limit; the output cap and a fixed allowance for the
-/// system prompt and tool schemas are reserved first. One character per token
-/// is a deliberately conservative bound for CJK-heavy prompts. An unknown
-/// window falls back to 100k characters.
+/// Estimated-token budget for conversation history. The model's advertised
+/// context window is the physical limit; the output cap and a fixed allowance
+/// for the system prompt and tool schemas are reserved first.
+///
+/// The budget is expressed in the units returned by `message_cost`: ASCII text
+/// is roughly four characters per token while CJK text is roughly one
+/// character per token. A 3/4 safety factor absorbs tokenizer variance across
+/// providers, so `(window - max_output_tokens - 8_000) * 3 / 4`. An unknown
+/// window falls back to 25k estimated tokens. The name is kept for its call
+/// site even though the unit is no longer raw characters.
 pub(super) fn history_char_budget(context_window: Option<u64>, max_output_tokens: u32) -> usize {
-    const FALLBACK: usize = 100_000;
-    const MIN: usize = 8_000;
-    const MAX: usize = 400_000;
+    const FALLBACK: usize = 25_000;
+    const MIN: usize = 2_000;
+    const MAX: usize = 200_000;
     let Some(window) = context_window else {
         return FALLBACK;
     };
     let reserved = u64::from(max_output_tokens).saturating_add(8_000);
-    let available = window.saturating_sub(reserved) as usize;
-    available.clamp(MIN, MAX)
+    let available = window.saturating_sub(reserved).saturating_mul(3) / 4;
+    (available as usize).clamp(MIN, MAX)
 }

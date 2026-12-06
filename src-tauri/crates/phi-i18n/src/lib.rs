@@ -1,9 +1,12 @@
-//! Runtime internationalization.
+//! Runtime internationalization for human-facing text.
 //!
-//! Code and identifiers are English. Every string that a person can see at
-//! runtime goes through this module: tool output, approval notes, stop
-//! reasons, errors, logs and CLI text. English is the canonical message id;
-//! the Chinese catalog is the only place that contains translated text.
+//! Code and identifiers are English. Human-visible strings — approval
+//! rationales, run stop reasons, settings and CLI errors, logs — go through
+//! this module. Model-facing text (tool descriptions, tool results and tool
+//! errors, system prompts) stays plain English at the call site and is not
+//! part of the catalog; see `docs/40-runtime/tools-and-skills.md`. English is
+//! the canonical message id; the Chinese catalog is the only place that
+//! contains translated text.
 //!
 //! The language is process-wide because plugins are shared by every shell
 //! (desktop and headless). A shell may override it per run, and the selected
@@ -99,7 +102,6 @@ pub fn t_args(msgid: &str, args: &[(&str, String)]) -> String {
 fn zh(msgid: &str) -> Option<&'static str> {
     Some(match msgid {
         // Generic
-        "… (truncated)" => "…（已截断）",
         "New session" => "新会话",
         "Unknown language {lang}; expected en or zh-CN" => "未知语言 {lang}；可选 en 或 zh-CN",
         "Unknown theme {theme}; expected system, light or dark" => {
@@ -108,49 +110,14 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Unknown send key {key}; expected enter or mod_enter" => {
             "未知发送键 {key}；可选 enter 或 mod_enter"
         }
-        "Unable to locate the application data directory: {error}" => {
-            "无法定位应用数据目录：{error}"
-        }
 
         // Tools
-        "Command is empty" => "命令为空",
-        "Command execution failed: {error}" => "命令执行失败：{error}",
-        "Unknown tool: {tool}" => "未知工具：{tool}",
-        "(command timed out after {secs}s; terminated)\n" => "（命令超时，已终止，{secs}s）\n",
-        "Not a directory: {path}" => "不是目录：{path}",
-        "Failed to read directory: {error}" => "读取目录失败：{error}",
-        "Directory: {path}\n" => "目录：{path}\n",
-        "… ({total} entries total; showing first 300)\n" => {
-            "…（共 {total} 项，已显示前 300 项）\n"
-        }
-        "(empty directory)\n" => "（空目录）\n",
         "Missing path argument" => "缺少 path 参数",
         "Failed to read file: {error}" => "读取文件失败：{error}",
         "Not a file: {path}" => "不是文件：{path}",
-        "File is too large (>1.5 MB); use shell_exec to read it in chunks" => {
-            "文件过大（>1.5MB），请改用 shell_exec 分段读取"
-        }
-        "Binary file detected; refusing to read it as text" => "检测到二进制文件，拒绝按文本读取",
-        "File: {path} ({total} lines)\n" => "文件：{path}（共 {total} 行）\n",
-        "… (showing lines {start}-{end} of {total}; use offset/limit to continue)\n" => {
-            "…（已显示 {start}-{end} 行，共 {total} 行；用 offset/limit 继续读取）\n"
-        }
-        "Missing content argument" => "缺少 content 参数",
-        "Content is too large (>2 MB)" => "内容过大（>2MB）",
-        "Failed to create directory: {error}" => "创建目录失败：{error}",
-        "Parent directory does not exist; pass create_dirs=true to create it" => {
-            "父目录不存在；如需创建请传 create_dirs=true"
-        }
-        "Failed to read previous content: {error}" => "读取旧内容失败：{error}",
-        "Backup failed: {error}" => "备份失败：{error}",
-        "Previous content backed up to {path}" => "旧内容已备份到 {path}",
-        "Write failed: {error}" => "写入失败：{error}",
-        "Wrote {path} ({bytes} bytes). {note}" => "已写入 {path}（{bytes} 字节）。{note}",
 
         // Artifacts
         "File not found: {path}" => "文件不存在：{path}",
-        "Only the lead agent can publish artifacts" => "只有主 Agent 可以发布文件",
-        "Failed to encode artifact metadata: {error}" => "生成文件信息失败：{error}",
         "This file is not a text artifact and cannot be previewed" => {
             "该文件不是文本文件，无法预览"
         }
@@ -214,6 +181,10 @@ fn zh(msgid: &str) -> Option<&'static str> {
             "命令不在安全白名单中，需要人工审批"
         }
         "No policy matches {tool}; denied by default" => "没有匹配 {tool} 的策略，默认拒绝",
+        "Managing a background shell started by Bash does not touch the workspace" => {
+            "管理由 Bash 启动的后台 shell 不会触碰工作区"
+        }
+        "Searching the tool catalog only returns tool schemas" => "搜索工具目录只会返回工具 schema",
         "Reading long-term memory does not touch the workspace" => "读取长期记忆不会触碰工作区",
         "Memory writes pass the admission barrier and can be forgotten later" => {
             "记忆写入会经过准入，之后可以遗忘"
@@ -242,14 +213,7 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Memory record not found" => "记忆记录不存在",
         "Memory record is already inactive" => "记忆记录已失效",
         "User requested deletion" => "用户请求删除",
-        "Deleted from settings" => "从设置中删除",
         "Select which memories to forget" => "请选择要遗忘哪些记忆",
-        "No memory ids were provided" => "没有提供记忆 id",
-        "Missing query argument" => "缺少 query 参数",
-        "No matching memories." => "没有匹配的记忆。",
-        "Memory search failed: {error}" => "记忆检索失败：{error}",
-        "Missing scope argument" => "缺少 scope 参数",
-        "Memory write failed: {error}" => "记忆写入失败：{error}",
         "Memory is not available" => "记忆功能不可用",
         "Unknown memory subcommand: {command}" => "未知 memory 子命令：{command}",
         "Unknown memory scope {scope}; expected user, project, agent or run" => {
@@ -299,7 +263,6 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Provider name cannot be empty" => "provider 名称不能为空",
         "baseUrl cannot be empty" => "baseUrl 不能为空",
         "baseUrl must start with http:// or https://" => "baseUrl 必须以 http:// 或 https:// 开头",
-        "model cannot be empty" => "model 不能为空",
         "This auth mode requires an API key (an env:NAME reference works)" => {
             "该认证方式需要 API Key（可用 env:NAME 引用）"
         }
@@ -312,7 +275,6 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Provider {name} has no API key" => "provider {name} 未配置 API Key",
         "Provider {name}: {error}" => "provider {name}: {error}",
         "Failed to create config directory: {error}" => "创建配置目录失败：{error}",
-        "Failed to write provider config: {error}" => "写入 provider 配置失败：{error}",
         "Failed to replace provider config: {error}" => "替换 provider 配置失败：{error}",
         "Custom header name cannot be empty" => "自定义 header 名称不能为空",
         "Header {key} is managed by the gateway and cannot be overridden in custom headers" => {
@@ -335,20 +297,10 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Model call returned no response" => "模型调用没有得到响应",
         "Failed to save assistant message: {error}" => "保存助手消息失败：{error}",
         "Failed to save tool results: {error}" => "保存工具结果失败：{error}",
-        "Run cancelled; action was not executed." => "运行已取消；动作未执行。",
         "Stopped: the command was terminated and may have produced partial side effects. Inspect and verify the workspace (no automatic retry)." => {
             "已停止：命令被终止，但可能已产生部分副作用。请检查工作区并核对（不会自动重试）。"
         }
         "Stopped: the in-flight tool call was aborted." => "已停止：进行中的工具调用已中止。",
-        "(stdout truncated at 1 MB; the rest was discarded)" => {
-            "（stdout 超过 1 MB，已截断，其余内容已丢弃）"
-        }
-        "(stderr truncated at 1 MB; the rest was discarded)" => {
-            "（stderr 超过 1 MB，已截断，其余内容已丢弃）"
-        }
-        "The previous response was cut off by the output token limit. Continue exactly where you stopped, without repeating what you already wrote." => {
-            "上一条响应因输出 token 上限被截断。请从停下的地方继续，不要重复已经写过的内容。"
-        }
         "The model response was truncated by the output token limit ({max_output_tokens} tokens) three times; the run stopped to avoid an endless loop." => {
             "模型响应连续三次因输出 token 上限（{max_output_tokens} tokens）被截断；为避免无限循环，运行已停止。"
         }
@@ -359,7 +311,6 @@ fn zh(msgid: &str) -> Option<&'static str> {
             "响应在工具调用完成前被截断；该工具未执行。"
         }
         "Policy component is unavailable; denied by default" => "策略组件不可用，按默认拒绝处理",
-        "modify is not supported in this version; denied" => "当前版本不支持 modify，按拒绝处理",
         "Approval component is unavailable; denied by default" => "审批组件不可用，按默认拒绝处理",
         "Irreversible: code execution and permissions" => "不可逆：代码执行与权限",
         "Reversible: data modification" => "可逆：数据修改",
@@ -369,14 +320,9 @@ fn zh(msgid: &str) -> Option<&'static str> {
             "动作在审批后发生变化，审批失效"
         }
         "Human approval granted" => "人工审批通过",
-        "Sandbox component is unavailable; execution denied (never run without isolation)" => {
-            "沙箱组件不可用，拒绝执行（不会无隔离运行）"
-        }
-        "No tool implementation: {tool_id}" => "没有工具实现：{tool_id}",
         "The command was terminated and we cannot confirm whether side effects occurred; the run is awaiting reconciliation and will not retry automatically." => {
             "命令被终止，无法确认是否已产生副作用；运行进入待核对，不会自动重试。"
         }
-        "Action denied: {rationale}" => "动作被拒绝：{rationale}",
 
         // Node
         "Failed to create data directory: {error}" => "创建数据目录失败：{error}",
@@ -384,7 +330,6 @@ fn zh(msgid: &str) -> Option<&'static str> {
             "provider 环境变量导入失败：{error}"
         }
         "All required slots are available" => "所有必需槽位齐备",
-        "Run mode {mode}: {reason}" => "运行模式 {mode}：{reason}",
         "Failed to create workspace: {error}" => "创建工作区失败：{error}",
         "Workspace must be a directory" => "工作区必须是目录",
         "Unknown session: {id}" => "未知会话：{id}",
@@ -422,13 +367,8 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Model response is missing choices" => "模型响应缺少 choices",
         "Model response failed: {error}" => "模型响应失败：{error}",
         "network: stream ended before the model finished" => "网络：模型尚未结束，流就中断了",
-        "Tool arguments are not valid JSON" => "工具参数不是合法 JSON",
-        "Tool {tool} was not executed: the model sent arguments that are not valid JSON. Parser error: {error}. Raw arguments (truncated): {raw}. Re-issue the tool call with valid JSON arguments." => {
-            "工具 {tool} 未执行：模型发送的参数不是合法 JSON。解析错误：{error}。原始参数（已截断）：{raw}。请重新发起工具调用并提供合法的 JSON 参数。"
-        }
         "SSE data is not valid JSON: {error}" => "SSE 数据不是合法 JSON：{error}",
         "SSE error: {message}" => "SSE 错误：{message}",
-        "SSE error: HTTP {status}" => "SSE 错误：HTTP {status}",
 
         // Model gateway
         "No provider is configured; add one in Settings" => "还没有配置模型供应商；请在设置中添加",
@@ -437,7 +377,6 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Message is empty (use --message or pipe text through stdin)" => {
             "消息为空（用 --message 或从 stdin 输入）"
         }
-        "Timed out waiting for the run to finish ({secs}s)" => "等待运行结束超时（{secs}s）",
         "Approval failed: {error}" => "审批失败：{error}",
         "Failed to read stdin: {error}" => "读取 stdin 失败：{error}",
         "--data-dir requires a value" => "--data-dir 缺少值",
@@ -448,9 +387,6 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Unknown approval mode {mode}; expected deny, allow or prompt" => {
             "未知审批模式 {mode}；可选 deny、allow、prompt"
         }
-        "--max-steps is not a number: {value}" => "--max-steps 不是数字：{value}",
-        "--max-cost is not a number: {value}" => "--max-cost 不是数字：{value}",
-        "--max-wall is not a number: {value}" => "--max-wall 不是数字：{value}",
         "Unknown run argument: {arg}" => "未知 run 参数：{arg}",
         "Unknown approve argument: {arg}" => "未知 approve 参数：{arg}",
         "approve requires --allow or --deny" => "approve 需要 --allow 或 --deny",
@@ -490,71 +426,19 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Failed to record the model response: {error}" => "记录模型响应失败：{error}",
         "Failed to record the model failure: {error}" => "记录模型失败失败：{error}",
         "Failed to record the step completion: {error}" => "记录步骤完成失败：{error}",
-        "Failed to record the tool decision: {error}" => "记录工具判定失败：{error}",
-        "Action not executed: journal write failed ({error})." => {
-            "动作未执行：事件日志写入失败（{error}）。"
-        }
-        "Action executed, but its audit record could not be written: {error}" => {
-            "动作已执行，但审计记录写入失败：{error}"
-        }
 
         // Subagent delegation
-        "Only the lead agent can delegate to a subagent" => "只有主代理可以派发子代理",
-        "Only the lead agent can wait for subagents" => "只有主代理可以等待子代理",
-        "Only the lead agent can cancel a subagent" => "只有主代理可以取消子代理",
-        "Only subagents can be cancelled" => "只有子代理可以被取消",
-        "Missing required argument: {key}" => "缺少必填参数：{key}",
-        "Missing required argument: brief.objective" => "缺少必填参数：brief.objective",
-        "Unknown work mode {mode}; expected shared or read_only" => {
-            "未知工作模式 {mode}；应为 shared 或 read_only"
-        }
-        "Too many active subagents ({count}); wait for one to finish or cancel it first" => {
-            "活跃子代理过多（{count}）；请等待一个完成或先取消它"
-        }
-        "Unknown subagent model: {model}. Available models: {available}" => {
-            "未知子代理模型：{model}。可用模型：{available}"
-        }
         "Unknown subagent model: {model}" => "未知子代理模型：{model}",
-        "Subagent model {model} (scale {scale}) is more capable than the lead model (scale {lead}); choose a smaller or equal model" => {
-            "子代理模型 {model}（规模 {scale}）强于主代理模型（规模 {lead}）；请选择更小或相等的模型"
-        }
         "Subagent model {model} is more capable than the lead model" => {
             "子代理模型 {model} 强于主代理模型"
-        }
-        "Another agent holds the workspace write lease ({agent}); wait for it to finish or use read_only" => {
-            "另一个代理持有工作区写租约（{agent}）；请等待它完成或改用 read_only"
         }
         "Another agent holds the workspace write lease" => "另一个代理持有工作区写租约",
         "Another agent holds the workspace write lease ({agent}); the action was denied." => {
             "另一个代理持有工作区写租约（{agent}）；动作已被拒绝。"
         }
-        "Failed to record the subagent: {error}" => "记录子代理失败：{error}",
-        "Failed to save the subagent brief: {error}" => "保存子代理简报失败：{error}",
-        "Failed to start the subagent: {error}" => "启动子代理失败：{error}",
-        "The agent_ids argument must contain at least one agent id" => {
-            "agent_ids 参数至少需要包含一个代理 id"
-        }
-        "Unknown message mode {mode}; expected steer or queue" => {
-            "未知消息模式 {mode}；应为 steer 或 queue"
-        }
-        "The sending agent is not known" => "发送消息的代理不存在",
-        "Unknown agent: {agent}" => "未知代理：{agent}",
-        "An agent cannot send a message to itself" => "代理不能给自己发消息",
         "The process restarted while this agent was active; it was not resumed." => {
             "进程重启时该代理仍在活动；它没有被自动恢复。"
         }
-        "The recipient is not part of this delegation family" => "接收者不属于同一委派家族",
-        "Agent {agent} is not part of this delegation family" => "代理 {agent} 不属于同一委派家族",
-        "Failed to deliver the message: {error}" => "投递消息失败：{error}",
-        "The lead is not running; start a new turn to talk to it" => {
-            "主代理当前没有运行；请开始新的轮次再与它对话"
-        }
-        "The turn is already closed; start a new turn to wake this subagent" => {
-            "当前轮次已关闭；请开始新的轮次唤醒该子代理"
-        }
-        "Failed to wake the subagent: {error}" => "唤醒子代理失败：{error}",
-        "The subagent is not part of this delegation family" => "该子代理不属于同一委派家族",
-        "Unknown agent tool: {tool}" => "未知代理工具：{tool}",
         "Parent run not found: {run_id}" => "父运行不存在：{run_id}",
         "The parent run belongs to another session" => "父运行属于另一个会话",
         "The parent run is no longer active" => "父运行已不再活跃",
@@ -563,18 +447,8 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "A subagent run requires a thread id" => "子代理运行需要线程 id",
         "Unknown subagent: {agent}" => "未知子代理：{agent}",
         "Subagent {agent} is already running" => "子代理 {agent} 已在运行",
-        "The lead tried to finish while subagents were still active; the run stopped to avoid orphaned work." => {
-            "主代理在子代理仍活跃时尝试结束；运行已停止，避免留下无人管理的执行。"
-        }
-        "You still have active subagents: {agents}. Call wait_for_agents to collect their reports, or cancel_agent to stop them, before finishing." => {
-            "你仍有活跃的子代理：{agents}。结束前请调用 wait_for_agents 收集报告，或调用 cancel_agent 停止它们。"
-        }
         "The subagent failed: {error}" => "子代理失败：{error}",
         "The subagent was stopped: {reason}. {stop}" => "子代理已停止：{reason}。{stop}",
-        "Report from subagent {agent} ({status}):\n{report}" => {
-            "来自子代理 {agent} 的报告（{status}）：\n{report}"
-        }
-        "(the subagent produced no text report)" => "（子代理没有产生文本报告）",
         "Agent coordination does not touch the workspace; each subagent action is still policy-checked" => {
             "代理协调不触碰工作区；每个子代理动作仍会经过策略检查"
         }
@@ -601,8 +475,6 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Image data is not valid base64: {error}" => "图片数据不是有效的 base64：{error}",
         "The image provider returned no images" => "生图供应商没有返回图片",
         "Failed to read the selected image: {error}" => "读取所选图片失败：{error}",
-        "The selected image is too large to read" => "所选图片过大，无法读取",
-        "The selected file could not be opened" => "无法打开所选文件",
         "Unsupported image format; use PNG, JPEG, WebP or GIF" => {
             "不支持的图片格式；请使用 PNG、JPEG、WebP 或 GIF"
         }
@@ -615,15 +487,6 @@ fn zh(msgid: &str) -> Option<&'static str> {
             "图片 MIME 不一致：供应商标注 {provider}，字节内容像 {sniffed}"
         }
         "Image generation is not available" => "生图能力不可用",
-        "Only the lead agent can generate images" => "只有主代理可以生成图片",
-        "Image generation is not ready" => "生图尚未就绪",
-        "Image generation limit reached for this turn ({used}+{requested} > {max})" => {
-            "本轮生图数量已达上限（{used}+{requested} > {max}）"
-        }
-        "Reference images are not supported by this image adapter yet" => {
-            "当前生图适配器尚不支持参考图"
-        }
-        "Image generated" => "图片已生成",
         "Image asset not found: {id} ({error})" => "图片资产不存在：{id}（{error}）",
         "Image metadata is unreadable: {error}" => "图片元数据无法读取：{error}",
         "Invalid image asset id: {id}" => "无效的图片资产 id：{id}",
@@ -635,10 +498,6 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "The decision model is disabled" => "决策模型已禁用",
         "The decision model is not configured" => "决策模型尚未配置",
         "Decision state egress is not granted" => "未授予决策状态外发授权",
-        "The decision model API key is not configured" => "决策模型 API Key 尚未配置",
-        "The decision endpoint must start with http:// or https://" => {
-            "决策端点必须以 http:// 或 https:// 开头"
-        }
         "Decision thresholds must be between 0 and 1" => "决策阈值必须在 0 到 1 之间",
         "Decision probability is outside 0..1: {value}" => "决策概率超出 0..1：{value}",
         "The decision response is missing a noul probability" => "决策响应缺少 noul 概率",
@@ -952,12 +811,12 @@ mod tests {
 
     #[test]
     fn core_messages_have_translations() {
+        // Model-facing tool text is intentionally absent: tool descriptions,
+        // results and errors stay plain English at their call sites.
         for msgid in [
             "New session",
-            "Command is empty",
             "Access outside the workspace is denied",
             "Message is empty",
-            "… (truncated)",
             "The node is read-only",
             "Another phi-agent process is using this data directory",
             "Failed to record the step start: {error}",
@@ -965,9 +824,6 @@ mod tests {
             "The candidate looks like a secret; sensitive values are not stored as memories",
             "memory forget requires --id, --scope, --project, --run or --all",
             "Unknown thinking effort {effort}; expected off, low, medium, high, xhigh or max",
-            "Tool arguments are not valid JSON",
-            "Tool {tool} was not executed: the model sent arguments that are not valid JSON. Parser error: {error}. Raw arguments (truncated): {raw}. Re-issue the tool call with valid JSON arguments.",
-            "The previous response was cut off by the output token limit. Continue exactly where you stopped, without repeating what you already wrote.",
             "The model response was truncated by the output token limit ({max_output_tokens} tokens) three times; the run stopped to avoid an endless loop.",
             "The model repeatedly sent tool arguments that were not valid JSON; the run stopped without executing them.",
             "The connection link is invalid or expired",

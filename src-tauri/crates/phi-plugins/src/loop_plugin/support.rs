@@ -1,4 +1,7 @@
-use phi_domain::agent::AgentStatus;
+use serde_json::Value;
+
+use phi_contracts::ports::{ToolCapability, ToolDefinition};
+use phi_domain::agent::{AgentRole, AgentStatus, WorkMode};
 use phi_domain::events::DomainEvent;
 use phi_domain::view::RunState;
 
@@ -53,4 +56,64 @@ pub(super) fn env_f64(key: &str, default: f64) -> f64 {
         .and_then(|value| value.parse::<f64>().ok())
         .filter(|value| value.is_finite() && *value >= 0.0)
         .unwrap_or(default)
+}
+
+/// Whether the image generator is ready in this run.
+pub(super) fn image_ready(ctx: &RunContext) -> bool {
+    ctx.services
+        .image()
+        .map(|image| image.status().ready)
+        .unwrap_or(false)
+}
+
+/// Whether a tool may be exposed in this run. Shared by the initial catalog
+/// and by ToolSearch activation so a deferred match cannot bypass the role,
+/// work-mode or image-readiness filters.
+pub(super) fn tool_allowed(ctx: &RunContext, image_ready: bool, tool: &ToolDefinition) -> bool {
+    if ctx.role == AgentRole::Subagent
+        && tool.capabilities.iter().any(|capability| {
+            matches!(
+                capability,
+                ToolCapability::AgentControl | ToolCapability::ExternalEgress
+            )
+        })
+    {
+        return false;
+    }
+    if ctx.work_mode == WorkMode::ReadOnly
+        && tool.capabilities.iter().any(|capability| {
+            matches!(
+                capability,
+                ToolCapability::WorkspaceWrite
+                    | ToolCapability::Shell
+                    | ToolCapability::ShellManage
+            )
+        })
+    {
+        return false;
+    }
+    if !image_ready && tool.capabilities.contains(&ToolCapability::ImageGeneration) {
+        return false;
+    }
+    true
+}
+
+/// Resolve a `ToolSearch` query to the definitions that are both matched and
+/// allowed in this run. Activation and result rendering share this function so
+/// the model is never told a tool is callable when it was not activated.
+pub(super) fn resolve_tool_search(ctx: &RunContext, input: &Value) -> Vec<ToolDefinition> {
+    let query = input
+        .get("query")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let max_results = input
+        .get("max_results")
+        .and_then(Value::as_u64)
+        .unwrap_or(crate::tools::search::default_max_results() as u64)
+        as usize;
+    let definitions = ctx.services.tool_definitions();
+    crate::tools::search::matches(&definitions, query, max_results)
+        .into_iter()
+        .filter(|definition| tool_allowed(ctx, image_ready(ctx), definition))
+        .collect()
 }

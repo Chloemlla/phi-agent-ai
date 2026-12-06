@@ -14,6 +14,7 @@ use phi_domain::message::{ChatMessage, ContentBlock, Role};
 use phi_domain::view::{PendingApprovalView, RunState, RunView, SessionSummary, SessionView};
 
 use super::provider::ModelSpec;
+use crate::auxiliary::ImagePort;
 
 // ─────────────────────────── tools ───────────────────────────
 
@@ -34,6 +35,10 @@ pub enum ToolCapability {
     WorkspaceRead,
     WorkspaceWrite,
     Shell,
+    /// Read output from / stop a background shell started by `Bash`.
+    ShellManage,
+    /// Discover and load deferred tools.
+    ToolDiscovery,
     MemoryRead,
     MemoryWrite,
     AgentControl,
@@ -52,6 +57,11 @@ pub struct ToolDefinition {
     pub side_effect: SideEffect,
     #[serde(default)]
     pub capabilities: Vec<ToolCapability>,
+    /// Deferred tools are not sent to the model by default. `ToolSearch`
+    /// matches them and the loop adds the matches to later requests, keeping
+    /// rarely used schemas out of the context until they are needed.
+    #[serde(default)]
+    pub deferred: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -61,7 +71,7 @@ pub struct ToolCall {
     pub input: Value,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct ToolContext {
     pub workspace: PathBuf,
     pub session_id: String,
@@ -74,12 +84,40 @@ pub struct ToolContext {
     pub parent_run_id: Option<String>,
     pub work_mode: WorkMode,
     pub lead_scale: u8,
+    /// Optional image asset store. Tools that return image content (for
+    /// example `Read`) store the bytes here and attach an asset reference so
+    /// the model request can resolve it later.
+    pub image: Option<Arc<dyn ImagePort>>,
+}
+
+impl std::fmt::Debug for ToolContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToolContext")
+            .field("workspace", &self.workspace)
+            .field("session_id", &self.session_id)
+            .field("turn_id", &self.turn_id)
+            .field("run_id", &self.run_id)
+            .field("agent_id", &self.agent_id)
+            .field("root_agent_id", &self.root_agent_id)
+            .field("thread_id", &self.thread_id)
+            .field("role", &self.role)
+            .field("parent_run_id", &self.parent_run_id)
+            .field("work_mode", &self.work_mode)
+            .field("lead_scale", &self.lead_scale)
+            .field("image", &if self.image.is_some() { "Some" } else { "None" })
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ToolOutput {
     pub content: String,
     pub is_error: bool,
+    /// Extra content blocks appended right after the tool_result block in the
+    /// same user message. Currently only `ContentBlock::Image` blocks are
+    /// honored by the run loop.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ContentBlock>,
 }
 
 #[async_trait]
@@ -377,6 +415,16 @@ pub struct ExecOutput {
     pub stderr_truncated: bool,
 }
 
+/// Output of a background shell started by `Bash` with `run_in_background`.
+#[derive(Clone, Debug)]
+pub struct BackgroundOutput {
+    pub running: bool,
+    pub exit_code: Option<i32>,
+    /// Output produced since the previous `BashOutput` call.
+    pub stdout: String,
+    pub stderr: String,
+}
+
 #[async_trait]
 pub trait SandboxPort: Send + Sync {
     /// Resolve a workspace-relative path and reject escapes.
@@ -388,6 +436,30 @@ pub trait SandboxPort: Send + Sync {
         timeout: Duration,
         cancel: CancellationToken,
     ) -> Result<ExecOutput, String>;
+    /// Start a command and return a shell id without waiting for it. `owner`
+    /// is the session id; other sessions must not see or control this shell.
+    async fn spawn_background(
+        &self,
+        _workspace: &Path,
+        _command: &str,
+        _owner: &str,
+    ) -> Result<String, String> {
+        Err("Background execution is not supported by this sandbox".to_string())
+    }
+    /// New output since the previous call, plus whether the shell is running.
+    /// Returns the same unknown-shell error when `owner` does not own it.
+    async fn background_output(
+        &self,
+        _shell_id: &str,
+        _owner: &str,
+    ) -> Result<BackgroundOutput, String> {
+        Err("Background execution is not supported by this sandbox".to_string())
+    }
+    /// Terminate a background shell. Returns false when the id is unknown or
+    /// belongs to another `owner` session.
+    async fn kill_background(&self, _shell_id: &str, _owner: &str) -> Result<bool, String> {
+        Err("Background execution is not supported by this sandbox".to_string())
+    }
 }
 
 // ─────────────────────────── session ───────────────────────────
@@ -472,13 +544,15 @@ pub struct AssembledContext {
 }
 
 pub trait ContextPort: Send + Sync {
-    /// Assemble the model context. `max_history_chars` bounds the conversation
-    /// history; the first user task message is always retained.
+    /// Assemble the model context. `max_history_units` bounds the conversation
+    /// history in estimated tokens (ASCII is roughly four characters per token,
+    /// CJK roughly one character per token); the first user task message is
+    /// always retained.
     fn assemble(
         &self,
         history: Vec<ChatMessage>,
         workspace: &Path,
-        max_history_chars: usize,
+        max_history_units: usize,
     ) -> AssembledContext;
 }
 

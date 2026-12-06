@@ -271,7 +271,7 @@ const messages: MessageView[] = [
       {
         type: "tool_use",
         id: "tu2",
-        name: "artifact_publish",
+        name: "ArtifactPublish",
         input: { path: "reports/settings-audit.md", title: "Settings audit" },
       },
     ],

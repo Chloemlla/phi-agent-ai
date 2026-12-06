@@ -95,11 +95,11 @@ function rowsForBlock(
       });
       break;
     case "tool_use":
-      if (block.name === ARTIFACT_TOOL_ID) {
+      if (block.name === ARTIFACT_TOOL_ID || block.name === "artifact_publish") {
         rows.push({ key, kind: "artifact", toolUseId: block.id, input: block.input });
       } else {
         rows.push({ key, kind: "tool", toolUseId: block.id, name: block.name, input: block.input });
-        if (block.name === "image_generate")
+        if (block.name === "ImageGenerate" || block.name === "image_generate")
           rows.push({ key: "generated:" + block.id, kind: "generated", toolUseId: block.id });
       }
       break;

@@ -1,5 +1,5 @@
 // Presentation helpers for artifact cards. The card model is the JSON tool
-// result of `artifact_publish`; this module only parses and labels it. It is
+// result of `ArtifactPublish`; this module only parses and labels it. It is
 // not a safety check: the node has already resolved and classified the file.
 
 import { t } from "../i18n";
@@ -10,7 +10,7 @@ export type ToolResultInfo = {
   isError: boolean;
 };
 
-export const ARTIFACT_TOOL_ID = "artifact_publish";
+export const ARTIFACT_TOOL_ID = "ArtifactPublish";
 
 export type ArtifactResultState =
   | { status: "pending" }

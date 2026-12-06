@@ -173,13 +173,16 @@ fn is_escape(character: char, quote: Option<char>) -> bool {
 
 fn classify_shell(command: &str) -> ShellClass {
     let normalized = strip_safe_redirections(command);
+    // The shell expands variables, ANSI-C quoting and brace lists after this
+    // check runs, so `$`, `{` and `}` can synthesize an absolute path or leak
+    // environment variables. Anything containing them must force approval.
     if normalized.trim().is_empty()
-        || normalized.contains('`')
-        || normalized.contains("$(")
-        || normalized.contains("${")
-        || normalized
-            .chars()
-            .any(|character| matches!(character, '<' | '>' | '^' | '%' | '!'))
+        || normalized.chars().any(|character| {
+            matches!(
+                character,
+                '`' | '$' | '{' | '}' | '<' | '>' | '^' | '%' | '!'
+            )
+        })
         || has_single_ampersand(&normalized)
         || raw_command_escapes_workspace(&normalized)
     {
@@ -699,6 +702,16 @@ impl PolicyPort for DefaultPolicyPlugin {
                 Err(reason) => deny(reason),
             };
         }
+        if has(ToolCapability::ShellManage) {
+            return allow(i18n::t(
+                "Managing a background shell started by Bash does not touch the workspace",
+            ));
+        }
+        if has(ToolCapability::ToolDiscovery) {
+            return allow(i18n::t(
+                "Searching the tool catalog only returns tool schemas",
+            ));
+        }
         if has(ToolCapability::MemoryWrite) {
             return allow(i18n::t(
                 "Memory writes pass the admission barrier and can be forgotten later",
@@ -755,13 +768,14 @@ mod tests {
             "Read" | "Glob" | "Grep" | "fs_list" | "fs_read" => vec![ToolCapability::WorkspaceRead],
             "Write" | "Edit" | "fs_write" => vec![ToolCapability::WorkspaceWrite],
             "Bash" | "shell_exec" => vec![ToolCapability::Shell],
-            "memory_search" => vec![ToolCapability::MemoryRead],
-            "memory_write" => vec![ToolCapability::MemoryWrite],
-            "Agent" | "wait_for_agents" | "SendMessage" | "TaskStop" | "delegate"
-            | "send_message" | "cancel_agent" => {
+            "BashOutput" | "KillShell" => vec![ToolCapability::ShellManage],
+            "ToolSearch" => vec![ToolCapability::ToolDiscovery],
+            "MemorySearch" => vec![ToolCapability::MemoryRead],
+            "MemoryWrite" => vec![ToolCapability::MemoryWrite],
+            "Agent" | "SendMessage" | "TaskStop" | "delegate" | "send_message" | "cancel_agent" => {
                 vec![ToolCapability::AgentControl]
             }
-            "image_generate" => vec![
+            "ImageGenerate" => vec![
                 ToolCapability::ExternalEgress,
                 ToolCapability::ImageGeneration,
             ],
@@ -818,6 +832,16 @@ mod tests {
     }
 
     #[test]
+    fn tool_search_and_background_management_are_allowed() {
+        let d = policy().evaluate(&input("ToolSearch", json!({"query": "memory"})));
+        assert_eq!(d.effect, PolicyEffect::Allow);
+        let d = policy().evaluate(&input("BashOutput", json!({"bash_id": "bash_1"})));
+        assert_eq!(d.effect, PolicyEffect::Allow);
+        let d = policy().evaluate(&input("KillShell", json!({"shell_id": "bash_1"})));
+        assert_eq!(d.effect, PolicyEffect::Allow);
+    }
+
+    #[test]
     fn read_only_shell_is_allowed() {
         for command in [
             "echo hi",
@@ -869,6 +893,20 @@ mod tests {
             "sort --output=/tmp/out file",
             "sort -o/tmp/out file",
             "cat --file=/etc/passwd",
+        ] {
+            let d = policy().evaluate(&input("Bash", json!({"command": command})));
+            assert_eq!(d.effect, PolicyEffect::Ask, "command: {command}");
+        }
+    }
+
+    #[test]
+    fn shell_expansion_asks() {
+        for command in [
+            "cat $HOME/.ssh/id_rsa",
+            "echo $OPENAI_API_KEY",
+            r"cat $'\x2fetc\x2fpasswd'",
+            "cat {/,}etc/passwd",
+            "rg TOKEN $HOME",
         ] {
             let d = policy().evaluate(&input("Bash", json!({"command": command})));
             assert_eq!(d.effect, PolicyEffect::Ask, "command: {command}");

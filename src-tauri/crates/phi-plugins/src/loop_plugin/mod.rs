@@ -361,7 +361,8 @@ struct RunContext {
     lead_scale: u8,
     cancel: CancellationToken,
     status: Arc<Mutex<RunStatus>>,
-    /// Image bytes resolved from the asset store on first use. The map is
-    /// immutable for the run and shared with each model request.
+    /// Image bytes resolved from the asset store on first use. Shared with
+    /// each model request; invalidated when a tool attaches a new asset
+    /// mid-run (for example `Read` returning an image).
     image_bytes: Mutex<Option<Arc<HashMap<String, Vec<u8>>>>>,
 }

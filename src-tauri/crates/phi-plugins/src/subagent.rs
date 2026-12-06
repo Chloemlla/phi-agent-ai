@@ -30,7 +30,6 @@ use crate::tools::tool_definition::tool;
 
 const MAX_ACTIVE_SUBAGENTS: usize = 4;
 const DEFAULT_WAIT_SECS: u64 = 180;
-const MAX_WAIT_SECS: u64 = 600;
 
 pub struct SubagentToolsPlugin {
     services: Arc<Services>,
@@ -58,6 +57,7 @@ impl SubagentToolsPlugin {
         Ok(ToolOutput {
             content: message,
             is_error: true,
+            images: Vec::new(),
         })
     }
 
@@ -311,66 +311,8 @@ impl SubagentToolsPlugin {
             })
             .to_string(),
             is_error: false,
+            images: Vec::new(),
         })
-    }
-
-    async fn wait_for_agents(
-        &self,
-        call: &ToolCall,
-        ctx: &ToolContext,
-        cancel: CancellationToken,
-    ) -> Result<ToolOutput, String> {
-        if ctx.role != AgentRole::Lead {
-            return Self::bad("Only the lead agent can wait for subagents".to_string());
-        }
-        let ids: Vec<String> = call
-            .input
-            .get("agent_ids")
-            .and_then(Value::as_array)
-            .map(|values| {
-                values
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty())
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default();
-        if ids.is_empty() {
-            return Self::bad(
-                "The agent_ids argument must contain at least one agent id".to_string(),
-            );
-        }
-        let Some(session) = self.services.session() else {
-            return Self::bad("Session store is not available".to_string());
-        };
-        for id in &ids {
-            match session.agent(id) {
-                Some(agent)
-                    if agent.session_id == ctx.session_id
-                        && agent.root_agent_id == ctx.root_agent_id => {}
-                Some(_) => {
-                    return Self::bad(format!("Agent {id} is not part of this delegation family"));
-                }
-                None => {
-                    return Self::bad(format!("Unknown agent: {id}"));
-                }
-            }
-        }
-        let mode_all = call
-            .input
-            .get("mode")
-            .and_then(Value::as_str)
-            .map(|mode| !mode.eq_ignore_ascii_case("any"))
-            .unwrap_or(true);
-        let timeout_secs = call
-            .input
-            .get("timeout_secs")
-            .and_then(Value::as_u64)
-            .unwrap_or(DEFAULT_WAIT_SECS)
-            .clamp(1, MAX_WAIT_SECS);
-        self.wait_for(&ids, mode_all, timeout_secs, cancel).await
     }
 
     async fn wait_for(
@@ -403,6 +345,7 @@ impl SubagentToolsPlugin {
                     content: json!({ "timedOut": false, "agents": agent_statuses(ids, &views) })
                         .to_string(),
                     is_error: false,
+                    images: Vec::new(),
                 });
             }
             if Instant::now() >= deadline {
@@ -410,6 +353,7 @@ impl SubagentToolsPlugin {
                     content: json!({ "timedOut": true, "agents": agent_statuses(ids, &views) })
                         .to_string(),
                     is_error: false,
+                    images: Vec::new(),
                 });
             }
             tokio::select! {
@@ -473,6 +417,7 @@ impl SubagentToolsPlugin {
                 })
                 .to_string(),
                 is_error: false,
+                images: Vec::new(),
             });
         }
         if recipient.role == AgentRole::Lead {
@@ -515,6 +460,7 @@ impl SubagentToolsPlugin {
                 })
                 .to_string(),
                 is_error: false,
+                images: Vec::new(),
             }),
             Err(error) => Self::bad(format!("Failed to wake the subagent: {error}")),
         }
@@ -574,6 +520,7 @@ impl SubagentToolsPlugin {
         Ok(ToolOutput {
             content: json!({ "agentId": agent.id, "cancelled": true }).to_string(),
             is_error: false,
+            images: Vec::new(),
         })
     }
 }
@@ -601,28 +548,16 @@ impl ToolPort for SubagentToolsPlugin {
         vec![
             tool(
                 "Agent",
-                "Launch a subagent for a separable piece of work. The subagent runs in its own message thread; you receive a report, not its full trajectory. Choose a model whose scale is no larger than yours. Subagents cannot delegate further. Use wait=true to block for the first report, or wait_for_agents to collect several.",
+                "Launch a subagent for a separable piece of work. The subagent runs in its own message thread; you receive a report, not its full trajectory. Choose a model whose scale is no larger than yours. Subagents cannot delegate further. Use wait=true to block until the subagent reaches a terminal state and returns its status and report id; the report text is delivered as a separate message. Without wait, stopping while subagents are active keeps the run waiting for their reports instead of finishing. Delegations default to work_mode=\"read_only\" (write and shell tools hidden); pass work_mode=\"shared\" for tasks that must modify the workspace.",
                 json!({
                     "description": { "type": "string", "description": "A short (3-5 word) description of the task" },
                     "prompt": { "type": "string", "description": "The task for the subagent: objective, constraints, acceptance criteria and any context it needs" },
                     "model": { "type": "string", "description": "Model id from the available roster" },
                     "thinking": { "type": "string", "enum": ["off", "low", "medium", "high", "xhigh", "max"] },
                     "work_mode": { "type": "string", "enum": ["read_only", "shared"], "description": "read_only (default) hides write tools; shared takes the workspace write lease" },
-                    "wait": { "type": "boolean", "description": "Block until the subagent's first report" }
+                    "wait": { "type": "boolean", "description": "Block until the subagent finishes and return its status; the report arrives as a separate message" }
                 }),
                 vec!["description", "prompt", "model"],
-                SideEffect::None,
-                vec![ToolCapability::AgentControl],
-            ),
-            tool(
-                "wait_for_agents",
-                "Wait for subagent reports or status changes. Returns the current status of each agent and whether the wait timed out. Reports are delivered to your thread as messages.",
-                json!({
-                    "agent_ids": { "type": "array", "items": { "type": "string" } },
-                    "mode": { "type": "string", "enum": ["all", "any"], "description": "all (default) or any" },
-                    "timeout_secs": { "type": "integer", "description": "Default 180, max 600" }
-                }),
-                vec!["agent_ids"],
                 SideEffect::None,
                 vec![ToolCapability::AgentControl],
             ),
@@ -659,7 +594,6 @@ impl ToolPort for SubagentToolsPlugin {
     ) -> Result<ToolOutput, String> {
         match call.tool_id.as_str() {
             "Agent" => self.delegate(call, ctx, cancel).await,
-            "wait_for_agents" => self.wait_for_agents(call, ctx, cancel).await,
             "SendMessage" => self.send_message(call, ctx),
             "TaskStop" => self.cancel_agent(call, ctx),
             other => Self::bad(format!("Unknown agent tool: {other}")),

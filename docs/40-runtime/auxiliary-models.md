@@ -170,7 +170,7 @@ phi-headless image configure --provider-id <provider-id> --model gpt-image-2.6 -
 
 ## 6. 生图：绑定模型网关，用户选模型，Agent 主动调用
 
-生图不是文本辅助角色，也不进 `auxiliary.json`。它有独立的配置、端口和资产库；配置只保存**生图网关的供应商绑定**与**用户选择的模型**，端点和凭据由生图网关中的供应商档案提供；Agent 不能选择或切换模型，只在需要时主动调用 `image_generate` 工具。生图网关有自己的供应商存储 `<data-dir>/image-providers.json` 和当前供应商，与主网关的 `providers.json` 完全隔离。
+生图不是文本辅助角色，也不进 `auxiliary.json`。它有独立的配置、端口和资产库；配置只保存**生图网关的供应商绑定**与**用户选择的模型**，端点和凭据由生图网关中的供应商档案提供；Agent 不能选择或切换模型，只在需要时主动调用 `ImageGenerate` 工具。生图网关有自己的供应商存储 `<data-dir>/image-providers.json` 和当前供应商，与主网关的 `providers.json` 完全隔离。
 
 ### 6.1 配置 `<data-dir>/image.json`
 
@@ -184,9 +184,9 @@ phi-headless image configure --provider-id <provider-id> --model gpt-image-2.6 -
 | `egressGranted` | 图片提示词外发授权（必须显式授予） |
 
 - 端点、凭据与自定义头来自**生图网关**的供应商档案（`image-providers.json`），不从主网关的 `providers.json` 读取；图片供应商只在生图网关内管理，同一供应商不会跨网关共享。
-- 设置页有四个模型面：**Model providers**（主网关）、**Image gateway**（生图网关供应商）、**Image generation**（生图绑定）与 **Decision gateway** / **Decision model**；另外 **Auxiliary models** 绑定主网关。生图页先从生图网关选供应商，再从该供应商的模型列表中把某个模型设为该面使用的模型（星标图标按钮），或直接填写模型 id；未配置、未启用或缺少外发授权时：**不暴露** `image_generate` 工具，或调用时明确报错 `image generation is not configured`；不回退到聊天模型。
+- 设置页有四个模型面：**Model providers**（主网关）、**Image gateway**（生图网关供应商）、**Image generation**（生图绑定）与 **Decision gateway** / **Decision model**；另外 **Auxiliary models** 绑定主网关。生图页先从生图网关选供应商，再从该供应商的模型列表中把某个模型设为该面使用的模型（星标图标按钮），或直接填写模型 id；未配置、未启用或缺少外发授权时：**不暴露** `ImageGenerate` 工具，或调用时明确报错 `image generation is not configured`；不回退到聊天模型。
 - 线协议按生图网关供应商的 base URL 判定：Google Generative Language 主机使用原生 Gemini API `:generateContent`（自动去掉 `/v1beta/openai` 兼容基址），其余使用 OpenAI Images。端点由 base 派生：后接 `/images/generations`；若 base 已以该路径结尾则直接使用。
-- Agent 的 `image_generate` 参数里**没有 `model`**；运行时注入配置中的模型。Agent 可以决定“何时生成、提示词是什么”，不能决定“用哪个模型”。
+- Agent 的 `ImageGenerate` 参数里**没有 `model`**；运行时注入配置中的模型。Agent 可以决定“何时生成、提示词是什么”，不能决定“用哪个模型”。
 
 ### 6.2 模型能力与目录
 
@@ -239,7 +239,7 @@ pub struct ImageResponse {
 
 ### 6.4 工具
 
-- `image_generate { prompt, size?, count?, reference_assets? }`，只在生图配置完整且外发授权存在时暴露。
+- `ImageGenerate { prompt, size?, count?, reference_assets? }`，只在生图配置完整且外发授权存在时暴露。
 - 默认只给 Lead；是否给 Sidekick 由配置决定。该工具**不是后台任务**，不会自动生成。
 - 参数限制：count 1–4，prompt ≤ 4,000 字符，size 受模型能力白名单约束；参考图只能是用户提供的本地资产，不允许任意 URL。
 - 每个 Turn 默认最多 4 张（可配置）；超限明确报错，不静默截断。

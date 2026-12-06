@@ -240,7 +240,7 @@ fn parse_raw_arguments(raw: &str) -> (Value, Option<String>) {
     let error = serde_json::from_str::<Value>(trimmed)
         .err()
         .map(|error| error.to_string())
-        .unwrap_or_else(|| i18n::t("Tool arguments are not valid JSON"));
+        .unwrap_or_else(|| "Tool arguments are not valid JSON".to_string());
     // Models sometimes wrap JSON in markdown fences or prose. Recover the
     // outermost balanced object or array before giving up.
     let mut candidates: Vec<&str> = Vec::new();

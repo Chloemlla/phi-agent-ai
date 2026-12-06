@@ -39,7 +39,7 @@ impl ContextPort for DefaultContextPlugin {
         &self,
         history: Vec<ChatMessage>,
         workspace: &Path,
-        max_history_chars: usize,
+        max_history_units: usize,
     ) -> AssembledContext {
         let mut system = String::new();
         system.push_str(
@@ -55,7 +55,7 @@ impl ContextPort for DefaultContextPlugin {
              - Read, Write, Edit, Glob, Grep and read-only or project verification Bash commands run automatically inside the workspace. Other Bash commands, including any command that references a path outside the workspace, require human approval, so state why you need them.\n\
              - Prefer Edit for targeted changes to existing files; use Write only to create a file or rewrite it entirely. Preserve existing project conventions.\n\
              - After modifying code, run a relevant verification command (test/build/lint) and report the actual result.\n\
-             - When a deliverable file should reach the user (a report, document, page, table), write it inside the workspace and publish it with artifact_publish so it appears in the conversation; summarize it in one sentence instead of pasting its content.\n\
+             - When a deliverable file should reach the user (a report, document, page, table), write it inside the workspace and publish it with ArtifactPublish so it appears in the conversation; summarize it in one sentence instead of pasting its content.\n\
              - Do not attempt to access paths outside the workspace; file tool calls are denied, and Bash commands that reference outside paths are never auto-approved.\n\
              - When the task is complete, reply with a concise summary of changes and verification results.\n\n",
         );
@@ -75,30 +75,52 @@ impl ContextPort for DefaultContextPlugin {
             }
         }
 
-        let messages = trim_history(history, max_history_chars);
+        let messages = trim_history(history, max_history_units);
         AssembledContext { system, messages }
     }
 }
 
-fn message_chars(message: &ChatMessage) -> usize {
-    message
+/// Estimate the token cost of a string. ASCII text averages roughly four
+/// characters per token, while CJK text averages roughly one character per
+/// token. Weighing non-ASCII characters ×4 and dividing by four keeps both
+/// cases close to the provider tokenizer, instead of assuming one character
+/// per token everywhere.
+fn text_cost(text: &str) -> usize {
+    text.chars()
+        .map(|ch| if ch.is_ascii() { 1 } else { 4 })
+        .sum::<usize>()
+        .div_ceil(4)
+}
+
+/// Estimated token cost of a message: the weighted text of every block plus a
+/// small per-message overhead for role markers and structural framing. Images
+/// count as a flat estimate because their encoded size is unknown here.
+fn message_cost(message: &ChatMessage) -> usize {
+    let content = message
         .blocks
         .iter()
         .map(|block| match block {
-            ContentBlock::Text { text } => text.chars().count(),
+            ContentBlock::Text { text } => text_cost(text),
             ContentBlock::Thinking {
                 thinking,
                 signature,
-            } => thinking.chars().count() + signature.chars().count(),
-            ContentBlock::RedactedThinking { data } => data.chars().count(),
+            } => text_cost(thinking) + text_cost(signature),
+            ContentBlock::RedactedThinking { data } => text_cost(data),
             ContentBlock::ToolUse { name, input, .. } => {
-                name.chars().count() + input.to_string().chars().count()
+                text_cost(name) + text_cost(&input.to_string())
             }
-            ContentBlock::ToolResult { content, .. } => content.chars().count(),
-            ContentBlock::Image { .. } => 0,
+            ContentBlock::ToolResult { content, .. } => text_cost(content),
+            ContentBlock::Image { .. } => 1_500,
         })
-        .sum::<usize>()
-        + 32
+        .sum::<usize>();
+    (content + 8).max(1)
+}
+
+/// Estimated token cost of a message list, in the same units as the history
+/// budget. The compaction trigger consumes this so it compares like with like
+/// against a budget that is no longer counted in raw characters.
+pub(crate) fn messages_cost(messages: &[ChatMessage]) -> usize {
+    messages.iter().map(message_cost).sum()
 }
 
 fn is_user_task(message: &ChatMessage) -> bool {
@@ -109,14 +131,14 @@ fn is_user_task(message: &ChatMessage) -> bool {
             .any(|block| matches!(block, ContentBlock::Text { text } if !text.trim().is_empty()))
 }
 
-fn trim_history(history: Vec<ChatMessage>, max_chars: usize) -> Vec<ChatMessage> {
+fn trim_history(history: Vec<ChatMessage>, max_history_units: usize) -> Vec<ChatMessage> {
     // The first user text message is the task. It is always retained: trimming
     // the oldest messages first would otherwise drop the only description of
     // what the agent is supposed to do in a long run.
     let task_index = history.iter().position(is_user_task);
     let task = task_index.map(|index| history[index].clone());
-    let task_size = task.as_ref().map(message_chars).unwrap_or(0);
-    let budget = max_chars.saturating_sub(task_size);
+    let task_size = task.as_ref().map(message_cost).unwrap_or(0);
+    let budget = max_history_units.saturating_sub(task_size);
 
     let mut kept: Vec<ChatMessage> = Vec::new();
     let mut total = 0usize;
@@ -124,7 +146,7 @@ fn trim_history(history: Vec<ChatMessage>, max_chars: usize) -> Vec<ChatMessage>
         if Some(index) == task_index {
             continue;
         }
-        let size = message_chars(&message);
+        let size = message_cost(&message);
         if total + size > budget && !kept.is_empty() {
             break;
         }
@@ -198,10 +220,26 @@ mod tests {
             ContentBlock::Text { text } => assert_eq!(text, "fix the failing test"),
             other => panic!("first message must be the task, got {other:?}"),
         }
-        let total: usize = trimmed.iter().map(message_chars).sum();
+        let total: usize = trimmed.iter().map(message_cost).sum();
         assert!(
             total <= 2_000,
-            "trimmed history should fit the budget, got {total} chars"
+            "trimmed history should fit the budget, got {total} units"
         );
+    }
+
+    #[test]
+    fn message_cost_weights_cjk_and_images() {
+        // 400 ASCII characters are ~100 tokens; the same count of CJK
+        // characters is ~400 tokens. A flat image cost dominates text.
+        let ascii = ChatMessage::user_text("x".repeat(400));
+        let cjk = ChatMessage::user_text("字".repeat(400));
+        assert_eq!(message_cost(&ascii), 108);
+        assert_eq!(message_cost(&cjk), 408);
+
+        let image = ChatMessage {
+            role: Role::User,
+            blocks: vec![ContentBlock::image("asset-1", "image/png")],
+        };
+        assert_eq!(message_cost(&image), 1_508);
     }
 }

@@ -1,5 +1,5 @@
 // Compact artifact attachment card in the chat transcript. Built from the
-// tool result of `artifact_publish`: text, Markdown and HTML artifacts open
+// tool result of `ArtifactPublish`: text, Markdown and HTML artifacts open
 // in the viewer panel; other file types reveal their folder.
 
 import { Spinner } from "@rya-ui/solid";

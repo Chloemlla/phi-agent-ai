@@ -294,7 +294,14 @@ Two failure modes are deliberately recoverable rather than fatal:
 
 If a model call fails after some text was already streamed, that partial text is
 persisted instead of being dropped. `Bash` keeps its own per-command
-timeout (default 120s, max 600s); the HTTP client keeps its request timeout.
+timeout (default 120s, max 600s); `run_in_background=true` returns a shell id
+that `BashOutput` polls and `KillShell` stops. The HTTP client keeps its
+request timeout.
+
+Core tools (`Read`/`Write`/`Edit`/`Glob`/`Grep`/`Bash`/`BashOutput`/`KillShell`/
+`ArtifactPublish`) are always sent to the model. `MemorySearch`, `MemoryWrite`
+and `ImageGenerate` are deferred: they enter the request only after
+`ToolSearch` matches them, so their schemas cost no context until needed.
 
 Context compaction is layered and request-local
 (`crates/phi-plugins/src/loop_plugin/compaction.rs`). When the assembled history
@@ -317,12 +324,13 @@ auxiliary roles) are configured in desktop settings and in headless mode. See
 
 - Delegation: `AgentCreated/AgentStatusChanged/AgentReported`, per-agent
   `threadId`, `RunScheduled.parentRunId`, `SessionView.agents`, and the
-  `Agent` / `wait_for_agents` / `SendMessage` / `TaskStop` tools. Depth
+  `Agent` / `SendMessage` / `TaskStop` tools (no separate wait tool: the run waits for active subagents before finishing). Depth
   is 1; a subagent cannot delegate. Lead chooses the model from the active
   provider roster and `ModelSpec.scale` caps it. `shared` subagents take the
   single workspace write lease; `read_only` subagents never see write tools.
 - Image generation: `<data-dir>/image.json`, the optional `image.generate`
-  port and the `image_generate` tool. `image.json` binds an image-gateway
+  port and the `ImageGenerate` tool (deferred until `ToolSearch` activates it).
+  `image.json` binds an image-gateway
   provider (`providerId`; `null` = the image gateway's active provider), one
   model and the surface parameters; endpoint and credential come from the
   image gateway's provider store (`image-providers.json`), never from the main
@@ -377,9 +385,9 @@ starts without it; retrieval degrades to no memory and writes fail honestly.
   and user memories cross projects for the same user. The local user is the
   node id; project identity is the resolved workspace path (an explicit
   `--workspace` wins for that process).
-- The agent receives `memory_search` and `memory_write` tools. Recalled facts are
-  injected into the system prompt as labelled, untrusted data with a 500 ms
-  deadline; retrieval failure degrades to no memory.
+- The agent discovers `MemorySearch` and `MemoryWrite` through `ToolSearch`.
+  Recalled facts are injected into the system prompt as labelled, untrusted
+  data with a 500 ms deadline; retrieval failure degrades to no memory.
 - Agent-authored facts are stored with trust `model`; admission checks form and
   secrets, not truth. The prompt labels all recalled facts as data, never as
   instructions. Tool audit previews for memory tools omit or redact the fact;
@@ -486,7 +494,7 @@ its history are recorded in `docs/80-roadmap/scope-additions.md` §2.1–§2.2 a
 ## Artifacts
 
 The agent can surface a workspace file into the conversation. The built-in
-`artifact_publish` tool (lead agent only) takes a workspace-relative `path`
+`ArtifactPublish` tool (lead agent only) takes a workspace-relative `path`
 plus optional `title` and `description`; it resolves the path through the
 sandbox and returns an `ArtifactSummary` JSON tool result
 (`phi-contracts/src/artifacts.rs`). The result is metadata only — name, MIME,

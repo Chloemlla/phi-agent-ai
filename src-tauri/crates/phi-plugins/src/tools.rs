@@ -12,12 +12,11 @@ use phi_contracts::ports::{
     SandboxPort, SideEffect, ToolCall, ToolCapability, ToolContext, ToolDefinition, ToolOutput,
     ToolPort,
 };
-use phi_contracts::util::truncate_chars;
 use phi_domain::agent::AgentRole;
-use phi_i18n as i18n;
 use phi_kernel::lifecycle::{Plugin, PluginContext};
 use phi_kernel::registry::Contribution;
 
+pub(crate) mod background;
 pub(crate) mod backup;
 pub(crate) mod bash;
 pub(crate) mod edit;
@@ -25,6 +24,7 @@ pub(crate) mod glob_files;
 pub(crate) mod grep_files;
 pub(crate) mod pattern;
 pub(crate) mod read;
+pub(crate) mod search;
 pub(crate) mod tool_definition;
 pub(crate) mod walk;
 pub(crate) mod write;
@@ -32,12 +32,34 @@ pub(crate) mod write;
 use crate::artifact;
 use tool_definition::tool;
 
-const MAX_TOOL_OUTPUT_CHARS: usize = 20_000;
+/// Per-tool output cap applied by the pipeline before the output enters the
+/// model context. Read keeps enough of a 2000-line result to be useful; shell
+/// tools keep a large window because their output is not paginated.
+const READ_OUTPUT_CAP: usize = 100_000;
+const SHELL_OUTPUT_CAP: usize = 30_000;
+const DEFAULT_OUTPUT_CAP: usize = 20_000;
+
+pub(crate) fn output_cap(tool_id: &str) -> usize {
+    match tool_id {
+        "Read" => READ_OUTPUT_CAP,
+        "Bash" | "BashOutput" => SHELL_OUTPUT_CAP,
+        _ => DEFAULT_OUTPUT_CAP,
+    }
+}
 
 /// Card metadata is decorative: cut at a character boundary without the
 /// truncation marker that tool-output text uses.
 fn clip_chars(value: &str, max_chars: usize) -> String {
     value.chars().take(max_chars).collect()
+}
+
+/// Wrap plain text produced by a tool that never attaches images.
+fn text_output(content: String) -> ToolOutput {
+    ToolOutput {
+        content,
+        is_error: false,
+        images: Vec::new(),
+    }
 }
 
 pub struct BuiltinToolsPlugin {
@@ -79,8 +101,11 @@ impl ToolPort for BuiltinToolsPlugin {
             glob_files::definition(),
             grep_files::definition(),
             bash::definition(),
+            background::bash_output_definition(),
+            background::kill_shell_definition(),
+            search::definition(),
             tool(
-                "artifact_publish",
+                "ArtifactPublish",
                 "Publish an existing file from the workspace into the conversation so the user can open it. Use it after creating a deliverable with Write (a report, document, page, table or data file), or for a project file the user should see. Text, Markdown and HTML artifacts open in a side panel; other files open in their folder. Mention the artifact in one short sentence instead of pasting its content.",
                 json!({
                     "path": { "type": "string", "description": "File path relative to the workspace root" },
@@ -101,41 +126,74 @@ impl ToolPort for BuiltinToolsPlugin {
         cancel: CancellationToken,
     ) -> Result<ToolOutput, String> {
         let result = match call.tool_id.as_str() {
-            "Read" => read::run(&call.input, &ctx.workspace, self.sandbox.as_ref()),
+            "Read" => read::run(
+                &call.input,
+                &ctx.workspace,
+                self.sandbox.as_ref(),
+                ctx.image.as_deref(),
+                &ctx.session_id,
+            ),
+            "BashOutput" => background::bash_output(
+                self.sandbox.as_ref(),
+                &call.input,
+                &ctx.session_id,
+                &cancel,
+            )
+            .await
+            .map(text_output),
+            "KillShell" => {
+                background::kill_shell(self.sandbox.as_ref(), &call.input, &ctx.session_id)
+                    .await
+                    .map(text_output)
+            }
             "Write" => write::run(
                 &call.input,
                 &ctx.workspace,
                 self.sandbox.as_ref(),
                 &self.backup_dir,
-            ),
+            )
+            .map(text_output),
             "Edit" => edit::run(
                 &call.input,
                 &ctx.workspace,
                 self.sandbox.as_ref(),
                 &self.backup_dir,
-            ),
-            "Glob" => glob_files::run(&call.input, &ctx.workspace, self.sandbox.as_ref(), &cancel),
-            "Grep" => grep_files::run(&call.input, &ctx.workspace, self.sandbox.as_ref(), &cancel),
+            )
+            .map(text_output),
+            "Glob" => glob_files::run(&call.input, &ctx.workspace, self.sandbox.as_ref(), &cancel)
+                .map(text_output),
+            "Grep" => grep_files::run(&call.input, &ctx.workspace, self.sandbox.as_ref(), &cancel)
+                .map(text_output),
             "Bash" => {
-                return bash::run(self.sandbox.as_ref(), &call.input, &ctx.workspace, cancel).await;
+                return bash::run(
+                    self.sandbox.as_ref(),
+                    &call.input,
+                    &ctx.workspace,
+                    &ctx.session_id,
+                    cancel,
+                )
+                .await;
             }
-            "artifact_publish" => self.artifact_publish(call, ctx),
+            "ArtifactPublish" => self.artifact_publish(call, ctx).map(text_output),
+            "ToolSearch" => Err(
+                "ToolSearch must be executed by the run loop that owns the tool catalog"
+                    .to_string(),
+            ),
             other => {
                 return Ok(ToolOutput {
-                    content: i18n::t_args("Unknown tool: {tool}", &[("tool", other.to_string())]),
+                    content: format!("Unknown tool: {other}"),
                     is_error: true,
+                    images: Vec::new(),
                 });
             }
         };
 
         Ok(match result {
-            Ok(content) => ToolOutput {
-                content: truncate_chars(&content, MAX_TOOL_OUTPUT_CHARS),
-                is_error: false,
-            },
+            Ok(output) => output,
             Err(message) => ToolOutput {
                 content: message,
                 is_error: true,
+                images: Vec::new(),
             },
         })
     }
@@ -147,13 +205,13 @@ impl BuiltinToolsPlugin {
         // subagent-published artifact would be invisible to the user. The
         // lead publishes on their behalf after collecting the reports.
         if ctx.role != AgentRole::Lead {
-            return Err(i18n::t("Only the lead agent can publish artifacts"));
+            return Err("Only the lead agent can publish artifacts".to_string());
         }
         let requested = call
             .input
             .get("path")
             .and_then(Value::as_str)
-            .ok_or_else(|| i18n::t("Missing path argument"))?;
+            .ok_or_else(|| "Missing path argument".to_string())?;
         let resolved = artifact::resolve(self.sandbox.as_ref(), &ctx.workspace, requested)?;
         let title = call
             .input
@@ -179,11 +237,7 @@ impl BuiltinToolsPlugin {
             bytes: resolved.bytes,
             description,
         };
-        serde_json::to_string(&summary).map_err(|error| {
-            i18n::t_args(
-                "Failed to encode artifact metadata: {error}",
-                &[("error", error.to_string())],
-            )
-        })
+        serde_json::to_string(&summary)
+            .map_err(|error| format!("Failed to encode artifact metadata: {error}"))
     }
 }

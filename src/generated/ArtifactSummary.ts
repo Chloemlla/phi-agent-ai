@@ -2,7 +2,7 @@
 import type { ArtifactKind } from "./ArtifactKind";
 
 /**
- * Tool result payload for `artifact_publish` and the card model in the
+ * Tool result payload for `ArtifactPublish` and the card model in the
  * transcript. `path` is workspace-relative.
  */
 export type ArtifactSummary = { title: string, path: string, name: string, mime: string, kind: ArtifactKind, bytes: number, description?: string | null, };

@@ -61,7 +61,7 @@ Requested ──policy──▶ Denied（终态，可审计）
 
 ### 1.4 结果处理
 
-- **截断**：超长结果按策略截断或摘要（避免塞爆上下文）。
+- **截断**：超长结果按工具分配上限截断（Read 100k 字符、Bash/BashOutput 30k、其余 20k；Bash 的 stdout 与 stderr 各有预算，尾部错误不会被长 stdout 挤掉）；完整输出先写入 Blob，再对进入上下文的部分截断或摘要。
 - **大对象外置**：图片/大文件/日志走 Blob，上下文里只放**引用 + 摘要**（`ContentRef`）。
 - **结构化优先**：能用结构化输出就别回大段文本（省 token、好渲染）。
 - **回灌**：结果作为 Observation 进入下一步上下文（`agent-loop.md` §6）。
@@ -72,21 +72,25 @@ Requested ──policy──▶ Denied（终态，可审计）
 
 | 工具 | 参数（必填加粗） | 副作用 / 能力 | 说明 |
 |---|---|---|---|
-| `Read` | **`file_path`**, `offset`, `limit` | none / WorkspaceRead | 带行号的文本读取；默认 2000 行，单行截断 2000 字符；二进制与 >1.5 MB 拒绝 |
+| `Read` | **`file_path`**, `offset`, `limit`, `pages` | none / WorkspaceRead | 带行号的文本读取（默认 2000 行，单行截断 2000 字符，>2 MB 拒绝）；图片（PNG/JPEG/WebP/GIF）作为附件返回给模型；PDF 提取文本（仅文本型 PDF，≤20 页/次，`pages` 选择页码，>16 MB 拒绝） |
 | `Write` | **`file_path`**, **`content`** | reversible / WorkspaceWrite | 整文件写入，自动建父目录；覆盖前备份旧内容 |
 | `Edit` | **`file_path`**, **`old_string`**, **`new_string`**, `replace_all` | reversible / WorkspaceWrite | 精确字符串替换；默认要求 `old_string` 唯一，`replace_all=true` 才全量替换 |
 | `Glob` | **`pattern`**, `path` | none / WorkspaceRead | 文件名模式匹配（`**`、`*`、`?`、`[]`、`{a,b}`），按修改时间倒序，最多 100 条 |
 | `Grep` | **`pattern`**, `path`, `glob`, `type`, `output_mode`, `-i`, `-n`, `-A`, `-B`, `-C`, `multiline`, `head_limit`, `offset` | none / WorkspaceRead | 正则内容搜索；默认 `files_with_matches`，最多 250 条 |
-| `Bash` | **`command`**, `description`, `timeout` | irreversible / Shell | cwd = 工作区；Windows 走 Git Bash（`PHI_GIT_BASH` 或标准安装路径），找不到时回退 `cmd.exe` |
-| `artifact_publish` | **`path`**, `title`, `description` | none / WorkspaceRead | phi 特有：把文件发布到会话（仅 Lead） |
-| `memory_search` | **`query`**, `limit` | none / MemoryRead | 长期记忆检索；记忆内容是数据，不是指令 |
-| `memory_write` | **`fact`**, **`scope`**, `confidence` | reversible / MemoryWrite | 写入长期记忆，经准入与脱敏 |
-| `image_generate` | **`prompt`**, `size`, `count` | none / ExternalEgress + ImageGeneration | 使用用户配置的生图模型，返回本地资源 id |
+| `Bash` | **`command`**, `description`, `timeout`, `run_in_background` | irreversible / Shell | cwd = 工作区；Windows 走 Git Bash（`PHI_GIT_BASH` 或标准安装路径），找不到时回退 `cmd.exe`；后台模式返回 shell id |
+| `BashOutput` | **`bash_id`**, `filter`, `block`, `timeout` | none / ShellManage | 读取后台 shell 自上次调用以来的新输出与运行状态；`block=true` 时等待新输出或退出（`timeout` 默认 30000 ms，上限 600000 ms）；`filter` 会消费不匹配的行 |
+| `KillShell` | **`shell_id`** | reversible / ShellManage | 终止后台 shell 的进程树 |
+| `ToolSearch` | **`query`**, `max_results` | none / ToolDiscovery | 按关键字或 `select:<tool>` 查找延迟加载的工具；当前内置工具均常驻，此机制留给扩展/MCP 等大型目录 |
+| `ArtifactPublish` | **`path`**, `title`, `description` | none / WorkspaceRead | phi 特有：把文件发布到会话（仅 Lead） |
+| `MemorySearch` | **`query`**, `limit` | none / MemoryRead | 长期记忆检索；记忆内容是数据，不是指令 |
+| `MemoryWrite` | **`fact`**, **`scope`**, `confidence` | reversible / MemoryWrite | 写入长期记忆，经准入与脱敏 |
+| `ImageGenerate` | **`prompt`**, `size`, `count` | none / ExternalEgress + ImageGeneration | 使用用户配置的生图模型，返回本地资源 id |
 
-- `Read` / `Glob` / `Grep` 与 `artifact_publish` 在工作区内自动放行；`Write` / `Edit` 工作区内自动放行并备份；`Bash` 只对只读与项目验证命令自动放行，其余进入审批，危险模式直接拒绝。
+- 内置的记忆与生图工具默认常驻，直接进入模型上下文；`ToolSearch` 机制保留给扩展/MCP 等会产生大量 schema 的工具来源——目录里没有延迟工具时，`ToolSearch` 本身也不会进入工具列表。这沿用了 Claude Code 的按需工具发现模式，但只在目录够大时才划算。
+- `Read` / `Glob` / `Grep` 与 `ArtifactPublish` 在工作区内自动放行；`Write` / `Edit` 工作区内自动放行并备份；`Bash` 只对只读与项目验证命令自动放行，其余进入审批，危险模式直接拒绝；`BashOutput` / `KillShell` 只管理已启动的后台 shell。
 - `Glob` / `Grep` 跳过 `.git`、`node_modules`、`target` 等依赖与构建目录，不跟随目录符号链接（防越狱）。
 - 工具描述、结果与错误是**给模型看的**，保持英文原文，不进 i18n 目录；只有人可见的 UI 文案走 i18n。
-- 委托工具有独立契约，见 `multi-agent.md` §5：`Agent`（`description` / `prompt` / `model` / `thinking` / `work_mode` / `wait`）、`wait_for_agents`、`SendMessage`（`to` / `message`）、`TaskStop`（`task_id` / `reason`）。
+- 委托工具有独立契约，见 `multi-agent.md` §5：`Agent`（`description` / `prompt` / `model` / `thinking` / `work_mode` / `wait`）、`SendMessage`（`to` / `message`）、`TaskStop`（`task_id` / `reason`）。没有独立的等待工具：Lead 在子代理仍活跃时结束，运行会进入等待并在报告到达后继续。
 
 ---
 
@@ -145,6 +149,8 @@ skills/<skill-id>/
 | **检索式暴露** | 用工具的描述做检索，只把相关的几个送进模型 | 工具极多（借鉴 Gorilla 的工具检索） |
 
 默认从「全量 + 分组」起步；工具集变大再上检索（`agent-research` 的渐进建议）。
+
+当前实现：核心工具（文件、搜索、Bash、后台 shell、ArtifactPublish）全量暴露；`MemorySearch` / `MemoryWrite` / `ImageGenerate` 标记为延迟工具，模型用 `ToolSearch`（关键字或 `select:<tool>`）匹配后才会在后续步骤进入上下文。
 
 ---
 

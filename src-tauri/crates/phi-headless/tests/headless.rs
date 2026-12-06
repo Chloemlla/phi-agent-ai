@@ -449,15 +449,82 @@ fn scripted_response(request: &Value) -> Value {
         return message_response(vec![json!({ "type": "text", "text": value })], "end_turn");
     }
 
-    if lower.contains("draw an image") && last_tool_result.is_none() {
+    if lower.contains("draw an image") {
+        return match tool_use_count {
+            0 => message_response(
+                vec![json!({
+                    "type": "tool_use",
+                    "id": next_id(),
+                    "name": "ImageGenerate",
+                    "input": { "prompt": "a red cube on a table", "count": 1 }
+                })],
+                "tool_use",
+            ),
+            _ => message_response(
+                vec![json!({ "type": "text", "text": "Image generated." })],
+                "end_turn",
+            ),
+        };
+    }
+
+    if lower.contains("discover tools") {
+        return match tool_use_count {
+            0 => message_response(
+                vec![json!({
+                    "type": "tool_use",
+                    "id": next_id(),
+                    "name": "MemorySearch",
+                    "input": { "query": "deploy target" }
+                })],
+                "tool_use",
+            ),
+            _ => message_response(
+                vec![json!({ "type": "text", "text": "Tool discovery check done." })],
+                "end_turn",
+            ),
+        };
+    }
+
+    if lower.contains("background shell") {
+        let shell_id = find_shell_id(request);
+        return match tool_use_count {
+            0 => message_response(
+                vec![json!({
+                    "type": "tool_use",
+                    "id": next_id(),
+                    "name": "Bash",
+                    "input": { "command": "echo phi-agent-background", "run_in_background": true }
+                })],
+                "tool_use",
+            ),
+            1 | 2 => match shell_id {
+                Some(shell_id) => message_response(
+                    vec![json!({
+                        "type": "tool_use",
+                        "id": next_id(),
+                        "name": "BashOutput",
+                        "input": { "bash_id": shell_id }
+                    })],
+                    "tool_use",
+                ),
+                None => message_response(
+                    vec![json!({ "type": "text", "text": "No background shell id." })],
+                    "end_turn",
+                ),
+            },
+            _ => message_response(
+                vec![json!({ "type": "text", "text": "Background check done." })],
+                "end_turn",
+            ),
+        };
+    }
+
+    if lower.contains("report from subagent") {
         return message_response(
-            vec![json!({
-                "type": "tool_use",
-                "id": next_id(),
-                "name": "image_generate",
-                "input": { "prompt": "a red cube on a table", "count": 1 }
-            })],
-            "tool_use",
+            vec![
+                json!({ "type": "text", "text": "Lead done after collecting the subagent report." }),
+            ],
+            "end_turn",
         );
     }
 
@@ -468,6 +535,20 @@ fn scripted_response(request: &Value) -> Value {
                 "id": next_id(),
                 "name": "Read",
                 "input": { "file_path": "LARGE.txt" }
+            })],
+            "tool_use",
+        );
+    }
+
+    // Read an image from the workspace: the tool result must carry the image
+    // as an attachment in the next request.
+    if lower.contains("read the screenshot") && last_tool_result.is_none() {
+        return message_response(
+            vec![json!({
+                "type": "tool_use",
+                "id": next_id(),
+                "name": "Read",
+                "input": { "file_path": "SCREENSHOT.png" }
             })],
             "tool_use",
         );
@@ -550,15 +631,12 @@ fn scripted_response(request: &Value) -> Value {
     }
 
     if lower.contains("delegate") || lower.contains("active subagents") {
-        if let Some(agent_id) = last_tool_result.as_deref().and_then(extract_agent_id) {
+        if last_tool_result.is_some() {
+            // End the step; the run stays alive and waits for the subagent,
+            // whose report arrives in this thread.
             return message_response(
-                vec![json!({
-                    "type": "tool_use",
-                    "id": next_id(),
-                    "name": "wait_for_agents",
-                    "input": { "agent_ids": [agent_id], "mode": "all", "timeout_secs": 60 }
-                })],
-                "tool_use",
+                vec![json!({ "type": "text", "text": "Waiting for the subagent report." })],
+                "end_turn",
             );
         }
         return message_response(
@@ -634,7 +712,7 @@ fn scripted_response(request: &Value) -> Value {
             vec![json!({
                 "type": "tool_use",
                 "id": next_id(),
-                "name": "artifact_publish",
+                "name": "ArtifactPublish",
                 "input": {
                     "path": "REPORT.md",
                     "title": "Quarterly report",
@@ -650,7 +728,7 @@ fn scripted_response(request: &Value) -> Value {
             vec![json!({
                 "type": "tool_use",
                 "id": next_id(),
-                "name": "artifact_publish",
+                "name": "ArtifactPublish",
                 "input": { "path": "../secret.md" }
             })],
             "tool_use",
@@ -725,11 +803,11 @@ fn scripted_response(request: &Value) -> Value {
         )
     } else if lower.contains("remember") {
         (
-            "memory_write",
+            "MemoryWrite",
             json!({ "fact": "The user prefers dark mode", "scope": "user" }),
         )
     } else if lower.contains("recall") {
-        ("memory_search", json!({ "query": "deploy target" }))
+        ("MemorySearch", json!({ "query": "deploy target" }))
     } else {
         ("Glob", json!({ "pattern": "**/*" }))
     };
@@ -742,12 +820,25 @@ fn scripted_response(request: &Value) -> Value {
     )
 }
 
-fn extract_agent_id(result: &str) -> Option<String> {
-    let value: Value = serde_json::from_str(result).ok()?;
-    value
-        .get("agentId")
-        .and_then(Value::as_str)
-        .map(str::to_string)
+/// Find the background shell id reported by an earlier Bash tool result.
+fn find_shell_id(request: &Value) -> Option<String> {
+    for message in request["messages"].as_array()? {
+        for block in message["content"].as_array()? {
+            let Some(content) = block["content"].as_str() else {
+                continue;
+            };
+            if let Some(index) = content.find("ID: bash_") {
+                let id: String = content[index + 4..]
+                    .chars()
+                    .take_while(|character| character.is_ascii_alphanumeric() || *character == '_')
+                    .collect();
+                if !id.is_empty() {
+                    return Some(id);
+                }
+            }
+        }
+    }
+    None
 }
 
 fn maintenance_merge_response(user: &str) -> String {
@@ -1018,6 +1109,105 @@ fn claude_code_style_file_tools_work_end_to_end() {
     let content = std::fs::read_to_string(env.workspace.join("NOTES.md")).unwrap();
     assert!(content.contains("DONE: shipped the release"), "{content}");
     assert!(!content.contains("TODO: ship the release"), "{content}");
+}
+
+#[test]
+fn read_attaches_workspace_images_to_the_tool_result() {
+    let env = TestEnv::new("read-image");
+    std::fs::write(env.workspace.join("SCREENSHOT.png"), ONE_PIXEL_PNG).unwrap();
+    let provider = env.with_scripted_provider();
+    let result = env.run("read the screenshot", &["--approval", "deny"]);
+    assert_eq!(result["run"]["state"], "Succeeded", "{result}");
+
+    // The request that follows the tool call must carry the image as a base64
+    // content block, so the model can actually see it.
+    let requests = provider.requests();
+    let image = requests
+        .iter()
+        .flat_map(|request| request["messages"].as_array().into_iter().flatten())
+        .flat_map(|message| message["content"].as_array().into_iter().flatten())
+        .find(|block| block["type"] == "image")
+        .expect("a provider request must carry the image block");
+    assert_eq!(image["source"]["type"], "base64", "{image}");
+    assert_eq!(image["source"]["media_type"], "image/png", "{image}");
+    assert!(
+        image["source"]["data"]
+            .as_str()
+            .is_some_and(|data| !data.is_empty()),
+        "the image must be attached as base64 bytes: {image}"
+    );
+
+    let session = env.show(result["sessionId"].as_str().unwrap());
+    let results = tool_result_text(&session);
+    assert!(
+        results.contains("Image: SCREENSHOT.png"),
+        "the tool result should name the image: {results}"
+    );
+    assert!(
+        results.contains("attached to this tool result"),
+        "the tool result should describe the attachment: {results}"
+    );
+}
+
+#[test]
+fn builtin_memory_tools_are_loaded_up_front() {
+    let env = TestEnv::new("memory-tools-up-front");
+    let provider = env.with_scripted_provider();
+    let result = env.run("discover tools", &["--approval", "deny"]);
+    assert_eq!(result["run"]["state"], "Succeeded", "{result}");
+
+    let requests = provider.requests();
+    let tool_names = |request: &Value| -> Vec<String> {
+        request["tools"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|tool| tool["name"].as_str())
+            .map(str::to_string)
+            .collect()
+    };
+    let first_tools = tool_names(&requests[0]);
+    assert!(
+        first_tools.contains(&"MemorySearch".to_string())
+            && first_tools.contains(&"MemoryWrite".to_string()),
+        "built-in memory tools must be sent up front: {first_tools:?}"
+    );
+    assert!(
+        !first_tools.contains(&"ToolSearch".to_string()),
+        "ToolSearch must be hidden while no deferred tools exist: {first_tools:?}"
+    );
+
+    // The model calls MemorySearch directly, so the transcript records that
+    // tool use next to its result.
+    let session = env.show(result["sessionId"].as_str().unwrap());
+    let transcript = serde_json::to_string(&session["session"]["messages"]).unwrap();
+    assert!(
+        transcript.contains("\"name\":\"MemorySearch\""),
+        "the run must record a direct MemorySearch call: {transcript}"
+    );
+    let results = tool_result_text(&session);
+    assert!(
+        results.contains("No matching memories"),
+        "the direct MemorySearch call must produce a tool result: {results}"
+    );
+}
+
+#[test]
+fn background_bash_output_is_readable() {
+    let env = TestEnv::new("background-shell");
+    let _provider = env.with_scripted_provider();
+    let result = env.run("start a background shell", &["--approval", "deny"]);
+    assert_eq!(result["run"]["state"], "Succeeded", "{result}");
+    let session = env.show(result["sessionId"].as_str().unwrap());
+    let results = tool_result_text(&session);
+    assert!(
+        results.contains("Command running in background"),
+        "Bash should report the shell id: {results}"
+    );
+    assert!(
+        results.contains("phi-agent-background"),
+        "BashOutput should return the command output: {results}"
+    );
 }
 
 #[test]
@@ -1858,8 +2048,8 @@ fn delegates_work_to_a_subagent_in_its_own_thread() {
         .collect();
     assert!(lead_tools.contains(&"Agent"), "lead tools: {lead_tools:?}");
     assert!(
-        lead_tools.contains(&"wait_for_agents"),
-        "lead tools: {lead_tools:?}"
+        !lead_tools.contains(&"wait_for_agents"),
+        "wait_for_agents was removed in favor of wait-on-finish: {lead_tools:?}"
     );
 
     let child_request = requests
@@ -1922,6 +2112,13 @@ fn delegation_rejects_a_model_more_capable_than_the_lead() {
 
 const ONE_PIXEL_PNG_B64: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
+/// The same 1x1 PNG as raw bytes, for tests that write a real image file.
+const ONE_PIXEL_PNG: &[u8] = &[
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 4, 0,
+    0, 0, 181, 28, 12, 2, 0, 0, 0, 11, 73, 68, 65, 84, 120, 218, 99, 100, 248, 15, 0, 1, 5, 1, 1,
+    39, 24, 227, 102, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
 
 struct ScriptedImageProvider {
     port: u16,
@@ -2505,14 +2702,18 @@ fn the_agent_can_invoke_image_generate() {
     assert_eq!(image_requests[0]["prompt"], "a red cube on a table");
 
     let requests = provider.requests();
-    let lead_tools: Vec<&str> = requests[0]["tools"]
+    let first_tools: Vec<&str> = requests[0]["tools"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
     assert!(
-        lead_tools.contains(&"image_generate"),
-        "the configured image tool must be exposed: {lead_tools:?}"
+        first_tools.contains(&"ImageGenerate"),
+        "the built-in image tool must be loaded up front: {first_tools:?}"
+    );
+    assert!(
+        !first_tools.contains(&"ToolSearch"),
+        "ToolSearch must be hidden while no deferred tools exist: {first_tools:?}"
     );
 }

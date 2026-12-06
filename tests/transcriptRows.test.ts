@@ -115,8 +115,8 @@ describe("createTranscriptProjection", () => {
     const rows = projection.rows(
       detail([
         message("m1", "assistant", 0, [
-          { type: "tool_use", id: "a1", name: "artifact_publish", input: { path: "x" } },
-          { type: "tool_use", id: "g1", name: "image_generate", input: { prompt: "x" } },
+          { type: "tool_use", id: "a1", name: "ArtifactPublish", input: { path: "x" } },
+          { type: "tool_use", id: "g1", name: "ImageGenerate", input: { prompt: "x" } },
         ]),
       ]),
       { streamVisible: false, failedRun: false },

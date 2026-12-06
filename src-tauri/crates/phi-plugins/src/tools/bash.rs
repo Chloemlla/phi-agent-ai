@@ -10,9 +10,8 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use phi_contracts::ports::{SandboxPort, SideEffect, ToolCapability, ToolDefinition, ToolOutput};
-use phi_contracts::util::truncate_chars;
 
-use super::tool_definition::tool;
+use super::tool_definition::{optional_u64, tool};
 
 const DEFAULT_TIMEOUT_MS: u64 = 120_000;
 const MAX_TIMEOUT_MS: u64 = 600_000;
@@ -20,11 +19,12 @@ const MAX_TIMEOUT_MS: u64 = 600_000;
 pub(crate) fn definition() -> ToolDefinition {
     tool(
         "Bash",
-        "Run a shell command with the workspace as the working directory. On Windows commands run through Git Bash. Read-only and project verification commands run without approval; other commands require human approval, so state why you need them. Returns stdout, stderr and the exit code.",
+        "Run a shell command with the workspace as the working directory. On Windows commands run through Git Bash. Read-only and project verification commands run without approval; other commands require human approval, so state why you need them. Set run_in_background=true for long-running processes (dev servers, watchers) and read output with BashOutput. Returns stdout, stderr and the exit code for foreground commands.",
         json!({
             "command": { "type": "string", "description": "The command to execute" },
             "description": { "type": "string", "description": "Clear, short description of what the command does" },
-            "timeout": { "type": "integer", "description": "Timeout in milliseconds; default 120000, max 600000" }
+            "timeout": { "type": "integer", "description": "Timeout in milliseconds for foreground commands; default 120000, min 1000, max 600000" },
+            "run_in_background": { "type": "boolean", "description": "Start the command without waiting; returns a shell id for BashOutput/KillShell" }
         }),
         vec!["command"],
         SideEffect::Irreversible,
@@ -36,6 +36,7 @@ pub(crate) async fn run(
     sandbox: &dyn SandboxPort,
     args: &Value,
     workspace: &Path,
+    owner: &str,
     cancel: CancellationToken,
 ) -> Result<ToolOutput, String> {
     let command = args
@@ -47,6 +48,7 @@ pub(crate) async fn run(
         return Ok(ToolOutput {
             content: "Command is empty".to_string(),
             is_error: true,
+            images: Vec::new(),
         });
     }
     if args
@@ -54,14 +56,22 @@ pub(crate) async fn run(
         .and_then(Value::as_bool)
         .unwrap_or(false)
     {
-        return Ok(ToolOutput {
-            content: "Background execution is not supported; run the command in the foreground with a timeout.".to_string(),
-            is_error: true,
-        });
+        return match sandbox.spawn_background(workspace, &command, owner).await {
+            Ok(shell_id) => Ok(ToolOutput {
+                content: format!(
+                    "Command running in background with ID: {shell_id}. Use BashOutput to read its output, or KillShell to stop it."
+                ),
+                is_error: false,
+                images: Vec::new(),
+            }),
+            Err(error) => Ok(ToolOutput {
+                content: format!("Failed to start background command: {error}"),
+                is_error: true,
+                images: Vec::new(),
+            }),
+        };
     }
-    let timeout_ms = args
-        .get("timeout")
-        .and_then(Value::as_u64)
+    let timeout_ms = optional_u64(args, "timeout")?
         .unwrap_or(DEFAULT_TIMEOUT_MS)
         .clamp(1_000, MAX_TIMEOUT_MS);
     let timeout_secs = timeout_ms.div_ceil(1_000);
@@ -76,35 +86,74 @@ pub(crate) async fn run(
         .await
     {
         Ok(output) => {
-            let mut text = String::new();
+            let mut header = String::new();
             if output.timed_out {
-                text.push_str(&format!(
+                header.push_str(&format!(
                     "(command timed out after {timeout_secs}s; terminated)\n"
                 ));
             }
             if output.stdout_truncated {
-                text.push_str("(stdout truncated at 1 MB; the rest was discarded)\n");
+                header.push_str("(stdout truncated at 1 MB; the rest was discarded)\n");
             }
             if output.stderr_truncated {
-                text.push_str("(stderr truncated at 1 MB; the rest was discarded)\n");
+                header.push_str("(stderr truncated at 1 MB; the rest was discarded)\n");
             }
-            text.push_str(&match output.exit_code {
+            header.push_str(&match output.exit_code {
                 Some(code) => format!("exit code: {code}\n"),
                 None => "exit code: unknown (terminated by signal)\n".to_string(),
             });
-            text.push_str("--- stdout ---\n");
-            text.push_str(output.stdout.trim_end());
-            text.push_str("\n--- stderr ---\n");
-            text.push_str(output.stderr.trim_end());
+
+            // The pipeline head-truncates the whole result, so give stdout a
+            // fixed share and let stderr use whatever budget remains. This
+            // keeps both streams visible even when stdout is long.
+            let cap = super::output_cap("Bash");
+            let stdout_budget = cap * 6 / 10;
+            let stdout = clip_stream("stdout", output.stdout.trim_end(), stdout_budget);
+            let used = header.chars().count()
+                + "--- stdout ---\n".chars().count()
+                + stdout.chars().count()
+                + "\n--- stderr ---\n".chars().count();
+            let stderr = clip_stream("stderr", output.stderr.trim_end(), cap.saturating_sub(used));
+
+            let text = format!("{header}--- stdout ---\n{stdout}\n--- stderr ---\n{stderr}");
             Ok(ToolOutput {
-                content: truncate_chars(&text, 20_000),
+                content: text,
                 is_error: output.exit_code != Some(0),
+                images: Vec::new(),
             })
         }
         Err(error) if error == "cancelled" => Err(error),
         Err(error) => Ok(ToolOutput {
             content: format!("Command execution failed: {error}"),
             is_error: true,
+            images: Vec::new(),
         }),
     }
+}
+
+/// Clip a stream to `budget` chars, reserving room for the omission marker so
+/// the stream plus marker stays within the budget.
+fn clip_stream(label: &str, text: &str, budget: usize) -> String {
+    let total = text.chars().count();
+    if total <= budget {
+        return text.to_string();
+    }
+    let mut keep = budget;
+    loop {
+        let omitted = total - keep;
+        let marker_chars = format!("\n({label} truncated; {omitted} chars omitted)")
+            .chars()
+            .count();
+        let next = budget.saturating_sub(marker_chars);
+        if next == keep {
+            break;
+        }
+        keep = next;
+    }
+    let mut out: String = text.chars().take(keep).collect();
+    out.push_str(&format!(
+        "\n({label} truncated; {} chars omitted)",
+        total - keep
+    ));
+    out
 }

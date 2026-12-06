@@ -6,7 +6,7 @@ use serde_json::Value;
 use phi_contracts::auxiliary::{DecisionAnswer, DecisionQuestion, DecisionRequest};
 use phi_contracts::ports::{
     ApprovalStatus, InvalidToolCall, PolicyEffect, PolicyInput, SideEffect, ToolCall,
-    ToolCapability, ToolContext,
+    ToolCapability, ToolContext, ToolOutput,
 };
 use phi_contracts::util::{
     ResourceIdentity, action_digest, args_preview, resource_identity, truncate_chars,
@@ -21,10 +21,14 @@ use phi_i18n as i18n;
 use crate::memory::redact_secrets;
 
 use super::RunContext;
-use super::support::{env_u64, publish_agent_status, set_status};
+use super::support::{
+    env_u64, image_ready, publish_agent_status, resolve_tool_search, set_status, tool_allowed,
+};
 
 pub(super) struct ToolExecOutcome {
     pub(super) block: ContentBlock,
+    /// Extra blocks appended after the tool_result in the same user message.
+    pub(super) images: Vec<ContentBlock>,
     pub(super) cancelled: bool,
     pub(super) unknown_side_effect: bool,
 }
@@ -144,15 +148,28 @@ pub(super) async fn execute_tool(
         return ToolExecOutcome {
             block: ContentBlock::tool_result(
                 call.id.clone(),
-                i18n::t_args(
-                    "Action not executed: journal write failed ({error}).",
-                    &[("error", error.to_string())],
-                ),
+                format!("Action not executed: journal write failed ({error})."),
                 true,
             ),
             cancelled: false,
+            images: Vec::new(),
             unknown_side_effect: false,
         };
+    }
+
+    // Filtering the catalog is not an execution gate: a model can emit a call
+    // to a tool that was never sent to it, either by hallucination or through a
+    // provider-injected call. Enforce the same role/work-mode rules here so
+    // such a call cannot bypass them.
+    if let Some(definition) = definition.as_ref() {
+        if !tool_allowed(ctx, image_ready(ctx), definition) {
+            let rationale = format!(
+                "Tool {} is not available in this run (agent role or work mode)",
+                call.tool_id
+            );
+            let _ = decide(ctx, &call, "deny", &rationale);
+            return deny_result(&call, &rationale);
+        }
     }
 
     // A shared subagent owns the workspace writer lease; the lead and other
@@ -209,10 +226,7 @@ pub(super) async fn execute_tool(
             if let Err(error) = decide(ctx, &call, "ask", &decision.rationale) {
                 return tool_not_executed(
                     &call,
-                    &i18n::t_args(
-                        "Action not executed: journal write failed ({error}).",
-                        &[("error", error.to_string())],
-                    ),
+                    &format!("Action not executed: journal write failed ({error})."),
                 );
             }
             let Some(approver) = ctx.services.approver() else {
@@ -258,10 +272,7 @@ pub(super) async fn execute_tool(
                 let _ = approver.resolve(&pending.id, false, Some(i18n::t("Journal unavailable")));
                 return tool_not_executed(
                     &call,
-                    &i18n::t_args(
-                        "Action not executed: journal write failed ({error}).",
-                        &[("error", error.to_string())],
-                    ),
+                    &format!("Action not executed: journal write failed ({error})."),
                 );
             }
             set_status(ctx, RunState::WaitingApproval);
@@ -277,10 +288,11 @@ pub(super) async fn execute_tool(
                     return ToolExecOutcome {
                         block: ContentBlock::tool_result(
                             call.id.clone(),
-                            i18n::t("Run cancelled; action was not executed."),
+                            "Run cancelled; action was not executed.".to_string(),
                             true,
                         ),
                         cancelled: true,
+                        images: Vec::new(),
                         unknown_side_effect: false,
                     };
                 }
@@ -296,10 +308,7 @@ pub(super) async fn execute_tool(
             ) {
                 return tool_not_executed(
                     &call,
-                    &i18n::t_args(
-                        "Action not executed: journal write failed ({error}).",
-                        &[("error", error.to_string())],
-                    ),
+                    &format!("Action not executed: journal write failed ({error})."),
                 );
             }
             set_status(ctx, RunState::Running);
@@ -316,10 +325,7 @@ pub(super) async fn execute_tool(
             if let Err(error) = decide(ctx, &call, "allow", &i18n::t("Human approval granted")) {
                 return tool_not_executed(
                     &call,
-                    &i18n::t_args(
-                        "Action not executed: journal write failed ({error}).",
-                        &[("error", error.to_string())],
-                    ),
+                    &format!("Action not executed: journal write failed ({error})."),
                 );
             }
         }
@@ -327,37 +333,33 @@ pub(super) async fn execute_tool(
             if let Err(error) = decide(ctx, &call, "allow", &decision.rationale) {
                 return tool_not_executed(
                     &call,
-                    &i18n::t_args(
-                        "Action not executed: journal write failed ({error}).",
-                        &[("error", error.to_string())],
-                    ),
+                    &format!("Action not executed: journal write failed ({error})."),
                 );
             }
         }
     }
 
     if ctx.services.sandbox().is_none() {
-        let error = i18n::t(
-            "Sandbox component is unavailable; execution denied (never run without isolation)",
-        );
+        let error =
+            "Sandbox component is unavailable; execution denied (never run without isolation)"
+                .to_string();
         publish_tool_failed(ctx, &call, &error);
         return ToolExecOutcome {
             block: ContentBlock::tool_result(call.id.clone(), error, true),
             cancelled: false,
+            images: Vec::new(),
             unknown_side_effect: false,
         };
     }
     // The tool provider owns path resolution/exec via the same port.
 
     let Some(tool) = ctx.services.find_tool(&call.tool_id) else {
-        let error = i18n::t_args(
-            "No tool implementation: {tool_id}",
-            &[("tool_id", call.tool_id.clone())],
-        );
+        let error = format!("No tool implementation: {tool_id}", tool_id = call.tool_id);
         publish_tool_failed(ctx, &call, &error);
         return ToolExecOutcome {
             block: ContentBlock::tool_result(call.id.clone(), error, true),
             cancelled: false,
+            images: Vec::new(),
             unknown_side_effect: false,
         };
     };
@@ -366,10 +368,11 @@ pub(super) async fn execute_tool(
         return ToolExecOutcome {
             block: ContentBlock::tool_result(
                 call.id.clone(),
-                i18n::t("Run cancelled; action was not executed."),
+                "Run cancelled; action was not executed.".to_string(),
                 true,
             ),
             cancelled: true,
+            images: Vec::new(),
             unknown_side_effect: false,
         };
     }
@@ -385,10 +388,7 @@ pub(super) async fn execute_tool(
     ) {
         return tool_not_executed(
             &call,
-            &i18n::t_args(
-                "Action not executed: journal write failed ({error}).",
-                &[("error", error.to_string())],
-            ),
+            &format!("Action not executed: journal write failed ({error})."),
         );
     }
 
@@ -404,12 +404,25 @@ pub(super) async fn execute_tool(
         parent_run_id: ctx.parent_run_id.clone(),
         work_mode: ctx.work_mode,
         lead_scale: ctx.lead_scale,
+        image: ctx.services.image(),
     };
     let started = Instant::now();
-    // Do not drop this future on cancellation: the execution layer (sandbox)
-    // receives the token, kills the process tree and only then returns. Racing
-    // it against the token here would abandon the termination confirmation.
-    let result = tool.invoke(&call, &tool_ctx, ctx.cancel.clone()).await;
+    // ToolSearch is answered from the live tool catalog: the loop owns the
+    // activation state, so the tool itself only renders what it finds.
+    let result = if call.tool_id == "ToolSearch" {
+        let matches = resolve_tool_search(ctx, &call.input);
+        Ok(ToolOutput {
+            content: crate::tools::search::render(&matches),
+            is_error: false,
+            images: Vec::new(),
+        })
+    } else {
+        // Do not drop this future on cancellation: the execution layer
+        // (sandbox) receives the token, kills the process tree and only then
+        // returns. Racing it against the token here would abandon the
+        // termination confirmation.
+        tool.invoke(&call, &tool_ctx, ctx.cancel.clone()).await
+    };
 
     match result {
         Ok(output) => {
@@ -434,13 +447,13 @@ pub(super) async fn execute_tool(
                 return ToolExecOutcome {
                     block: ContentBlock::tool_result(
                         call.id.clone(),
-                        i18n::t_args(
-                            "Action executed, but its audit record could not be written: {error}",
-                            &[("error", error)],
+                        format!(
+                            "Action executed, but its audit record could not be written: {error}"
                         ),
                         true,
                     ),
                     cancelled: false,
+                    images: Vec::new(),
                     unknown_side_effect: side_effect == SideEffect::Irreversible,
                 };
             }
@@ -448,6 +461,11 @@ pub(super) async fn execute_tool(
                 compact_tool_output(ctx, &call, output.content, output.is_error, &result_ref).await;
             ToolExecOutcome {
                 block: ContentBlock::tool_result(call.id.clone(), content, output.is_error),
+                images: output
+                    .images
+                    .into_iter()
+                    .filter(|block| matches!(block, ContentBlock::Image { .. }))
+                    .collect(),
                 cancelled: false,
                 unknown_side_effect: false,
             }
@@ -469,6 +487,7 @@ pub(super) async fn execute_tool(
                 ToolExecOutcome {
                     block: ContentBlock::tool_result(call.id.clone(), evidence, true),
                     cancelled: true,
+                    images: Vec::new(),
                     unknown_side_effect: side_effect == SideEffect::Irreversible,
                 }
             } else {
@@ -476,6 +495,7 @@ pub(super) async fn execute_tool(
                 ToolExecOutcome {
                     block: ContentBlock::tool_result(call.id.clone(), error, true),
                     cancelled: false,
+                    images: Vec::new(),
                     unknown_side_effect: false,
                 }
             }
@@ -490,13 +510,14 @@ pub(super) async fn compact_tool_output(
     is_error: bool,
     blob_ref: &str,
 ) -> String {
+    let cap = crate::tools::output_cap(&call.tool_id);
     let Some(decision) = ctx.services.decision() else {
-        return truncate_chars(&content, 20_000);
+        return truncate_chars(&content, cap);
     };
     let config = decision.compaction();
     let before = content.chars().count();
     if !config.enabled || before < config.min_chars {
-        return truncate_chars(&content, 20_000);
+        return truncate_chars(&content, cap);
     }
     let preview = redact_secrets(&content.chars().take(2_000).collect::<String>()).text;
     let state = format!(
@@ -551,7 +572,7 @@ pub(super) async fn compact_tool_output(
     };
     let mut applied_strategy = strategy.clone();
     let compacted = match strategy.as_str() {
-        "keep_full" => return truncate_chars(&content, 20_000),
+        "keep_full" => return truncate_chars(&content, cap),
         "summarize" => {
             let summary = match ctx.services.auxiliary() {
                 Some(auxiliary) if auxiliary.summarizer_ready() => {
@@ -598,7 +619,7 @@ pub(super) async fn compact_tool_output(
             blob_ref: blob_ref.to_string(),
         },
     );
-    truncate_chars(&compacted, 20_000)
+    truncate_chars(&compacted, cap)
 }
 
 pub(super) fn head_tail(content: &str, blob_ref: &str) -> String {
@@ -664,18 +685,14 @@ pub(super) fn decide(
             },
         )
         .map(|_| ())
-        .map_err(|error| {
-            i18n::t_args(
-                "Failed to record the tool decision: {error}",
-                &[("error", error.to_string())],
-            )
-        })
+        .map_err(|error| format!("Failed to record the tool decision: {error}"))
 }
 
 pub(super) fn tool_not_executed(call: &ToolCall, reason: &str) -> ToolExecOutcome {
     ToolExecOutcome {
         block: ContentBlock::tool_result(call.id.clone(), reason.to_string(), true),
         cancelled: false,
+        images: Vec::new(),
         unknown_side_effect: false,
     }
 }
@@ -730,13 +747,11 @@ pub(super) fn invalid_tool_message(call: &InvalidToolCall) -> String {
     // Malformed arguments can contain a partially written secret. Redact
     // before the text is persisted in the transcript and journal.
     let raw = redact_secrets(&call.raw_arguments).text;
-    i18n::t_args(
+    format!(
         "Tool {tool} was not executed: the model sent arguments that are not valid JSON. Parser error: {error}. Raw arguments (truncated): {raw}. Re-issue the tool call with valid JSON arguments.",
-        &[
-            ("tool", call.name.clone()),
-            ("error", call.error.clone()),
-            ("raw", truncate_chars(&raw, 2000)),
-        ],
+        tool = call.name,
+        error = call.error,
+        raw = truncate_chars(&raw, 2000),
     )
 }
 
@@ -744,13 +759,11 @@ pub(super) fn deny_result(call: &ToolCall, rationale: &str) -> ToolExecOutcome {
     ToolExecOutcome {
         block: ContentBlock::tool_result(
             call.id.clone(),
-            i18n::t_args(
-                "Action denied: {rationale}",
-                &[("rationale", rationale.to_string())],
-            ),
+            format!("Action denied: {rationale}"),
             true,
         ),
         cancelled: false,
+        images: Vec::new(),
         unknown_side_effect: false,
     }
 }
@@ -761,7 +774,7 @@ pub(super) fn deny_result(call: &ToolCall, rationale: &str) -> ToolExecOutcome {
 /// input because `args_preview` may truncate large payloads into a string.
 pub(super) fn journal_args_preview(tool_id: &str, input: &Value) -> Value {
     match tool_id {
-        "memory_write" => {
+        "MemoryWrite" => {
             let mut object = serde_json::Map::new();
             if let Some(scope) = input.get("scope") {
                 object.insert("scope".to_string(), scope.clone());
@@ -777,7 +790,7 @@ pub(super) fn journal_args_preview(tool_id: &str, input: &Value) -> Value {
             object.insert("factChars".to_string(), Value::from(chars));
             Value::Object(object)
         }
-        "memory_search" => {
+        "MemorySearch" => {
             let mut object = serde_json::Map::new();
             let query = input
                 .get("query")
@@ -808,7 +821,7 @@ mod tests {
             "x".repeat(4000)
         );
         let preview = journal_args_preview(
-            "memory_write",
+            "MemoryWrite",
             &json!({ "fact": fact, "scope": "project", "confidence": 0.7 }),
         );
         let text = preview.to_string();
@@ -828,7 +841,7 @@ mod tests {
     #[test]
     fn memory_search_preview_redacts_secrets_but_keeps_shape() {
         let preview = journal_args_preview(
-            "memory_search",
+            "MemorySearch",
             &json!({ "query": "key sk-test0000000000000000", "limit": 3 }),
         );
         assert!(!preview.to_string().contains("sk-test"));

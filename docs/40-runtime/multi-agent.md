@@ -137,11 +137,10 @@ Fusion 省钱的机制是「两套稳定上下文各自命中缓存」。因此�
 | 工具 | Lead | Sidekick | 说明 |
 |---|---|---|---|
 | `Agent` | ✅ | ❌ | 创建 Sidekick，返回 `agentId`；可等待首份报告 |
-| `wait_for_agents` | ✅ | ❌ | 等待指定 Agent 的报告或状态变化；只有 Lead 能阻塞等待，避免 Sidekick 互相等待死锁 |
 | `SendMessage` | ✅ | ✅ | 定向发消息；不能发给用户 |
 | `TaskStop` | ✅ | ❌ | 收回控制权 |
-| `image_generate` | ✅（生图配置完成时） | ❌ | 独立生图工具，用户选模型，见 `auxiliary-models.md` §6 |
-| `Read` / `Write` / `Edit` / `Glob` / `Grep` / `Bash` / `memory_*` | ✅ | ✅（受 work mode 与策略约束） | 权限不放大 |
+| `ImageGenerate` | ✅（生图配置完成时） | ❌ | 独立生图工具，用户选模型，见 `auxiliary-models.md` §6 |
+| `Read` / `Write` / `Edit` / `Glob` / `Grep` / `Bash` / `MemorySearch` / `MemoryWrite` | ✅ | ✅（受 work mode 与策略约束） | 权限不放大；记忆工具经 `ToolSearch` 按需加载 |
 
 Sidekick **没有** `Agent`，因此深度固定为 1。
 
@@ -162,7 +161,7 @@ Sidekick **没有** `Agent`，因此深度固定为 1。
 - `model` 必填。候选来自运行开始时固定的 ModelRoster；Lead 自己不能选 scale 高于自己的模型（`may_delegate_to`）。
 - `thinking` 可选；缺省用 provider 默认。
 - `work_mode` 可选；`shared` 需要写租约，`read_only` 不提供写工具。
-- `wait` 默认 `false`，便于一次派发多个 Sidekick；`true` 等同派发后立即 `wait_for_agents`。
+- `wait` 默认 `false`，便于一次派发多个 Sidekick；`true` 表示派发后同步等待首份报告（内部等待，不再暴露独立的等待工具）。
 - 无效模型、越级、写租约被占用都**明确报错**，不回退到其他模型。
 
 `Agent` 返回：
@@ -171,15 +170,13 @@ Sidekick **没有** `Agent`，因此深度固定为 1。
 { "agentId": "agent_abc", "threadId": "agent:agent_abc", "status": "running" }
 ```
 
-### 5.3 `wait_for_agents`
+### 5.3 收尾等待
 
-只有 Lead 可以使用；Sidekick 之间的问答通过消息异步完成，避免两个 Sidekick 互相阻塞。
+没有独立的等待工具。Lead 在仍有活跃 Sidekick 时结束一次回复，运行会进入等待而不是结束：子 Run 的最终报告追加到 Lead 线程后，运行继续下一次模型调用，由 Lead 汇总或决定再派发。
 
-```json
-{ "agent_ids": ["agent_abc", "agent_def"], "mode": "all", "timeout_secs": 180 }
-```
-
-返回每个 Agent 的状态、report（若已终态）、用量摘要；超时返回 `running` / `waiting_approval`，不假装完成。默认超时有上限（建议 600 秒），避免工具调用无限挂起。
+- 等待期间 Run 保持活跃（`Running`），用户可以随时取消；取消会终止整条运行链。
+- 只有 Lead 需要等待；Sidekick 的问答通过消息异步完成，避免两个 Sidekick 互相阻塞。
+- 等待不会无限打断模型：报告到达即恢复，不伪造「已完成」。
 
 ### 5.4 `SendMessage`
 
@@ -190,7 +187,7 @@ Sidekick **没有** `Agent`，因此深度固定为 1。
 - 只能发给同一 `rootAgentId` 家族内的其他 Agent；不能发给用户，不能广播。
 - `steer`：接收者正在运行时，下个 Step 组装上下文即可看到；空闲时追加后启动一个新的子 Run。
 - `queue`：接收者当前 Run 结束后再处理。
-- Sidekick 没有 `wait_for_agents`：发出问题后继续自己的工作，回复会在下一个 Step 或新 Run 中出现；需要同步决策时把问题写进报告，由 Lead 处理。
+- Sidekick 不能阻塞等待：发出问题后继续自己的工作，回复会在下一个 Step 或新 Run 中出现；需要同步决策时把问题写进报告，由 Lead 处理。
 - 系统把消息追加到接收者线程，`kind=message`，`agentId=发送者`，`toAgentId=接收者`。可见性只覆盖发送者、接收者、Lead 和人类；不向所有 Agent 广播。
 
 ### 5.5 报告
@@ -198,12 +195,12 @@ Sidekick **没有** `Agent`，因此深度固定为 1。
 - 子 Run 进入终态后，最后一条 assistant 消息就是报告正文；失败 / 取消 / 部分结果同样形成报告，`outcome` 字段标明。
 - 报告**交付给请求者**（`reportTo`），默认是派发它的 Agent，不总是回到根节点。
 - 三态分开：`completed`（子 Run 终态）≠ `delivered`（已追加到请求者线程）≠ `read`（已进入请求者下一次模型上下文）。UI 可以显示「已交付、未读取」，不把「子 Agent 说完成」当成「用户已被告知」。
-- 请求者通过 `wait_for_agents` 或下一次 Step 读取报告；人类回复是另一件事，不伪造。
+- 请求者通过下一次 Step 读取已交付的报告；人类回复是另一件事，不伪造。
 
 ### 5.6 扇出与收尾
 
 - 每个 Turn 的 Sidekick 数量上限可配置（建议默认 4，硬上限 8）；超过时 `Agent` 明确失败。
-- 根 Run 不能在还有活跃子 Run 时直接成功收尾。运行时会注入一条系统提示，要求 Lead `wait_for_agents` 或 `TaskStop`；这是循环保护，不是模型自律。
+- 根 Run 不能在还有活跃子 Run 时直接成功收尾：Lead 结束回复后，运行进入等待，报告到达再继续；这不是模型自律，而是循环保护。
 - 根 Run 进入终态后，遗留子 Run 在宽限期内递归取消（`I-3-6`）；无法确认停止的，标记 `OutcomeUnknown` 并写停止确认。
 
 ---
@@ -221,7 +218,7 @@ Sidekick **没有** `Agent`，因此深度固定为 1。
 
 | 模式 | 能力 | 说明 |
 |---|---|---|
-| `read_only` | `Read` / `Glob` / `Grep` / `memory_search` | 不暴露 `Write` / `Edit` 与 `Bash`；用于调研、审查、并行只读任务 |
+| `read_only` | `Read` / `Glob` / `Grep` / `MemorySearch` | 不暴露 `Write` / `Edit` 与 `Bash`；用于调研、审查、并行只读任务 |
 | `shared` | 全部工具 | 必须持有该 Session / workspace 的**写租约**；同一时刻只有一个持有者 |
 | `isolated_write` | 预留 | worktree 分叉 + 合并，第一版不做 |
 
@@ -316,7 +313,7 @@ phi-headless agents cancel <agent_id>
 |---|---|---|
 | P0 | 本文件 + ADR-0012/0013/0014；事件与契约草案 | 文档评审通过 |
 | P1 | 消息线程、`AgentInstance`、子 Run、同步 `Agent`、模型 roster 与 scale 校验 | headless 集成测试：单 Sidekick 完成写文件并回报 |
-| P2 | 异步 `Agent`、多 Sidekick、`wait_for_agents`、`SendMessage`、`TaskStop`、写租约 | 并发只读 / 单写者 / 取消传播测试 |
+| P2 | 异步 `Agent`、多 Sidekick、收尾等待、`SendMessage`、`TaskStop`、写租约 | 并发只读 / 单写者 / 取消传播测试 |
 | P3 | 桌面监督界面、协作面板、按 Agent 的用量面板、审批标注 | 手动验收 + UI 测试 |
 | P4 | Matter 与超级 Agent：看板、日程、长期委派、主动性 | 后续单独设计 |
 

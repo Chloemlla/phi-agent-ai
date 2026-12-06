@@ -66,8 +66,14 @@ function toolIcon(name: string) {
     case "fs_write":
       return <IconFilePen />;
     case "Bash":
+    case "BashOutput":
+    case "KillShell":
     case "shell_exec":
       return <IconTerminal />;
+    case "ToolSearch":
+      return <IconFileSearch />;
+    case "MemorySearch":
+    case "MemoryWrite":
     case "memory_search":
     case "memory_write":
       return <IconDatabase />;
@@ -99,14 +105,23 @@ function toolTitle(name: string): string {
     case "Bash":
     case "shell_exec":
       return t("activity.runCommand");
+    case "BashOutput":
+      return t("activity.readCommandOutput");
+    case "KillShell":
+      return t("activity.stopCommand");
+    case "ToolSearch":
+      return t("activity.toolSearch");
+    case "MemorySearch":
     case "memory_search":
       return t("activity.searchMemory");
+    case "MemoryWrite":
     case "memory_write":
       return t("activity.writeMemory");
     case "Agent":
     case "SendMessage":
     case "delegate":
       return t("activity.delegate");
+    case "ArtifactPublish":
     case "artifact_publish":
       return t("activity.publishFile");
     default:
@@ -121,6 +136,8 @@ function toolTarget(input: unknown): string {
     "file_path",
     "path",
     "command",
+    "bash_id",
+    "shell_id",
     "query",
     "pattern",
     "fact",

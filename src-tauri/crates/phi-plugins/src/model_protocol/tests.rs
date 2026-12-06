@@ -61,6 +61,7 @@ fn request() -> ModelRequest {
             input_schema: json!({"type": "object"}),
             side_effect: phi_contracts::ports::SideEffect::None,
             capabilities: vec![],
+            deferred: false,
         }],
         max_output_tokens: 100,
         thinking: None,

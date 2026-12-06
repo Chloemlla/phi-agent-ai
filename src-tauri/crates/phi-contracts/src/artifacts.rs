@@ -1,6 +1,6 @@
 //! Artifacts: workspace files the agent surfaces into the conversation.
 //!
-//! The `artifact_publish` tool returns an [`ArtifactSummary`] as its tool
+//! The `ArtifactPublish` tool returns an [`ArtifactSummary`] as its tool
 //! result; the transcript renders that JSON as an artifact card. Preview
 //! content is fetched by the shell on demand through [`ArtifactPreview`], so
 //! file bodies never enter the model context or the journal.
@@ -27,7 +27,7 @@ impl ArtifactKind {
     }
 }
 
-/// Tool result payload for `artifact_publish` and the card model in the
+/// Tool result payload for `ArtifactPublish` and the card model in the
 /// transcript. `path` is workspace-relative.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]

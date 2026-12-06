@@ -12,7 +12,7 @@ use phi_contracts::ports::{SandboxPort, SideEffect, ToolCapability, ToolDefiniti
 use phi_contracts::util::workspace_relative;
 
 use super::pattern;
-use super::tool_definition::tool;
+use super::tool_definition::{optional_u64, tool};
 use super::walk;
 
 const MAX_FILE_BYTES: u64 = 10_000_000;
@@ -32,9 +32,9 @@ pub(crate) fn definition() -> ToolDefinition {
             "output_mode": { "type": "string", "enum": ["files_with_matches", "content", "count"], "description": "Output format; default files_with_matches" },
             "-i": { "type": "boolean", "description": "Case-insensitive search" },
             "-n": { "type": "boolean", "description": "Show line numbers in content mode; default true" },
-            "-A": { "type": "integer", "description": "Lines of trailing context in content mode" },
-            "-B": { "type": "integer", "description": "Lines of leading context in content mode" },
-            "-C": { "type": "integer", "description": "Lines of context in content mode; overrides -A and -B" },
+            "-A": { "type": "integer", "description": "Lines of trailing context in content mode; non-negative integer, values above 50 are capped" },
+            "-B": { "type": "integer", "description": "Lines of leading context in content mode; non-negative integer, values above 50 are capped" },
+            "-C": { "type": "integer", "description": "Lines of context in content mode; overrides -A and -B; non-negative integer, values above 50 are capped" },
             "multiline": { "type": "boolean", "description": "Allow the pattern to match across line boundaries" },
             "head_limit": { "type": "integer", "description": "Maximum output lines or entries; default 250, 0 means unlimited" },
             "offset": { "type": "integer", "description": "Skip the first N output lines or entries" }
@@ -84,16 +84,15 @@ pub(crate) fn run(
     builder.case_insensitive(args.get("-i").and_then(Value::as_bool).unwrap_or(false));
     if multiline {
         builder.dot_matches_new_line(true);
+        builder.multi_line(true);
     }
     let regex = builder
         .build()
         .map_err(|error| format!("Invalid regex: {error}"))?;
 
-    let head_limit = args
-        .get("head_limit")
-        .and_then(Value::as_u64)
-        .unwrap_or(DEFAULT_HEAD_LIMIT as u64) as usize;
-    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let head_limit =
+        optional_u64(args, "head_limit")?.unwrap_or(DEFAULT_HEAD_LIMIT as u64) as usize;
+    let offset = optional_u64(args, "offset")?.unwrap_or(0) as usize;
 
     let requested = args.get("path").and_then(Value::as_str).unwrap_or(".");
     let requested = workspace_relative(workspace, requested);
@@ -136,13 +135,11 @@ pub(crate) fn run(
 
     let content_options = ContentOptions {
         line_numbers: args.get("-n").and_then(Value::as_bool).unwrap_or(true),
-        before: context_argument(args, "-B"),
-        after: context_argument(args, "-A"),
+        before: context_argument(args, "-B")?,
+        after: context_argument(args, "-A")?,
         multiline,
     };
-    let context_all = args
-        .get("-C")
-        .and_then(Value::as_u64)
+    let context_all = optional_u64(args, "-C")?
         .unwrap_or(0)
         .min(MAX_CONTEXT_LINES as u64) as usize;
     let content_options = if context_all > 0 {
@@ -261,11 +258,10 @@ pub(crate) fn run(
     Ok(output)
 }
 
-fn context_argument(args: &Value, name: &str) -> usize {
-    args.get(name)
-        .and_then(Value::as_u64)
+fn context_argument(args: &Value, name: &str) -> Result<usize, String> {
+    Ok(optional_u64(args, name)?
         .unwrap_or(0)
-        .min(MAX_CONTEXT_LINES as u64) as usize
+        .min(MAX_CONTEXT_LINES as u64) as usize)
 }
 
 fn count_matches(text: &str, regex: &Regex, multiline: bool) -> usize {
@@ -482,6 +478,23 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("Invalid regex"));
+        fs::remove_dir_all(ws).unwrap();
+    }
+
+    #[test]
+    fn multiline_anchors_match_individual_lines() {
+        let ws = workspace("multiline-anchor");
+        fs::write(ws.join("lines.txt"), "alpha\nbeta\n").unwrap();
+        let out = run_grep(
+            &ws,
+            json!({
+                "pattern": "alpha$",
+                "path": "lines.txt",
+                "multiline": true,
+                "output_mode": "content"
+            }),
+        );
+        assert_eq!(out, "lines.txt:1:alpha", "{out}");
         fs::remove_dir_all(ws).unwrap();
     }
 }

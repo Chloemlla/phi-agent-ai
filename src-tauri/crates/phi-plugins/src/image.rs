@@ -695,7 +695,7 @@ impl ImagePort for ImagePlugin {
 impl ToolPort for ImagePlugin {
     fn definitions(&self) -> Vec<ToolDefinition> {
         vec![tool(
-            "image_generate",
+            "ImageGenerate",
             "Generate one or more images with the user-configured image model. The model is fixed by the user; you choose only the prompt and, optionally, a supported size. Returns local asset ids that the host can render.",
             json!({
                 "prompt": { "type": "string", "description": "What to draw" },
@@ -719,8 +719,9 @@ impl ToolPort for ImagePlugin {
     ) -> Result<ToolOutput, String> {
         if ctx.role != AgentRole::Lead {
             return Ok(ToolOutput {
-                content: i18n::t("Only the lead agent can generate images"),
+                content: "Only the lead agent can generate images".to_string(),
                 is_error: true,
+                images: Vec::new(),
             });
         }
         let prompt = call
@@ -731,8 +732,9 @@ impl ToolPort for ImagePlugin {
             .filter(|value| !value.is_empty());
         let Some(prompt) = prompt else {
             return Ok(ToolOutput {
-                content: i18n::t("Missing required argument: prompt"),
+                content: "Missing required argument: prompt".to_string(),
                 is_error: true,
+                images: Vec::new(),
             });
         };
         let status = self.status();
@@ -740,8 +742,9 @@ impl ToolPort for ImagePlugin {
             return Ok(ToolOutput {
                 content: status
                     .reason
-                    .unwrap_or_else(|| i18n::t("Image generation is not ready")),
+                    .unwrap_or_else(|| "Image generation is not ready".to_string()),
                 is_error: true,
+                images: Vec::new(),
             });
         }
         let config = self.config.snapshot();
@@ -758,15 +761,12 @@ impl ToolPort for ImagePlugin {
             let used = counts.get(&turn_key).copied().unwrap_or(0);
             if used + requested > config.max_per_turn {
                 return Ok(ToolOutput {
-                    content: i18n::t_args(
+                    content: format!(
                         "Image generation limit reached for this turn ({used}+{requested} > {max})",
-                        &[
-                            ("used", used.to_string()),
-                            ("requested", requested.to_string()),
-                            ("max", config.max_per_turn.to_string()),
-                        ],
+                        max = config.max_per_turn
                     ),
                     is_error: true,
+                    images: Vec::new(),
                 });
             }
         }
@@ -794,8 +794,9 @@ impl ToolPort for ImagePlugin {
         };
         if !request.reference_assets.is_empty() {
             return Ok(ToolOutput {
-                content: i18n::t("Reference images are not supported by this image adapter yet"),
+                content: "Reference images are not supported by this image adapter yet".to_string(),
                 is_error: true,
+                images: Vec::new(),
             });
         }
         let response = match self
@@ -807,6 +808,7 @@ impl ToolPort for ImagePlugin {
                 return Ok(ToolOutput {
                     content: error,
                     is_error: true,
+                    images: Vec::new(),
                 });
             }
         };
@@ -826,8 +828,9 @@ impl ToolPort for ImagePlugin {
                 "model": model,
                 "assets": response.assets,
             }))
-            .unwrap_or_else(|_| i18n::t("Image generated")),
+            .unwrap_or_else(|_| "Image generated".to_string()),
             is_error: false,
+            images: Vec::new(),
         })
     }
 }

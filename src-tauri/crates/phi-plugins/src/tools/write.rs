@@ -9,9 +9,8 @@ use phi_contracts::ports::{SandboxPort, SideEffect, ToolCapability, ToolDefiniti
 use phi_contracts::util::workspace_relative;
 
 use super::backup;
+use super::read;
 use super::tool_definition::tool;
-
-const MAX_CONTENT_BYTES: usize = 2_000_000;
 
 pub(crate) fn definition() -> ToolDefinition {
     tool(
@@ -41,7 +40,7 @@ pub(crate) fn run(
         .get("content")
         .and_then(Value::as_str)
         .ok_or_else(|| "Missing content argument".to_string())?;
-    if content.len() > MAX_CONTENT_BYTES {
+    if content.len() as u64 > read::MAX_FILE_BYTES {
         return Err("Content is too large (>2 MB)".to_string());
     }
 
