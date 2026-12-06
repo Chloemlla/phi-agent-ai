@@ -17,8 +17,12 @@ permissions:
 
 jobs:
   build:
-    name: Build all Android runtime ABIs
+    name: Build runtime (${{ matrix.abi }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a, x86_64, x86]
     steps:
       - uses: actions/checkout@v6
 
@@ -32,10 +36,11 @@ jobs:
       - name: Install pinned NDK
         run: sdkmanager "ndk;27.2.12479018"
 
-      - name: Build engine and loader for all four ABIs
+      - name: Build engine and loader
         run: |
           python3 src-tauri/android-runtime/build.py \
             --ndk "$ANDROID_HOME/ndk/27.2.12479018" \
             --sdk "$ANDROID_HOME" \
+            --abis "${{ matrix.abi }}" \
             --output "$RUNNER_TEMP/linux-runtime/jniLibs" \
             --assets "$RUNNER_TEMP/linux-runtime/assets"

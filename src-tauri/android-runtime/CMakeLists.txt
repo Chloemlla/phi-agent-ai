@@ -47,6 +47,9 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
     list(APPEND PROOT_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/loader-info.c")
 endif()
 add_executable(proot ${PROOT_SOURCES})
+# The pinned ashmem extension uses strcmp/memset without including their header.
+set_source_files_properties("${PROOT_SRC}/extension/ashmem_memfd/ashmem_memfd.c"
+    PROPERTIES COMPILE_OPTIONS "-include;string.h")
 target_include_directories(proot PRIVATE "${PROOT_SRC}" "${TALLOC_SRC}" "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_definitions(proot PRIVATE _GNU_SOURCE _FILE_OFFSET_BITS=64 ARG_MAX=131072
     PROOT_UNBUNDLE_LOADER="/unused")
