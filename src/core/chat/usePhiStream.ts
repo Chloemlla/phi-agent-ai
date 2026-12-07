@@ -10,6 +10,7 @@ const TERMINAL_EVENTS = new Set([
   "RunFailed",
   "RunAborted",
   "RunAwaitingReconciliation",
+  "RunInterrupted",
 ]);
 
 export type PhiStreamOptions = {

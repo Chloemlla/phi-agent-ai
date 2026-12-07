@@ -1,5 +1,27 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { nav, type Page } from "../src/app/nav";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { handleSystemBack, nav, type Page } from "../src/app/nav";
+import { platform } from "../src/platform";
+
+test("native root back backgrounds instead of exiting, but nested back stays in app", async () => {
+  const background = spyOn(platform, "backgroundApp").mockResolvedValue();
+  const exit = spyOn(platform, "exitApp").mockResolvedValue();
+  try {
+    nav.openSettings();
+    handleSystemBack(false);
+    expect(nav.pages()).toHaveLength(0);
+    expect(background).not.toHaveBeenCalled();
+    handleSystemBack(false);
+    expect(background).toHaveBeenCalledTimes(1);
+    expect(exit).not.toHaveBeenCalled();
+    background.mockRejectedValueOnce(new Error("unavailable"));
+    handleSystemBack(false);
+    await Promise.resolve();
+    expect(exit).not.toHaveBeenCalled();
+  } finally {
+    background.mockRestore();
+    exit.mockRestore();
+  }
+});
 
 afterEach(() => {
   nav.settleAt(0);

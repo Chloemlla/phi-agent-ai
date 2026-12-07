@@ -66,6 +66,38 @@ async function mount() {
   await flush();
 }
 
+test("foreground recovery pulls authoritative state and unregisters on disposal", async () => {
+  const get = spyOn(bridge, "getSession").mockImplementation(async (id) => detail(id));
+  mocks.push(get);
+  await mount();
+  await new Promise((resolve) => setTimeout(resolve, 160));
+  get.mockClear();
+  const visibility = Object.getOwnPropertyDescriptor(document, "visibilityState");
+  try {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    expect(get).not.toHaveBeenCalled();
+    get.mockResolvedValue(detail("a", "completed while hidden"));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("pageshow"));
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(chat.detail()?.session.title).toBe("completed while hidden");
+    dispose();
+    get.mockClear();
+    window.dispatchEvent(new Event("focus"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    expect(get).not.toHaveBeenCalled();
+  } finally {
+    if (visibility) Object.defineProperty(document, "visibilityState", visibility);
+    else Reflect.deleteProperty(document, "visibilityState");
+  }
+});
+
 test("switching sessions hides old detail and rejects late responses", async () => {
   const a = deferred<SessionDetail>();
   const b = deferred<SessionDetail>();

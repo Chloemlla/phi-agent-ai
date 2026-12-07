@@ -52,6 +52,14 @@ where
 }
 
 #[tauri::command]
+pub async fn background_app() -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    return crate::android::background_app();
+    #[cfg(not(target_os = "android"))]
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn get_bootstrap(state: State<'_, AppStateHandle>) -> Result<Bootstrap, String> {
     blocking(&state, |node| node.bootstrap()).await
 }
@@ -140,6 +148,8 @@ pub async fn send_message(
     attachment_ids: Option<Vec<String>>,
 ) -> Result<SendResult, String> {
     let run_id = blocking(&state, move |node| {
+        #[cfg(target_os = "android")]
+        let _work = crate::android::WorkReservation::acquire()?;
         node.send_message_full(
             &session_id,
             &text,

@@ -4,6 +4,7 @@
 // instead of importing Tauri plugins directly.
 
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -103,6 +104,11 @@ export const platform = {
   /** Reveal a file in the system file manager. Unsupported on mobile. */
   async revealInFolder(path: string): Promise<void> {
     await revealItemInDir(path);
+  },
+
+  /** Leave the root screen without terminating native agent tasks. */
+  async backgroundApp(): Promise<void> {
+    await invoke("background_app");
   },
 
   async exitApp(): Promise<void> {

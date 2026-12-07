@@ -410,7 +410,19 @@ export function ChatProvider(props: { children: JSX.Element }) {
   onMount(() => {
     const ticker = window.setInterval(() => setNow(Date.now()), 1000);
     const stopStream = stream.start();
+    const resume = () => {
+      if (document.visibilityState !== "hidden") stream.scheduleRefresh();
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("pageshow", resume);
+    window.addEventListener("focus", resume);
+    // Register listeners before reconciling: a terminal event may have arrived
+    // before the webview subscribed, including after an Activity recreation.
+    stream.scheduleRefresh();
     onCleanup(() => {
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("pageshow", resume);
+      window.removeEventListener("focus", resume);
       window.clearInterval(ticker);
       for (const timer of settleTimers.values()) window.clearTimeout(timer);
       settleTimers.clear();

@@ -101,6 +101,14 @@ pub fn t_args(msgid: &str, args: &[(&str, String)]) -> String {
 
 fn zh(msgid: &str) -> Option<&'static str> {
     Some(match msgid {
+        // Android task notification
+        "Agent tasks" => "代理任务",
+        "Agent tasks are active. Tap to return to phi-agent." => {
+            "代理任务正在进行，点击返回 phi-agent。"
+        }
+        "Stop tasks" => "停止任务",
+        "Android background execution is unavailable: {error}" => "Android 后台执行不可用：{error}",
+
         // Generic
         "New session" => "新会话",
         "Unknown language {lang}; expected en or zh-CN" => "未知语言 {lang}；可选 en 或 zh-CN",

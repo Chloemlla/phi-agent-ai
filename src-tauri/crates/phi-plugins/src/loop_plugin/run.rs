@@ -412,7 +412,7 @@ pub(super) async fn run_inner(ctx: &RunContext) -> RunOutcome {
 
         let mut response = None;
         let mut attempt = 0;
-        while attempt < 2 {
+        while attempt < super::retry::MAX_MODEL_ATTEMPTS {
             attempt += 1;
             let call_id = ctx.ids.new_id("call");
             let system_chars = assembled.system.chars().count() as u64;
@@ -516,9 +516,9 @@ pub(super) async fn run_inner(ctx: &RunContext) -> RunOutcome {
                             ),
                         );
                     }
-                    if error.retryable && attempt == 1 {
+                    if let Some(delay) = super::retry::retry_delay(attempt, error.retryable) {
                         tokio::select! {
-                            _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+                            _ = tokio::time::sleep(delay) => {}
                             _ = ctx.cancel.cancelled() => {
                                 return aborted(
                                     ctx,

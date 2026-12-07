@@ -3,6 +3,8 @@
 
 mod api;
 mod app;
+#[cfg(any(target_os = "android", test))]
+mod run_lifetime;
 mod tauri_sink;
 
 #[cfg(target_os = "android")]
@@ -25,10 +27,13 @@ pub fn run() {
             let handle = app.handle().clone();
             let state =
                 compose(handle).map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
+            #[cfg(target_os = "android")]
+            android::register_node(&state);
             app.manage(AppStateHandle(state));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            api::background_app,
             api::get_bootstrap,
             api::set_language,
             api::set_workspace,

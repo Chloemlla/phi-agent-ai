@@ -72,6 +72,7 @@ docs/
 │   ├── decision-model.md            # Jev 类型化决策：审批分流/输出压缩
 │   ├── tools-and-skills.md          # 工具与技能
 │   ├── android-linux.md             # Android 内置 Alpine：模型命令执行与原生打包
+│   ├── android-background.md        # Android 后台任务服务、恢复同步与真机验收
 │   ├── model-gateway.md             # 模型网关与路由
 │   ├── context-and-memory.md        # 上下文与记忆
 │   ├── dreaming.md                  # 梦整理（离线记忆巩固）与上下文压缩

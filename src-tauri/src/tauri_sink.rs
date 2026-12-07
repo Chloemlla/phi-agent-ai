@@ -17,6 +17,8 @@ impl TauriEventSink {
 
 impl EventSink for TauriEventSink {
     fn on_event(&self, record: &EventRecord) {
+        #[cfg(target_os = "android")]
+        crate::android::on_run_event(record);
         if let Ok(value) = serde_json::to_value(record) {
             let _ = self.app.emit("phi://event", value);
         }

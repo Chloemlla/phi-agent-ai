@@ -3,6 +3,145 @@
 use jni::objects::{JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 use phi_i18n as i18n;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+
+static NODE: OnceLock<Weak<phi_node::Node>> = OnceLock::new();
+static ACTIVE_RUNS: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+pub fn register_node(node: &Arc<phi_node::Node>) {
+    let _ = NODE.set(Arc::downgrade(node));
+}
+
+/// All calls use the Activity supplied by tao, not FindClass on an attached
+/// Rust thread (which cannot reliably resolve application classes).
+fn with_activity(
+    call: impl FnOnce(&mut Env, &JObject) -> jni::errors::Result<()>,
+) -> Result<(), String> {
+    let context = ndk_context::android_context();
+    // SAFETY: tao owns the VM and global Activity reference for this process.
+    let vm = unsafe { jni::JavaVM::from_raw(context.vm().cast()) };
+    vm.attach_current_thread(|env| {
+        let activity = unsafe { JObject::from_raw(env, context.context().cast()) };
+        let result = call(env, &activity);
+        // Do not leave a pending Java exception on a reused native thread.
+        if result.is_err() {
+            let _ = env.exception_describe();
+            let _ = env.exception_clear();
+        }
+        result
+    })
+    .map_err(|error| {
+        i18n::t_args(
+            "Android background execution is unavailable: {error}",
+            &[("error", error.to_string())],
+        )
+    })
+}
+
+pub fn background_app() -> Result<(), String> {
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("backgroundAgentApp"),
+            jni_sig!("()V"),
+            &[],
+        )?;
+        Ok(())
+    })
+}
+
+/// Protect the gap between accepting a send and publishing RunScheduled.
+/// Dropping the guard balances failed sends and very fast completed runs too.
+pub struct WorkReservation;
+
+impl WorkReservation {
+    pub fn acquire() -> Result<Self, String> {
+        with_activity(|env, activity| {
+            let channel = env.new_string(i18n::t("Agent tasks"))?;
+            let text = env.new_string(i18n::t(
+                "Agent tasks are active. Tap to return to phi-agent.",
+            ))?;
+            let stop = env.new_string(i18n::t("Stop tasks"))?;
+            env.call_method(
+                activity,
+                jni_str!("prepareAgentWork"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"),
+                &[
+                    JValue::from(&channel),
+                    JValue::from(&text),
+                    JValue::from(&stop),
+                ],
+            )?;
+            Ok(())
+        })?;
+        Ok(Self)
+    }
+}
+
+impl Drop for WorkReservation {
+    fn drop(&mut self) {
+        if let Err(error) = with_activity(|env, activity| {
+            env.call_method(activity, jni_str!("releaseAgentWork"), jni_sig!("()V"), &[])?;
+            Ok(())
+        }) {
+            eprintln!("release Android work reservation: {error}");
+        }
+    }
+}
+
+/// Invoked synchronously in journal order, independently of UI subscribers.
+pub fn on_run_event(record: &phi_kernel::event_bus::EventRecord) {
+    let Some((id, active)) = crate::run_lifetime::transition(&record.payload) else {
+        return;
+    };
+    {
+        let mut state = ACTIVE_RUNS
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let runs = state.get_or_insert_with(HashSet::new);
+        if active {
+            runs.insert(id.to_string());
+        } else {
+            runs.remove(id);
+        }
+    }
+    if let Err(error) = with_activity(|env, activity| {
+        let id = env.new_string(id)?;
+        env.call_method(
+            activity,
+            jni_str!("setAgentRun"),
+            jni_sig!("(Ljava/lang/String;Z)V"),
+            &[JValue::from(&id), JValue::from(active)],
+        )?;
+        Ok(())
+    }) {
+        eprintln!("update Android run lifetime: {error}");
+    }
+}
+
+// This callback never uses the WebView and never holds the run-set lock while
+// cancelling: cancellation can publish further terminal events.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukirya_phi_AgentRunService_cancelAgentRuns(
+    _env: *mut jni::sys::JNIEnv,
+    _service: jni::sys::jobject,
+) {
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(node) = NODE.get().and_then(Weak::upgrade) else {
+            return;
+        };
+        let ids: Vec<String> = ACTIVE_RUNS
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .as_ref()
+            .map(|runs| runs.iter().cloned().collect())
+            .unwrap_or_default();
+        for id in ids {
+            node.cancel_run(&id);
+        }
+    }));
+}
 
 /// The image plugin caps uploads at 50 MiB; stop streaming a hostile provider
 /// before the byte vector grows past what could ever be accepted.

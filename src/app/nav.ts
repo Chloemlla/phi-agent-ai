@@ -12,7 +12,7 @@
 //
 //   1. close the top overlay layer (sheet, popover, dialog, drawer)
 //   2. otherwise pop the top page if its leave guard allows
-//   3. otherwise report false so the platform may exit
+//   3. otherwise report false so the platform may background the task
 
 import { createRoot, createSignal } from "solid-js";
 import { isNativeDesktop, platform as nativePlatform } from "../platform";
@@ -52,6 +52,16 @@ export function isSettingsPage(page: Page): boolean {
 }
 
 const DIRECT: Projection = { present: (update) => update(), hidden: () => false };
+
+/** Root back backgrounds the task; it must never terminate running agents. */
+export function handleSystemBack(canGoBack: boolean): void {
+  if (nav.back()) return;
+  if (canGoBack) {
+    window.history.back();
+    return;
+  }
+  void nativePlatform.backgroundApp().catch(() => undefined);
+}
 
 export const nav = createRoot(() => {
   const [pages, setPages] = createSignal<readonly Page[]>([]);
@@ -165,14 +175,7 @@ export const nav = createRoot(() => {
   if (typeof window !== "undefined") {
     // Native Android hardware/gesture back via Tauri plugin.
     if (isNativeDesktop()) {
-      void nativePlatform.onBackButton((canGoBack) => {
-        if (api.back()) return;
-        if (canGoBack) {
-          window.history.back();
-          return;
-        }
-        void nativePlatform.exitApp().catch(() => undefined);
-      });
+      void nativePlatform.onBackButton(handleSystemBack);
     } else if (env.capabilities().systemBack) {
       // Browser preview: keep one trap entry on top of history.
       window.history.pushState({ phi: "trap" }, "");

@@ -18,6 +18,7 @@ use phi_kernel::registry::Contribution;
 
 mod compaction;
 mod context;
+mod retry;
 mod run;
 mod support;
 mod tool_pipeline;
