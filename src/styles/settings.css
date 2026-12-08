@@ -372,6 +372,11 @@
   }
 
   /* ── Fetch models sheet ─────────────────────────────────────────── */
+  .model-fetch-dialog {
+    width: min(680px, calc(100vw - 48px));
+    max-height: 80dvh;
+    overflow: auto;
+  }
   .fetch-models-sheet {
     display: flex;
     flex-direction: column;

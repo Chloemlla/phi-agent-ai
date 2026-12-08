@@ -99,6 +99,12 @@ pub struct RunView {
     #[serde(default)]
     pub cache_write_tokens: u64,
     pub pending_approval_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_attempt: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_error: Option<String>,
     pub error: Option<String>,
     pub stop_confirmation: Option<String>,
     pub started_at: Option<String>,

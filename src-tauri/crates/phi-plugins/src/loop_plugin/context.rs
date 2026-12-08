@@ -47,6 +47,9 @@ pub(super) fn role_prompt(
 ) -> String {
     match ctx.role {
         AgentRole::Lead => {
+            if !ctx.fusion {
+                return "## Solo mode\nWork directly on the task. Delegation is disabled for this run.".to_string();
+            }
             let mut prompt = String::from(
                 "## Delegation\n\
                  You are the lead agent and the only agent that talks to the user.\n\

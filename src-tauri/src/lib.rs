@@ -46,6 +46,7 @@ pub fn run() {
             api::get_session,
             api::send_message,
             api::add_image_attachment,
+            api::import_attachment_bytes,
             api::image_asset_data_url,
             api::export_image_asset,
             api::read_artifact,

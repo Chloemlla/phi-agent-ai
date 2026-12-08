@@ -275,6 +275,7 @@ impl RuntimePort for LoopPlugin {
         }
 
         let ctx = RunContext {
+            fusion: req.fusion,
             bus: self.bus.clone(),
             ids: self.ids.clone(),
             blob: self.blob.clone(),
@@ -339,6 +340,7 @@ impl RuntimePort for LoopPlugin {
 }
 
 struct RunContext {
+    fusion: bool,
     bus: Arc<EventBus>,
     ids: Arc<dyn IdPort>,
     blob: Arc<dyn BlobPort>,

@@ -854,6 +854,27 @@ impl Node {
         thinking: Option<&str>,
         attachment_ids: &[String],
     ) -> Result<String, String> {
+        self.send_message_with_fusion(
+            session_id,
+            text,
+            provider_id,
+            model,
+            thinking,
+            attachment_ids,
+            true,
+        )
+    }
+
+    pub fn send_message_with_fusion(
+        &self,
+        session_id: &str,
+        text: &str,
+        provider_id: Option<&str>,
+        model: Option<&str>,
+        thinking: Option<&str>,
+        attachment_ids: &[String],
+        fusion: bool,
+    ) -> Result<String, String> {
         self.require_writable()?;
         if self.kernel.mode() != RunMode::Normal {
             return Err(i18n::t_args(
@@ -928,6 +949,7 @@ impl Node {
         }
         session.append_message(session_id, Some(&turn.turn_id), Role::User, blocks)?;
         runtime.start_run(StartRunRequest {
+            fusion,
             session_id: session_id.to_string(),
             turn_id: turn.turn_id,
             workspace,
@@ -1046,6 +1068,59 @@ impl Node {
             .image()
             .ok_or_else(|| i18n::t("Image attachments are not available"))?
             .store_upload_bytes(bytes, name, session_id)
+    }
+
+    /// Explicit user-selected files are copied into an isolated workspace
+    /// directory so Read can consume them without granting external access.
+    pub fn add_file_attachment_bytes(&self, bytes: Vec<u8>, name: &str) -> Result<String, String> {
+        use std::io::Write;
+        self.require_writable()?;
+        if bytes.len() > 20 * 1024 * 1024 {
+            return Err(i18n::t("Attachment exceeds 20 MB"));
+        }
+        let workspace = self.current_workspace()?;
+        let sandbox = self.artifact_sandbox()?;
+        let directory = format!("attachment-{}", uuid::Uuid::new_v4());
+        let folder = sandbox.resolve_path(&workspace, &directory)?;
+        std::fs::create_dir(&folder).map_err(|e| {
+            i18n::t_args(
+                "Failed to import attachment: {error}",
+                &[("error", e.to_string())],
+            )
+        })?;
+        let safe_name: String = name
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .take(120)
+            .collect();
+        let safe_name = if safe_name.is_empty() || safe_name == "." || safe_name == ".." {
+            "file"
+        } else {
+            &safe_name
+        };
+        let relative = format!("{directory}/{safe_name}");
+        let result = (|| {
+            let path = sandbox.resolve_path(&workspace, &relative)?;
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+                .map_err(|e| e.to_string())?;
+            file.write_all(&bytes).map_err(|e| e.to_string())?;
+            Ok(relative)
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+        result.map_err(|error: String| {
+            i18n::t_args("Failed to import attachment: {error}", &[("error", error)])
+        })
     }
 
     pub fn image_asset_data_url(&self, asset_id: &str) -> Result<String, String> {

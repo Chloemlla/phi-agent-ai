@@ -260,22 +260,13 @@ impl StreamDecoder for ChatDecoder {
             return Ok(vec![StreamDelta::Done]);
         }
         let value: Value = serde_json::from_str(data).map_err(|error| {
-            model_error(i18n::t_args(
+            super::common::transient_response_error(i18n::t_args(
                 "SSE data is not valid JSON: {error}",
                 &[("error", error.to_string())],
             ))
         })?;
         if value.get("error").is_some() {
-            return Err(model_error(i18n::t_args(
-                "SSE error: {message}",
-                &[(
-                    "message",
-                    value["error"]["message"]
-                        .as_str()
-                        .unwrap_or("unknown")
-                        .to_string(),
-                )],
-            )));
+            return Err(super::common::response_error(&value));
         }
         if let Some(usage) = value.get("usage") {
             let cache_read = usage["prompt_tokens_details"]["cached_tokens"]

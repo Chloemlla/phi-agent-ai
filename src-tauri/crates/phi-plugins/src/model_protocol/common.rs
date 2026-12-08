@@ -318,6 +318,46 @@ pub fn model_error(message: impl Into<String>) -> ModelError {
     ModelError::new(message, false)
 }
 
+/// Provider errors inside a successful HTTP/SSE response need the same retry
+/// policy as HTTP failures. Unknown/transient failures are bounded by the loop.
+pub fn response_error(value: &Value) -> ModelError {
+    let error = value
+        .pointer("/response/error")
+        .or_else(|| value.get("error"))
+        .unwrap_or(value);
+    let code = error.get("code").and_then(Value::as_str).unwrap_or("");
+    let kind = error.get("type").and_then(Value::as_str).unwrap_or("");
+    let permanent = [
+        "invalid_api_key",
+        "authentication_error",
+        "permission_error",
+        "permission_denied",
+        "invalid_request_error",
+        "model_not_found",
+        "context_length_exceeded",
+        "insufficient_quota",
+        "billing_hard_limit_reached",
+    ];
+    let status = error
+        .get("status")
+        .or_else(|| value.get("status"))
+        .and_then(Value::as_u64);
+    let retryable = !permanent.contains(&code)
+        && !permanent.contains(&kind)
+        && !matches!(status, Some(400 | 401 | 403 | 404 | 422));
+    ModelError::new(
+        i18n::t_args(
+            "SSE error: {message}",
+            &[("message", extract_error_detail(&value.to_string()))],
+        ),
+        retryable,
+    )
+}
+
+pub fn transient_response_error(message: impl Into<String>) -> ModelError {
+    ModelError::new(message, true)
+}
+
 /// Stable, human-readable classification for HTTP failures. The prefixes are
 /// intentionally part of the contract: shells can show a targeted message.
 pub fn parse_http_error(status: u16, body: &str) -> ModelError {
@@ -337,7 +377,8 @@ fn extract_error_detail(body: &str) -> String {
     let parsed = serde_json::from_str::<Value>(body).ok();
     let message = parsed.as_ref().and_then(|value| {
         value
-            .pointer("/error/message")
+            .pointer("/response/error/message")
+            .or_else(|| value.pointer("/error/message"))
             .or_else(|| value.get("message"))
             .or_else(|| value.get("detail"))
             .and_then(|value| value.as_str())

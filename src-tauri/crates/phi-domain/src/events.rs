@@ -298,6 +298,10 @@ pub enum DomainEvent {
         call_id: String,
         run_id: String,
         error: String,
+        #[serde(default)]
+        retry_at: Option<String>,
+        #[serde(default)]
+        retry_attempt: Option<u32>,
     },
 
     // ── tools ─────────────────────────────────────────────────────────

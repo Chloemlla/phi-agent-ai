@@ -257,7 +257,7 @@ impl StreamDecoder for ResponsesDecoder {
             return Ok(vec![StreamDelta::Done]);
         }
         let value: Value = serde_json::from_str(data).map_err(|error| {
-            model_error(i18n::t_args(
+            super::common::transient_response_error(i18n::t_args(
                 "SSE data is not valid JSON: {error}",
                 &[("error", error.to_string())],
             ))
@@ -341,15 +341,7 @@ impl StreamDecoder for ResponsesDecoder {
                 deltas.push(StreamDelta::Done);
             }
             "response.failed" | "error" => {
-                let message = value["response"]["error"]["message"]
-                    .as_str()
-                    .or_else(|| value["error"]["message"].as_str())
-                    .or_else(|| value["message"].as_str())
-                    .unwrap_or("unknown");
-                return Err(model_error(i18n::t_args(
-                    "SSE error: {message}",
-                    &[("message", message.to_string())],
-                )));
+                return Err(super::common::response_error(&value));
             }
             _ => {}
         }

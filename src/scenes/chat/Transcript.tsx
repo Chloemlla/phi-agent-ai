@@ -138,6 +138,11 @@ function StreamingRow(props: {
           );
         }}
       </Index>
+      <Show when={!props.ended}>
+        <span class="row-pending" role="status" aria-label={t("chat.waiting")}>
+          <RippleDots />
+        </span>
+      </Show>
       <Show when={props.ended}>
         <div class="row-notice" data-tone="neutral">
           <div class="notice-line">
@@ -357,6 +362,25 @@ export function Transcript(props: TranscriptProps) {
         </div>
       </div>
 
+      <Show when={runActive() && run()?.retryError}>
+        <div class="row-notice" data-tone="warning" role="status">
+          <details class="notice-details">
+            <summary class="notice-line">
+              <span class="notice-title">{t("chat.retryError")}</span>
+              <span class="notice-preview">
+                {Math.max(0, Math.ceil((Date.parse(run()?.retryAt ?? "") - chat.now()) / 1000)) > 0
+                  ? t("chat.retryCountdown", {
+                      seconds: Math.ceil((Date.parse(run()!.retryAt!) - chat.now()) / 1000),
+                      attempt: run()?.retryAttempt ?? 1,
+                    })
+                  : t("chat.retryWaiting")}
+              </span>
+              <IconChevronRight />
+            </summary>
+            <pre class="notice-pre mono">{run()?.retryError}</pre>
+          </details>
+        </div>
+      </Show>
       <button
         type="button"
         class="scroll-bottom-btn"

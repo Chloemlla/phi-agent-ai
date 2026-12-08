@@ -105,7 +105,7 @@ describe("createTranscriptProjection", () => {
 
     const orphan = rows[3];
     if (orphan.kind !== "group") throw new Error("expected an orphan result group");
-    expect(orphan.items).toMatchObject([
+    expect(Array.from(orphan.items)).toMatchObject([
       { kind: "result", toolUseId: "tu9", name: null, isError: true },
     ]);
   });
@@ -147,7 +147,7 @@ describe("createTranscriptProjection", () => {
     });
     const secondGroup = groupOf(second);
 
-    expect(secondGroup).not.toBe(firstGroup);
+    expect(secondGroup).toBe(firstGroup);
     expect(secondGroup.key).toBe(firstGroup.key);
     expect(secondGroup.items).toHaveLength(2);
   });

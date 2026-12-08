@@ -22,6 +22,8 @@ import { nav } from "../../app/nav";
 import { syncPrefsFromBootstrap } from "../../app/prefs";
 import {
   addImageAttachment,
+  importAttachmentBytes,
+  type FileAttachment,
   approve as approveCommand,
   artifactAbsolutePath,
   cancelRun as cancelRunCommand,
@@ -60,12 +62,17 @@ export interface ChatStore {
   input: Accessor<string>;
   setInput: Setter<string>;
   attachments: Accessor<ImageAsset[]>;
+  files: Accessor<FileAttachment[]>;
+  attachFiles: (files: File[]) => Promise<void>;
+  removeFile: (path: string) => void;
   attaching: Accessor<boolean>;
   attachImages: () => Promise<void>;
   removeAttachment: (assetId: string) => void;
   creatingSession: Accessor<boolean>;
   deletingSession: Accessor<string | null>;
   selection: Accessor<ModelSelection | null>;
+  fusion: Accessor<boolean>;
+  setFusion: (enabled: boolean) => void;
   updateSelection: (selection: ModelSelection) => void;
   currentRun: Accessor<Run | null>;
   isRunning: Accessor<boolean>;
@@ -105,10 +112,16 @@ export function ChatProvider(props: { children: JSX.Element }) {
     return value?.session.id === currentId() ? value : null;
   };
   const loadError = () => bootstrap.error || session.error;
-  type Draft = { text: string; attachments: ImageAsset[]; sending: boolean };
+  type Draft = {
+    text: string;
+    attachments: ImageAsset[];
+    files: FileAttachment[];
+    sending: boolean;
+  };
   const [drafts, setDrafts] = createStore<Record<string, Draft>>({});
   const input = () => drafts[currentId() ?? ""]?.text ?? "";
   const attachments = () => drafts[currentId() ?? ""]?.attachments ?? [];
+  const files = () => drafts[currentId() ?? ""]?.files ?? [];
   const setInput: Setter<string> = (value) => {
     const next = typeof value === "function" ? value(input()) : value;
     const id = currentId();
@@ -117,7 +130,7 @@ export function ChatProvider(props: { children: JSX.Element }) {
   };
   createEffect(() => {
     const id = currentId();
-    if (id && !drafts[id]) setDrafts(id, { text: "", attachments: [], sending: false });
+    if (id && !drafts[id]) setDrafts(id, { text: "", attachments: [], files: [], sending: false });
   });
   const [attaching, setAttaching] = createSignal(false);
   const [creatingSession, setCreatingSession] = createSignal(false);
@@ -136,6 +149,23 @@ export function ChatProvider(props: { children: JSX.Element }) {
     onRunSucceeded: scheduleSettle,
   });
   const { selection, updateSelection } = useModelSelection(boot);
+  const [fusion, updateFusion] = createSignal(
+    (() => {
+      try {
+        return localStorage.getItem("phi.fusion") !== "false";
+      } catch {
+        return true;
+      }
+    })(),
+  );
+  const setFusion = (enabled: boolean) => {
+    updateFusion(enabled);
+    try {
+      localStorage.setItem("phi.fusion", String(enabled));
+    } catch {
+      /* Best effort. */
+    }
+  };
 
   createEffect(
     on(boot, (value) => {
@@ -230,6 +260,39 @@ export function ChatProvider(props: { children: JSX.Element }) {
     }
   }
 
+  async function attachFiles(selected: File[]) {
+    const id = currentId();
+    if (!id || attaching() || isRunning()) return;
+    setAttaching(true);
+    try {
+      for (const file of selected) {
+        if (file.size > 20 * 1024 * 1024) {
+          notifyError(t("composer.fileTooLarge"));
+          continue;
+        }
+        try {
+          const imported = await importAttachmentBytes(id, file);
+          if (!drafts[id]) continue;
+          if (imported.image) setDrafts(id, "attachments", (prev) => [...prev, imported.image!]);
+          else if (imported.path)
+            setDrafts(id, "files", (prev) => [
+              ...prev,
+              { path: imported.path!, name: imported.name ?? file.name },
+            ]);
+        } catch (error) {
+          notifyError(error);
+        }
+      }
+    } finally {
+      setAttaching(false);
+    }
+  }
+
+  function removeFile(path: string) {
+    const id = currentId();
+    if (id) setDrafts(id, "files", (prev) => prev.filter((file) => file.path !== path));
+  }
+
   function removeAttachment(assetId: string) {
     const id = currentId();
     if (id)
@@ -240,6 +303,16 @@ export function ChatProvider(props: { children: JSX.Element }) {
     const id = currentId();
     const outgoing = fromComposer ? attachments() : [];
     const attachmentIds = outgoing.map((asset) => asset.assetId);
+    const outgoingFiles = fromComposer ? files() : [];
+    if (outgoingFiles.length)
+      text = [
+        text,
+        ...outgoingFiles.map((file) =>
+          t("composer.fileReference", { path: JSON.stringify(file.path) }),
+        ),
+      ]
+        .filter(Boolean)
+        .join("\n\n");
     if (!id || composerDisabled() || (!text && attachmentIds.length === 0)) return;
     const submitted = input();
     setDrafts(id, "sending", true);
@@ -248,6 +321,7 @@ export function ChatProvider(props: { children: JSX.Element }) {
     try {
       const result = await sendMessage({
         sessionId: id,
+        fusion: fusion(),
         text,
         ...(pick
           ? { providerId: pick.providerId, model: pick.modelId, thinking: pick.thinking }
@@ -257,6 +331,9 @@ export function ChatProvider(props: { children: JSX.Element }) {
       if (currentId() === id) stream.setStreamRunId(result.runId);
       if (fromComposer) {
         if (drafts[id].text === submitted) setDrafts(id, "text", "");
+        setDrafts(id, "files", (items) =>
+          items.filter((file) => !outgoingFiles.some((sent) => sent.path === file.path)),
+        );
         setDrafts(id, "attachments", (items) =>
           items.filter((asset) => !attachmentIds.includes(asset.assetId)),
         );
@@ -272,7 +349,7 @@ export function ChatProvider(props: { children: JSX.Element }) {
   function send() {
     if (attaching()) return;
     const text = input().trim();
-    if (!text && attachments().length === 0) return;
+    if (!text && attachments().length === 0 && files().length === 0) return;
     void sendText(text, true);
   }
 
@@ -442,12 +519,17 @@ export function ChatProvider(props: { children: JSX.Element }) {
     input,
     setInput,
     attachments,
+    files,
+    attachFiles,
+    removeFile,
     attaching,
     attachImages,
     removeAttachment,
     creatingSession,
     deletingSession,
     selection,
+    fusion,
+    setFusion,
     updateSelection,
     currentRun,
     isRunning,

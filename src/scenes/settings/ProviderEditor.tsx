@@ -5,7 +5,6 @@
 
 import {
   Button,
-  ChoiceRow,
   FieldRow,
   IconButton,
   ListGroup,
@@ -54,6 +53,7 @@ import {
   type ProviderView,
 } from "../../core/settings/types";
 import { ModelFetchSheet } from "./ModelFetchSheet";
+import { SettingsChoice as ChoiceRow } from "./SettingsChoice";
 import { SettingsPage } from "./SettingsPage";
 
 export interface ProviderEditorProps {

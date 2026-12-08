@@ -575,12 +575,16 @@
 
   /* ── Transcript scroller & virtualization ───────────────────────── */
   .transcript-shell {
+    display: flex;
+    flex-direction: column;
     position: relative;
     flex: 1;
     min-height: 0;
     overflow: hidden;
   }
   .transcript {
+    flex: 1;
+    min-height: 0;
     width: 100%;
     height: 100%;
     overflow-y: auto;
@@ -699,7 +703,13 @@
     height: 56px;
     border-radius: var(--r-md);
   }
+  .message-image--thumbnail .image-open {
+    width: 100%;
+    height: 100%;
+    padding: 0;
+  }
   .message-image--thumbnail img {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -980,7 +990,7 @@
     color: var(--text-2);
   }
   .activity[data-failed] .activity-summary {
-    color: var(--danger-text);
+    color: var(--text-3);
   }
   .activity-lead {
     display: inline-flex;
@@ -993,7 +1003,7 @@
     color: var(--accent);
   }
   .activity[data-failed] .activity-lead {
-    color: var(--danger);
+    color: var(--text-3);
   }
   .activity-lead .lucide {
     width: 15px;
@@ -1066,7 +1076,7 @@
   }
   .activity-step[data-status="failed"] .step-icon,
   .activity-step[data-status="failed"] .step-verb {
-    color: var(--danger-text);
+    color: var(--text-3);
   }
   .step-content {
     flex: 1;
@@ -1162,8 +1172,26 @@
     overscroll-behavior-x: contain;
   }
   .step-output[data-error] {
-    color: var(--danger-text);
-    background: var(--danger-tint);
+    color: var(--text-2);
+    background: var(--fill);
+  }
+  .math-display {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    padding: 8px 0;
+  }
+  .mermaid-diagram {
+    margin: 12px 0;
+    overflow-x: auto;
+  }
+  .mermaid-diagram svg {
+    max-width: 100%;
+    height: auto;
+  }
+  .mermaid-diagram figcaption {
+    color: var(--text-3);
+    font-size: var(--text-sm);
   }
 
   [data-shimmer] {
@@ -1578,8 +1606,11 @@
   .composer-wrap {
     width: 100%;
     padding: 8px var(--gutter) calc(14px + var(--safe-bottom));
-    background: var(--bg);
+    background: transparent;
     flex-shrink: 0;
+  }
+  :root[data-keyboard] .composer-wrap {
+    padding-bottom: 8px;
   }
   .composer {
     width: 100%;
@@ -1601,6 +1632,44 @@
       0 6px 18px -6px var(--shadow-tint);
   }
 
+  .composer-additions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    max-width: var(--chat-max);
+    margin: 16px auto 0;
+    padding: 12px 0;
+  }
+  .composer-additions .btn {
+    min-height: 88px;
+    flex-direction: column;
+    gap: 8px;
+    border-radius: var(--r-lg);
+  }
+  .composer-file {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    background: var(--fill);
+    border-radius: var(--r-md);
+  }
+  .composer-file span {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .composer-file > svg {
+    width: 20px;
+    height: 20px;
+  }
+  .transcript-shell > .row-notice {
+    flex-shrink: 0;
+    margin: 4px var(--gutter);
+    max-height: 30%;
+    overflow: auto;
+  }
   .composer-attachments {
     display: flex;
     flex-wrap: wrap;
@@ -1815,6 +1884,20 @@
     font-weight: var(--weight-medium);
     color: var(--text-3);
     padding: 4px 10px 3px;
+  }
+  .model-brand {
+    display: inline-flex;
+    flex: 0 0 20px;
+    align-items: center;
+    justify-content: center;
+  }
+  .model-brand img,
+  .model-brand svg {
+    width: 20px;
+    height: 20px;
+  }
+  :root[data-theme="dark"] .model-brand img {
+    filter: invert(1);
   }
   .model-option-name {
     flex: 1;

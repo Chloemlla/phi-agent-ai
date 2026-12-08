@@ -212,7 +212,7 @@ export function ActivityGroup(props: ActivityGroupProps) {
   const initialOpen = () => {
     const saved = disclosureState.get(props.groupKey);
     if (saved !== undefined) return saved;
-    return summary().failed > 0 || summary().live;
+    return summary().live;
   };
 
   const [open, setOpen] = createSignal(initialOpen());
@@ -235,10 +235,7 @@ export function ActivityGroup(props: ActivityGroupProps) {
     >
       <summary class="activity-summary">
         <span class="activity-lead" aria-hidden="true">
-          <Show
-            when={summary().live}
-            fallback={summary().failed > 0 ? <IconAlert /> : <IconSparkles />}
-          >
+          <Show when={summary().live} fallback={<IconSparkles />}>
             <RippleDots />
           </Show>
         </span>
@@ -246,9 +243,7 @@ export function ActivityGroup(props: ActivityGroupProps) {
           {summary().title}
         </span>
         <Show when={summary().failed > 0}>
-          <span class="pill" data-tone="danger">
-            {t("activity.failedCount", { n: summary().failed })}
-          </span>
+          <span class="pill">{t("activity.failedCount", { n: summary().failed })}</span>
         </Show>
         <span class="activity-chevron" aria-hidden="true">
           <IconChevronRight />
@@ -305,8 +300,11 @@ export function ActivityGroup(props: ActivityGroupProps) {
                   if (res) return res.isError ? "failed" : "done";
                   return props.runActive() ? "running" : "done";
                 };
-                const target = toolTarget(item.input);
-                const [expanded, setExpanded] = createSignal(status() === "failed");
+                const target = () => toolTarget(item.input);
+                const disclosureKey = `${props.groupKey}:${item.toolUseId}`;
+                const [expanded, setExpanded] = createSignal(
+                  disclosureState.get(disclosureKey) ?? false,
+                );
                 // Mounted on first open and kept so closing can animate.
                 const [everExpanded, setEverExpanded] = createSignal(expanded());
 
@@ -323,6 +321,9 @@ export function ActivityGroup(props: ActivityGroupProps) {
                         open={expanded()}
                         onToggle={(event) => {
                           setExpanded(event.currentTarget.open);
+                          disclosureState.set(disclosureKey, event.currentTarget.open);
+                          if (disclosureState.size > 1000)
+                            disclosureState.delete(disclosureState.keys().next().value!);
                           if (event.currentTarget.open) setEverExpanded(true);
                         }}
                       >
@@ -333,9 +334,9 @@ export function ActivityGroup(props: ActivityGroupProps) {
                           >
                             {toolTitle(item.name)}
                           </span>
-                          <Show when={target}>
-                            <span class="step-target mono" title={target}>
-                              {target}
+                          <Show when={target()}>
+                            <span class="step-target mono" title={target()}>
+                              {target()}
                             </span>
                           </Show>
                         </summary>

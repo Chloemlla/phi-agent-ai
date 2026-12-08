@@ -17,6 +17,7 @@ import { ChatProvider, useChat } from "../core/chat/ChatProvider";
 import { SplitFrame } from "../frames/SplitFrame";
 import { StackFrame } from "../frames/StackFrame";
 import { t } from "../i18n";
+import { useVisualViewport } from "./viewport";
 import { env } from "./env";
 import { nav, type Page } from "./nav";
 import { createPageScene } from "./PageScene";
@@ -24,6 +25,7 @@ import { ChatScene } from "../scenes/chat/ChatScene";
 import { CaptionButtons, TrafficLightInset } from "../frames/WindowChrome";
 
 function AppShell() {
+  useVisualViewport();
   const chat = useChat();
   const [sidebarCollapsed, setSidebarCollapsed] = createSignal(false);
   let searchInput: HTMLInputElement | undefined;

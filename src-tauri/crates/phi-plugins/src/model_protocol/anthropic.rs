@@ -10,7 +10,7 @@ use phi_domain::message::{ChatMessage, ContentBlock, Role};
 use phi_i18n as i18n;
 
 use super::common::{
-    PreparedRequest, ProtocolResponse, StreamDecoder, StreamDelta, model_error, parse_arguments,
+    PreparedRequest, ProtocolResponse, StreamDecoder, StreamDelta, parse_arguments,
 };
 
 pub(super) fn build_body(req: &ModelRequest, prepared: &PreparedRequest, stream: bool) -> Value {
@@ -242,7 +242,7 @@ impl StreamDecoder for AnthropicDecoder {
             return Ok(Vec::new());
         }
         let value: Value = serde_json::from_str(data).map_err(|error| {
-            model_error(i18n::t_args(
+            super::common::transient_response_error(i18n::t_args(
                 "SSE data is not valid JSON: {error}",
                 &[("error", error.to_string())],
             ))
@@ -377,16 +377,7 @@ impl StreamDecoder for AnthropicDecoder {
                 deltas.push(StreamDelta::Done);
             }
             "error" => {
-                return Err(model_error(i18n::t_args(
-                    "SSE error: {message}",
-                    &[(
-                        "message",
-                        value["error"]["message"]
-                            .as_str()
-                            .unwrap_or("unknown")
-                            .to_string(),
-                    )],
-                )));
+                return Err(super::common::response_error(&value));
             }
             _ => {}
         }

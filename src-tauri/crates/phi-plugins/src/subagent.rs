@@ -263,6 +263,7 @@ impl SubagentToolsPlugin {
         }
 
         let request = StartRunRequest {
+            fusion: false,
             session_id: ctx.session_id.clone(),
             turn_id: ctx.turn_id.clone(),
             workspace: ctx.workspace.clone(),
@@ -438,6 +439,7 @@ impl SubagentToolsPlugin {
             .as_deref()
             .and_then(ThinkingEffort::parse);
         let request = StartRunRequest {
+            fusion: false,
             session_id: recipient.session_id.clone(),
             turn_id: recipient.turn_id.clone(),
             workspace: ctx.workspace.clone(),

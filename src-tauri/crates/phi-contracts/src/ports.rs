@@ -560,6 +560,8 @@ pub trait ContextPort: Send + Sync {
 
 #[derive(Clone, Debug)]
 pub struct StartRunRequest {
+    /// Whether the lead may delegate to sidekicks for this run.
+    pub fusion: bool,
     pub session_id: String,
     pub turn_id: String,
     pub workspace: PathBuf,

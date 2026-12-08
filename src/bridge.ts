@@ -87,6 +87,7 @@ export type SendMessageInput = {
   model?: string;
   thinking?: ThinkingLevel;
   attachmentIds?: string[];
+  fusion?: boolean;
 };
 
 export function sendMessage(input: SendMessageInput): Promise<SendResult> {
@@ -96,6 +97,21 @@ export function sendMessage(input: SendMessageInput): Promise<SendResult> {
 /** Upload a local image and bind it to a session (or to no session yet). */
 export function addImageAttachment(sessionId: string | null, path: string): Promise<ImageAsset> {
   return invoke<ImageAsset>("add_image_attachment", { sessionId, path });
+}
+
+export type FileAttachment = { path: string; name: string };
+export function importAttachmentBytes(
+  sessionId: string,
+  file: File,
+): Promise<{ image?: ImageAsset; path?: string; name?: string }> {
+  return file.arrayBuffer().then((buffer) =>
+    invoke("import_attachment_bytes", {
+      sessionId,
+      name: file.name,
+      bytes: Array.from(new Uint8Array(buffer)),
+      image: file.type.startsWith("image/"),
+    }),
+  );
 }
 
 export function exportImageAsset(assetId: string, path: string): Promise<void> {

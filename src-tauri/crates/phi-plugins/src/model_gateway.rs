@@ -117,7 +117,7 @@ impl ModelGateway {
                     "invalid_response: response is not valid JSON: {error}",
                     &[("error", error.to_string())],
                 ),
-                false,
+                true,
             )
         })?;
         let parsed = parse_response(profile.protocol, &value)?;

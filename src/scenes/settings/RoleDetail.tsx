@@ -6,7 +6,6 @@
 
 import {
   Button,
-  ChoiceRow,
   FieldRow,
   InfoRow,
   ListGroup,
@@ -44,6 +43,7 @@ import {
 } from "../../core/settings/types";
 import { useRoleEditor } from "./roleEditor";
 import { THINKING_LEVELS, type ThinkingLevel } from "../../types";
+import { SettingsChoice as ChoiceRow } from "./SettingsChoice";
 import { SettingsPage } from "./SettingsPage";
 
 const IMAGE_FORMATS = ["png", "jpeg", "webp", "gif", "svg"] as const;

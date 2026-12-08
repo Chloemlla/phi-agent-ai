@@ -104,10 +104,32 @@ export const messages = {
   ],
   "chat.starter.reviewTitle": ["Review uncommitted changes", "审查未提交的变更"],
   "chat.stopped": ["Stopped", "已停止"],
+  "model.fusion": ["Fusion mode", "Fusion 模式"],
+  "model.fusionDescription": [
+    "Let the lead delegate to sidekicks. Changes apply to the next message.",
+    "允许主代理委派协作代理；修改从下一条消息生效。",
+  ],
+  "markdown.diagram": ["Diagram", "图表"],
+  "markdown.diagramPending": [
+    "Diagram could not render; source shown above.",
+    "图表暂时无法渲染，已显示源代码。",
+  ],
+  "chat.retryError": ["Request failed", "请求出错"],
+  "chat.retryCountdown": [
+    "Retry {attempt}/5 in {seconds}s",
+    "将在 {seconds} 秒后重试（{attempt}/5）",
+  ],
+  "chat.retryWaiting": ["Retrying, waiting for response…", "重试中，等待响应…"],
   "chat.waiting": ["Waiting for the model…", "正在等待模型响应…"],
 
   // ── composer ──
-  "composer.attachImages": ["Attach images", "添加图片"],
+  "composer.camera": ["Camera", "拍照"],
+  "composer.photos": ["Photos", "相册"],
+  "composer.files": ["Files", "文件"],
+  "composer.removeFile": ["Remove file", "移除文件"],
+  "composer.fileTooLarge": ["Attachment exceeds 20 MB", "附件超过 20 MB"],
+  "composer.fileReference": ["Attached workspace file: {path}", "已附加工作区文件：{path}"],
+  "composer.attachImages": ["Add attachments", "添加附件"],
   "composer.attachedImages": ["Attached images", "已添加的图片"],
   "composer.attachmentsNeedSession": [
     "Open or create a session before attaching images.",

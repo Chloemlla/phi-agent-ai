@@ -14,6 +14,7 @@ import {
   type BlockNode,
   type InlineNode,
 } from "./markdown/parse";
+import { MathFormula, MermaidDiagram } from "./Scientific";
 import { RichHtml } from "./RichHtml";
 
 function openExternal(url: string, onOpenUrl?: (url: string) => void) {
@@ -73,6 +74,8 @@ function renderInline(nodes: InlineNode[], context: InlineContext): JSX.Element[
     switch (node.kind) {
       case "text":
         return node.value;
+      case "math":
+        return <MathFormula source={node.value} />;
       case "code":
         return <code class="prose-code">{node.value}</code>;
       case "link":
@@ -185,7 +188,12 @@ function renderBlock(
           return <h6 class="prose-h">{content}</h6>;
       }
     }
+    case "math":
+      return <MathFormula source={block.source} display />;
     case "code":
+      if (block.lang.toLowerCase() === "mermaid") return <MermaidDiagram source={block.code} />;
+      if (["math", "latex", "tex"].includes(block.lang.toLowerCase()))
+        return <MathFormula source={block.code} display />;
       return <CodeBlock lang={block.lang} code={block.code} />;
     case "html":
       return (

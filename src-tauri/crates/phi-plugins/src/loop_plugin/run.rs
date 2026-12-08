@@ -306,9 +306,8 @@ pub(super) async fn run_inner(ctx: &RunContext) -> RunOutcome {
     // A text-only truncation continues with an ephemeral prompt: the agent
     // must not fabricate a user-authored message in the transcript.
     let mut continuation_prompt: Option<String> = None;
-    // Memory is retrieved once per run; re-injecting it every step changes the
-    // system prefix mid-run and can invalidate preserved thinking.
-    let mut memory_injected = false;
+    // Retrieve once, then retain the exact suffix across every assembled step.
+    let mut memory_suffix: Option<String> = None;
     let mut step_index = 0_u64;
 
     loop {
@@ -331,9 +330,12 @@ pub(super) async fn run_inner(ctx: &RunContext) -> RunOutcome {
         if ctx.role == AgentRole::Lead {
             assembled.system = format!("{}\n\n{}", assembled.system, INLINE_UI_PROMPT);
         }
-        if !memory_injected {
+        if let Some(suffix) = &memory_suffix {
+            assembled.system.push_str(suffix);
+        } else {
+            let prefix_len = assembled.system.len();
             inject_memory(&ctx, memory_query.as_deref(), &mut assembled).await;
-            memory_injected = true;
+            memory_suffix = Some(assembled.system[prefix_len..].to_string());
         }
         if let Some(prompt) = continuation_prompt.take() {
             assembled.messages.push(ChatMessage::user_text(prompt));
@@ -493,6 +495,11 @@ pub(super) async fn run_inner(ctx: &RunContext) -> RunOutcome {
                     break;
                 }
                 Err(error) => {
+                    let retry_delay = super::retry::retry_delay(attempt, error.retryable);
+                    let retry_at = retry_delay.map(|delay| {
+                        (chrono::Utc::now() + chrono::Duration::seconds(delay.as_secs() as i64))
+                            .to_rfc3339()
+                    });
                     if let Err(publish_error) = ctx.bus.publish(
                         &ctx.session_id,
                         "plugin-loop",
@@ -500,6 +507,8 @@ pub(super) async fn run_inner(ctx: &RunContext) -> RunOutcome {
                             call_id,
                             run_id: ctx.run_id.clone(),
                             error: error.message.clone(),
+                            retry_at,
+                            retry_attempt: retry_delay.map(|_| attempt as u32),
                         },
                     ) {
                         return RunOutcome::Failed(i18n::t_args(

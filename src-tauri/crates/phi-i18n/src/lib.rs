@@ -492,6 +492,8 @@ fn zh(msgid: &str) -> Option<&'static str> {
         "Unsupported image format; use PNG, JPEG, WebP or GIF" => {
             "不支持的图片格式；请使用 PNG、JPEG、WebP 或 GIF"
         }
+        "Attachment exceeds 20 MB" => "附件超过 20 MB",
+        "Failed to import attachment: {error}" => "导入附件失败：{error}",
         "Image attachments are not available" => "图片附件能力不可用",
         "Image is too large ({bytes} bytes; max {max})" => "图片过大（{bytes} 字节；上限 {max}）",
         "The image provider returned an unsupported file format" => {

@@ -2,6 +2,9 @@
 // catalogue metadata, and add the chosen models to the editor draft. The sheet
 // owns fetching/selection state; the editor owns saving and the model draft.
 
+import { env } from "../../app/env";
+import { Modal } from "../../components/Modal";
+import { Dynamic } from "solid-js/web";
 import { Button, Sheet, Spinner, TextField } from "@rya-ui/solid";
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { describeModels, previewModels, type Gateway } from "../../bridge";
@@ -116,7 +119,8 @@ export function ModelFetchSheet(props: {
   }
 
   return (
-    <Sheet
+    <Dynamic
+      component={env.frame() === "split" ? Modal : Sheet}
       open={props.open}
       onClose={props.onClose}
       label={t("providers.selectModels")}
@@ -218,6 +222,6 @@ export function ModelFetchSheet(props: {
           </Show>
         </Show>
       </div>
-    </Sheet>
+    </Dynamic>
   );
 }

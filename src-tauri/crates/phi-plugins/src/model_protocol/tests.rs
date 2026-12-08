@@ -719,6 +719,54 @@ fn anthropic_sse_malformed_arguments_do_not_fail_the_response() {
 }
 
 #[test]
+fn sse_errors_retry_unless_the_provider_reports_a_permanent_failure() {
+    for protocol in [
+        Protocol::AnthropicMessages,
+        Protocol::OpenAiChat,
+        Protocol::OpenAiResponses,
+    ] {
+        for code in [
+            "rate_limit_error",
+            "overloaded_error",
+            "server_error",
+            "unknown_error",
+        ] {
+            let mut stream = decoder(protocol);
+            let value =
+                json!({"type": "error", "error": {"type": code, "message": "request failed"}});
+            assert!(
+                stream
+                    .feed("error", &value.to_string())
+                    .unwrap_err()
+                    .retryable
+            );
+        }
+        for code in [
+            "invalid_api_key",
+            "authentication_error",
+            "permission_error",
+            "invalid_request_error",
+        ] {
+            let mut stream = decoder(protocol);
+            let value =
+                json!({"type": "error", "error": {"type": code, "message": "request failed"}});
+            assert!(
+                !stream
+                    .feed("error", &value.to_string())
+                    .unwrap_err()
+                    .retryable
+            );
+        }
+        let mut stream = decoder(protocol);
+        assert!(stream.feed("message", "{broken").unwrap_err().retryable);
+    }
+    let nested = json!({"response": {"error": {"code": "invalid_api_key", "message": "bad key"}}});
+    let error = super::common::response_error(&nested);
+    assert!(!error.retryable);
+    assert!(error.message.contains("bad key"));
+}
+
+#[test]
 fn http_errors_are_classified() {
     let error = parse_http_error(401, r#"{"error":{"message":"bad key"}}"#);
     assert!(error.message.starts_with("auth:"));

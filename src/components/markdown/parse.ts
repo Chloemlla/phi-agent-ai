@@ -14,6 +14,7 @@ function safeUrl(raw: string): string | null {
 
 export type InlineNode =
   | { kind: "text"; value: string }
+  | { kind: "math"; value: string }
   | { kind: "code"; value: string }
   | { kind: "link"; url: string; label: InlineNode[] }
   | { kind: "strong"; children: InlineNode[] }
@@ -56,6 +57,26 @@ export function parseInline(text: string): InlineNode[] {
 
   while (index < text.length) {
     const char = text[index];
+
+    if (
+      text.startsWith("\\(", index) ||
+      (char === "$" && text[index + 1] !== "$" && !/\s/.test(text[index + 1] ?? " "))
+    ) {
+      const escaped = char === "\\";
+      const opening = escaped ? 2 : 1;
+      const closing = escaped ? "\\)" : "$";
+      let end = text.indexOf(closing, index + opening);
+      while (end > 0 && text[end - 1] === "\\") end = text.indexOf(closing, end + closing.length);
+      if (
+        end > index + opening &&
+        (escaped || (!/\s/.test(text[end - 1]) && !/\d/.test(text[end + 1] ?? "")))
+      ) {
+        flush();
+        nodes.push({ kind: "math", value: text.slice(index + opening, end) });
+        index = end + closing.length;
+        continue;
+      }
+    }
 
     if (char === "\\" && index + 1 < text.length) {
       buffer += text[index + 1];
@@ -151,6 +172,7 @@ export function parseInline(text: string): InlineNode[] {
 // ─────────────────────────── block parsing ───────────────────────────
 
 export type BlockNode =
+  | { kind: "math"; source: string }
   | { kind: "paragraph"; lines: string[] }
   | { kind: "heading"; level: number; text: string }
   | { kind: "code"; lang: string; code: string }
@@ -217,6 +239,7 @@ function isBlockStart(lines: string[], index: number): boolean {
   const line = lines[index];
   if (
     FENCE.test(line) ||
+    /^\s{0,3}(\$\$|\\\[)/.test(line) ||
     HEADING.test(line) ||
     RULE.test(line) ||
     /^\s{0,3}>/.test(line) ||
@@ -296,6 +319,26 @@ export function parseBlocks(lines: string[], starts?: number[]): BlockNode[] {
 
     if (!line.trim()) {
       index += 1;
+      continue;
+    }
+
+    const math = line.match(/^\s{0,3}(\$\$|\\\[)(.*)$/);
+    if (math) {
+      const closing = math[1] === "$$" ? "$$" : "\\]";
+      const source: string[] = [];
+      let rest = math[2];
+      index += 1;
+      while (true) {
+        const end = rest.indexOf(closing);
+        if (end >= 0) {
+          source.push(rest.slice(0, end));
+          break;
+        }
+        source.push(rest);
+        if (index >= lines.length) break;
+        rest = lines[index++];
+      }
+      emit({ kind: "math", source: source.join("\n").trim() });
       continue;
     }
 

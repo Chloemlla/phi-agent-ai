@@ -2,10 +2,11 @@
 // provider's enabled models under provider headings; choosing a model also
 // selects its provider for `send_message`.
 
-import { Button, Overlay, type OverlayHandle } from "@rya-ui/solid";
+import { Button, Overlay, Switch, type OverlayHandle } from "@rya-ui/solid";
 import { For, Show, createMemo } from "solid-js";
 import { nav } from "../../app/nav";
 import { IconCheck, IconChevronLeft, IconChevronRight } from "../../components/Icons";
+import { ModelBrand } from "../../components/ModelBrand";
 import { useChat } from "../../core/chat/ChatProvider";
 import { formatCompactTokens } from "../../format";
 import { t } from "../../i18n";
@@ -115,6 +116,7 @@ export function ModelMenu(props: { overlay: OverlayHandle }) {
                           data-selected={active() || undefined}
                           onClick={() => chooseModel(group.provider.id, model.id)}
                         >
+                          <ModelBrand model={model.id} />
                           <span class="model-option-name">{displayName()}</span>
                           <Show when={model.contextWindow && model.contextWindow > 0}>
                             <span class="choice-item-meta mono">
@@ -135,6 +137,13 @@ export function ModelMenu(props: { overlay: OverlayHandle }) {
             </For>
           </div>
 
+          <div class="model-effort">
+            <div class="model-effort-head">
+              <span class="model-effort-label">{t("model.fusion")}</span>
+              <Switch checked={chat.fusion()} onChange={chat.setFusion} label={t("model.fusion")} />
+            </div>
+            <p class="model-meta">{t("model.fusionDescription")}</p>
+          </div>
           <div class="model-effort">
             <div class="model-effort-head">
               <span class="model-effort-label">{t("model.thinkingEffort")}</span>

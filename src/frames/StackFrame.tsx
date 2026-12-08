@@ -83,9 +83,55 @@ export function StackFrame(props: {
     scroller.addEventListener("pointerdown", motion.cancel, { passive: true });
     onScroll();
 
-    // Native scrolling owns dragging, momentum and snapping as one gesture.
-    // Starting a JS animation on touchend races the WebView's native settling.
-    scroller.addEventListener("touchstart", motion.cancel, { passive: true });
+    // Own horizontal drawer drags once their direction is clear. Native
+    // inertia has distance-dependent duration; mixing it with a JS settle
+    // races on Android. Vertical transcript scrolling remains native.
+    let gesture: { x: number; y: number; left: number; dragging: boolean } | null = null;
+    const touchStart = (event: TouchEvent) => {
+      motion.cancel();
+      if (drawerLocked() || event.touches.length !== 1) return;
+      const target = event.target as HTMLElement;
+      if (target.closest('input, textarea, button, a, [role="slider"], .composer-additions'))
+        return;
+      const touch = event.touches[0];
+      gesture = { x: touch.clientX, y: touch.clientY, left: scroller.scrollLeft, dragging: false };
+    };
+    const touchMove = (event: TouchEvent) => {
+      if (!gesture || event.touches.length !== 1) return;
+      const dx = event.touches[0].clientX - gesture.x;
+      const dy = event.touches[0].clientY - gesture.y;
+      if (!gesture.dragging) {
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) {
+          gesture = null;
+          return;
+        }
+        if (Math.abs(dx) <= 8) return;
+        if (!event.cancelable) {
+          gesture = null;
+          return;
+        }
+        gesture.dragging = true;
+        scroller.style.scrollSnapType = "none";
+      }
+      event.preventDefault();
+      scroller.scrollLeft = Math.max(0, Math.min(drawerPane.offsetWidth, gesture.left - dx));
+      onScroll();
+    };
+    const touchEnd = () => {
+      const dragged = gesture?.dragging;
+      gesture = null;
+      if (!dragged) return;
+      scroller.style.scrollSnapType = "";
+      const opening = scroller.scrollLeft < drawerPane.offsetWidth / 2;
+      motion.to(
+        opening ? 0 : drawerPane.offsetWidth,
+        env.motion() === "reduced" ? 0 : opening ? ENTER_MS : EXIT_MS,
+      );
+    };
+    scroller.addEventListener("touchstart", touchStart, { passive: true });
+    scroller.addEventListener("touchmove", touchMove, { passive: false });
+    scroller.addEventListener("touchend", touchEnd);
+    scroller.addEventListener("touchcancel", touchEnd);
 
     let ro: ResizeObserver | undefined;
     let width = rootEl.clientWidth;
@@ -106,7 +152,10 @@ export function StackFrame(props: {
       motion.cancel();
       scroller.removeEventListener("scroll", onScroll);
       scroller.removeEventListener("pointerdown", motion.cancel);
-      scroller.removeEventListener("touchstart", motion.cancel);
+      scroller.removeEventListener("touchstart", touchStart);
+      scroller.removeEventListener("touchmove", touchMove);
+      scroller.removeEventListener("touchend", touchEnd);
+      scroller.removeEventListener("touchcancel", touchEnd);
     });
   });
 

@@ -1,8 +1,11 @@
 // Chat composer: auto-growing textarea, image attachment thumbnails, adaptive
 // model & effort trigger, context meter, and cross-fading send/stop button.
 
-import { IconButton, createOverlay } from "@rya-ui/solid";
-import { For, Show, createEffect } from "solid-js";
+import { Button, IconButton, createOverlay } from "@rya-ui/solid";
+import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
+import { nav } from "../../app/nav";
+import { keyboardVisible } from "../../app/viewport";
+import { Camera, File, Image } from "lucide-solid";
 import { env } from "../../app/env";
 import { prefs } from "../../app/prefs";
 import { IconArrowUp, IconChevronDown, IconPlus, IconSquare, IconX } from "../../components/Icons";
@@ -22,6 +25,25 @@ export function Composer() {
   const chat = useChat();
   let textarea!: HTMLTextAreaElement;
   const modelMenu = createOverlay();
+  const [attachmentsOpen, setAttachmentsOpen] = createSignal(false);
+  let filePicker!: HTMLInputElement;
+  let photoPicker!: HTMLInputElement;
+  let cameraPicker!: HTMLInputElement;
+  createEffect(() => {
+    if (!attachmentsOpen()) return;
+    const release = nav.pushLayer(() => setAttachmentsOpen(false));
+    onCleanup(release);
+  });
+  createEffect(() => {
+    chat.currentId();
+    setAttachmentsOpen(false);
+  });
+  const receiveFiles = (event: Event & { currentTarget: HTMLInputElement }) => {
+    const files = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = "";
+    setAttachmentsOpen(false);
+    void chat.attachFiles(files);
+  };
 
   createEffect(() => {
     void chat.input();
@@ -30,7 +52,8 @@ export function Composer() {
     textarea.style.height = `${Math.min(textarea.scrollHeight, 196)}px`;
   });
 
-  const hasPayload = () => chat.input().trim().length > 0 || chat.attachments().length > 0;
+  const hasPayload = () =>
+    chat.input().trim().length > 0 || chat.attachments().length > 0 || chat.files().length > 0;
   const canSend = () => hasPayload() && !chat.composerDisabled() && !chat.attaching();
 
   const selectedModelLabel = () => {
@@ -79,8 +102,23 @@ export function Composer() {
           </div>
         </Show>
 
+        <For each={chat.files()}>
+          {(file) => (
+            <div class="composer-file">
+              <File />
+              <span>{file.name}</span>
+              <IconButton
+                size="sm"
+                label={t("composer.removeFile")}
+                icon={<IconX />}
+                onClick={() => chat.removeFile(file.path)}
+              />
+            </div>
+          )}
+        </For>
         <textarea
           ref={textarea}
+          onFocus={() => setAttachmentsOpen(false)}
           class="composer-input"
           rows={1}
           value={chat.input()}
@@ -94,11 +132,15 @@ export function Composer() {
           <div class="composer-left">
             <IconButton
               label={chat.attaching() ? t("composer.uploading") : t("composer.attachImages")}
-              icon={<IconPlus />}
+              icon={attachmentsOpen() ? <IconX /> : <IconPlus />}
               size="sm"
               loading={chat.attaching()}
               disabled={chat.isRunning() || !chat.modeOk() || chat.attaching()}
-              onClick={() => void chat.attachImages()}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => {
+                textarea.blur();
+                setAttachmentsOpen((value) => !value);
+              }}
             />
 
             <button
@@ -154,6 +196,45 @@ export function Composer() {
           </div>
         </div>
       </div>
+      <input
+        ref={filePicker}
+        type="file"
+        multiple
+        hidden
+        aria-label={t("composer.files")}
+        onChange={receiveFiles}
+      />
+      <input
+        ref={photoPicker}
+        type="file"
+        multiple
+        accept="image/*"
+        hidden
+        aria-label={t("composer.photos")}
+        onChange={receiveFiles}
+      />
+      <input
+        ref={cameraPicker}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        aria-label={t("composer.camera")}
+        onChange={receiveFiles}
+      />
+      <Show when={attachmentsOpen() && !keyboardVisible()}>
+        <div class="composer-additions" role="group" aria-label={t("composer.attachImages")}>
+          <Button variant="secondary" icon={<Camera />} onClick={() => cameraPicker.click()}>
+            {t("composer.camera")}
+          </Button>
+          <Button variant="secondary" icon={<Image />} onClick={() => photoPicker.click()}>
+            {t("composer.photos")}
+          </Button>
+          <Button variant="secondary" icon={<File />} onClick={() => filePicker.click()}>
+            {t("composer.files")}
+          </Button>
+        </div>
+      </Show>
     </div>
   );
 }

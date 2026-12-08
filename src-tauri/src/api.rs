@@ -146,17 +146,19 @@ pub async fn send_message(
     model: Option<String>,
     thinking: Option<String>,
     attachment_ids: Option<Vec<String>>,
+    fusion: Option<bool>,
 ) -> Result<SendResult, String> {
     let run_id = blocking(&state, move |node| {
         #[cfg(target_os = "android")]
         let _work = crate::android::WorkReservation::acquire()?;
-        node.send_message_full(
+        node.send_message_with_fusion(
             &session_id,
             &text,
             provider_id.as_deref(),
             model.as_deref(),
             thinking.as_deref(),
             attachment_ids.as_deref().unwrap_or(&[]),
+            fusion.unwrap_or(true),
         )
     })
     .await?;
@@ -195,6 +197,29 @@ pub async fn add_image_attachment(
 
     blocking(&state, move |node| {
         node.add_image_attachment(Path::new(&path), session_id.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn import_attachment_bytes(
+    state: State<'_, AppStateHandle>,
+    session_id: String,
+    name: String,
+    bytes: Vec<u8>,
+    image: bool,
+) -> Result<serde_json::Value, String> {
+    if bytes.len() > 20 * 1024 * 1024 {
+        return Err(i18n::t("Attachment exceeds 20 MB"));
+    }
+    blocking(&state, move |node| {
+        if image {
+            node.add_image_attachment_bytes(bytes, &name, Some(&session_id))
+                .map(|asset| serde_json::json!({"image": asset}))
+        } else {
+            node.add_file_attachment_bytes(bytes, &name)
+                .map(|path| serde_json::json!({"path": path, "name": name}))
+        }
     })
     .await
 }

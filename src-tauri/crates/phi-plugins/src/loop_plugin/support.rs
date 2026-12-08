@@ -70,6 +70,9 @@ pub(super) fn image_ready(ctx: &RunContext) -> bool {
 /// and by ToolSearch activation so a deferred match cannot bypass the role,
 /// work-mode or image-readiness filters.
 pub(super) fn tool_allowed(ctx: &RunContext, image_ready: bool, tool: &ToolDefinition) -> bool {
+    if !ctx.fusion && tool.capabilities.contains(&ToolCapability::AgentControl) {
+        return false;
+    }
     if ctx.role == AgentRole::Subagent
         && tool.capabilities.iter().any(|capability| {
             matches!(

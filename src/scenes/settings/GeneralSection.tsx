@@ -3,7 +3,6 @@
 
 import {
   Button,
-  ChoiceRow,
   FieldRow,
   InfoRow,
   ListGroup,
@@ -46,6 +45,7 @@ import {
 import { errorText } from "../../errors";
 import { t, type Lang } from "../../i18n";
 import { platform } from "../../platform";
+import { SettingsChoice as ChoiceRow } from "./SettingsChoice";
 import { SettingsPage } from "./SettingsPage";
 
 function platformLabel(value: string): string {

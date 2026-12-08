@@ -3,7 +3,8 @@
 // run markers, and approval rows. Caches keep row identity stable across
 // refreshes so virtualized rendering does not remount unchanged rows.
 
-import { createSignal, type Accessor } from "solid-js";
+import { createSignal, untrack, type Accessor } from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
 import { ARTIFACT_TOOL_ID } from "../../components/artifact";
 import type { Block, Message, PendingApproval, Run, SessionDetail } from "../../types";
 import type { ActivityItemRow } from "./ActivityGroup";
@@ -150,7 +151,10 @@ export interface ProjectionOptions {
 }
 
 export function createTranscriptProjection() {
-  const groupCache = new Map<string, GroupRow>();
+  const groupCache = new Map<
+    string,
+    { row: GroupRow; update: (items: ActivityItemRow[]) => void }
+  >();
   const approvalRows = new Map<string, ApprovalRow>();
 
   function approvalRow(approval: PendingApproval): ApprovalRow {
@@ -222,10 +226,8 @@ export function createTranscriptProjection() {
         }
       }
 
-      // Group every consecutive run of thinking/tool steps into a single
-      // ActivityGroup. The cache is keyed by the full item list so a middle
-      // change cannot keep a stale group; the row key stays anchored to the
-      // first item, preserving disclosure state while items are appended.
+      // Keep the group and its keyed items stable while results arrive or
+      // new calls append; replacing a row remounts every disclosure inside it.
       const compressed: TranscriptRow[] = [];
       const usedGroups = new Set<string>();
       let i = 0;
@@ -239,14 +241,27 @@ export function createTranscriptProjection() {
         let end = i + 1;
         while (end < raw.length && isActivityItemRow(raw[end])) end += 1;
         const items = raw.slice(i, end) as ActivityItemRow[];
-        const signature = items.map((item) => item.key).join("|");
+        const signature = items[0].key;
         usedGroups.add(signature);
         let group = groupCache.get(signature);
         if (!group) {
-          group = { key: `group:${items[0].key}`, kind: "group", items };
+          const [state, setState] = createStore({ items });
+          group = {
+            row: {
+              key: `group:${signature}`,
+              kind: "group",
+              get items() {
+                return state.items;
+              },
+            },
+            update: (next) => setState("items", reconcile(next, { key: "key" })),
+          };
           groupCache.set(signature, group);
+        } else {
+          const update = group.update;
+          untrack(() => update(items));
         }
-        compressed.push(group);
+        compressed.push(group.row);
         i = end;
       }
 

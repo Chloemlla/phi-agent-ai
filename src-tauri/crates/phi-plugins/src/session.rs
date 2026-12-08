@@ -59,6 +59,9 @@ struct RunRecord {
     history_chars: u64,
     context_window: Option<u64>,
     pending_approval_id: Option<String>,
+    retry_at: Option<String>,
+    retry_attempt: Option<u32>,
+    retry_error: Option<String>,
     error: Option<String>,
     stop_confirmation: Option<String>,
     started_at: Option<String>,
@@ -948,6 +951,9 @@ fn apply_record(projection: &mut Projection, record: &EventRecord) -> Result<(),
                         history_chars: 0,
                         context_window: None,
                         pending_approval_id: None,
+                        retry_at: None,
+                        retry_attempt: None,
+                        retry_error: None,
                         error: None,
                         stop_confirmation: None,
                         started_at: None,
@@ -1017,6 +1023,19 @@ fn apply_record(projection: &mut Projection, record: &EventRecord) -> Result<(),
                 run.context_window = context_window;
             });
         }
+        DomainEvent::ModelCallFailed {
+            run_id,
+            error,
+            retry_at,
+            retry_attempt,
+            ..
+        } => {
+            update_run(projection, record, &run_id, |run| {
+                run.retry_at = retry_at;
+                run.retry_attempt = retry_attempt;
+                run.retry_error = Some(error);
+            });
+        }
         DomainEvent::ModelCallReturned {
             run_id,
             input_tokens,
@@ -1027,6 +1046,9 @@ fn apply_record(projection: &mut Projection, record: &EventRecord) -> Result<(),
             ..
         } => {
             update_run(projection, record, &run_id, |run| {
+                run.retry_at = None;
+                run.retry_attempt = None;
+                run.retry_error = None;
                 run.input_tokens += input_tokens;
                 run.output_tokens += output_tokens;
                 run.cache_read_tokens += cache_read_tokens;
@@ -1201,6 +1223,9 @@ fn run_view(r: &RunRecord) -> RunView {
         cache_read_tokens: r.cache_read_tokens,
         cache_write_tokens: r.cache_write_tokens,
         pending_approval_id: r.pending_approval_id.clone(),
+        retry_at: r.is_active().then(|| r.retry_at.clone()).flatten(),
+        retry_attempt: r.is_active().then_some(r.retry_attempt).flatten(),
+        retry_error: r.is_active().then(|| r.retry_error.clone()).flatten(),
         error: r.error.clone(),
         stop_confirmation: r.stop_confirmation.clone(),
         started_at: r.started_at.clone(),
