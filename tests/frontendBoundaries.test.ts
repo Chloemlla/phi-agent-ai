@@ -50,6 +50,40 @@ async function mountApp(sessions: Bootstrap["sessions"] = []) {
   await flush();
 }
 
+test("background mode is Android-only and defaults to off", async () => {
+  mocks.push(spyOn(env, "platform").mockReturnValue("android"));
+  await mountApp();
+  nav.showSection("general");
+  await flush();
+  const control = host.querySelector<HTMLInputElement>('input[role="switch"]');
+  expect(control).not.toBeNull();
+  expect(control!.checked).toBe(false);
+});
+
+test("background mode is hidden on desktop", async () => {
+  mocks.push(spyOn(env, "platform").mockReturnValue("windows"));
+  await mountApp();
+  nav.showSection("general");
+  await flush();
+  expect(host.querySelector('input[role="switch"]')).toBeNull();
+});
+
+test("background setting rolls back when persistence fails", async () => {
+  mocks.push(spyOn(env, "platform").mockReturnValue("android"));
+  const save = spyOn(bridge, "setAndroidBackgroundEnabled").mockRejectedValue(
+    new Error("settings unavailable"),
+  );
+  mocks.push(save);
+  await mountApp();
+  nav.showSection("general");
+  await flush();
+  const control = host.querySelector<HTMLInputElement>('input[role="switch"]')!;
+  control.click();
+  await flush();
+  expect(save).toHaveBeenCalledWith(true);
+  expect(control.checked).toBe(false);
+});
+
 test("drawer touch release leaves momentum and snapping to the browser", async () => {
   mocks.push(spyOn(env, "frame").mockReturnValue("stack"));
   await mountApp();

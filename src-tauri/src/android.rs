@@ -1,29 +1,49 @@
 //! Android shell glue that must run before the node starts making requests.
 
-use jni::objects::{JObject, JString};
+use crate::run_lifetime::BackgroundWork;
+use jni::objects::{JClass, JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 use phi_i18n as i18n;
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 static NODE: OnceLock<Weak<phi_node::Node>> = OnceLock::new();
-static ACTIVE_RUNS: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static ACTIVE_RUNS: Mutex<BackgroundWork> = Mutex::new(BackgroundWork::new());
 
 pub fn register_node(node: &Arc<phi_node::Node>) {
     let _ = NODE.set(Arc::downgrade(node));
 }
 
-/// All calls use the Activity supplied by tao, not FindClass on an attached
-/// Rust thread (which cannot reliably resolve application classes).
-fn with_activity(
-    call: impl FnOnce(&mut Env, &JObject) -> jni::errors::Result<()>,
+/// Tao stores an Application in ndk-context, not a MainActivity. Resolve the
+/// static bridge through its class loader so attached Rust threads work too.
+fn with_bridge(
+    call: impl FnOnce(&mut Env, &JClass, &JObject) -> jni::errors::Result<()>,
 ) -> Result<(), String> {
     let context = ndk_context::android_context();
-    // SAFETY: tao owns the VM and global Activity reference for this process.
+    // SAFETY: tao owns the VM and global Application reference for this process.
     let vm = unsafe { jni::JavaVM::from_raw(context.vm().cast()) };
     vm.attach_current_thread(|env| {
-        let activity = unsafe { JObject::from_raw(env, context.context().cast()) };
-        let result = call(env, &activity);
+        let context = unsafe { JObject::from_raw(env, context.context().cast()) };
+        let result = (|| {
+            let loader = env
+                .call_method(
+                    &context,
+                    jni_str!("getClassLoader"),
+                    jni_sig!("()Ljava/lang/ClassLoader;"),
+                    &[],
+                )?
+                .l()?;
+            let name = env.new_string("com.sukirya.phi.AgentBridge")?;
+            let class = env
+                .call_method(
+                    &loader,
+                    jni_str!("loadClass"),
+                    jni_sig!("(Ljava/lang/String;)Ljava/lang/Class;"),
+                    &[JValue::from(&name)],
+                )?
+                .l()?;
+            let class = env.cast_local::<JClass>(class)?;
+            call(env, &class, &context)
+        })();
         // Do not leave a pending Java exception on a reused native thread.
         if result.is_err() {
             let _ = env.exception_describe();
@@ -40,13 +60,8 @@ fn with_activity(
 }
 
 pub fn background_app() -> Result<(), String> {
-    with_activity(|env, activity| {
-        env.call_method(
-            activity,
-            jni_str!("backgroundAgentApp"),
-            jni_sig!("()V"),
-            &[],
-        )?;
+    with_bridge(|env, class, _context| {
+        env.call_static_method(class, jni_str!("backgroundAgentApp"), jni_sig!("()V"), &[])?;
         Ok(())
     })
 }
@@ -57,17 +72,21 @@ pub struct WorkReservation;
 
 impl WorkReservation {
     pub fn acquire() -> Result<Self, String> {
-        with_activity(|env, activity| {
+        let mut state = ACTIVE_RUNS
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        with_bridge(|env, class, context| {
             let channel = env.new_string(i18n::t("Agent tasks"))?;
             let text = env.new_string(i18n::t(
                 "Agent tasks are active. Tap to return to phi-agent.",
             ))?;
             let stop = env.new_string(i18n::t("Stop tasks"))?;
-            env.call_method(
-                activity,
+            env.call_static_method(
+                class,
                 jni_str!("prepareAgentWork"),
-                jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"),
+                jni_sig!("(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"),
                 &[
+                    JValue::from(context),
                     JValue::from(&channel),
                     JValue::from(&text),
                     JValue::from(&stop),
@@ -75,14 +94,19 @@ impl WorkReservation {
             )?;
             Ok(())
         })?;
+        state.reserve();
         Ok(Self)
     }
 }
 
 impl Drop for WorkReservation {
     fn drop(&mut self) {
-        if let Err(error) = with_activity(|env, activity| {
-            env.call_method(activity, jni_str!("releaseAgentWork"), jni_sig!("()V"), &[])?;
+        let mut state = ACTIVE_RUNS
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        state.release();
+        if let Err(error) = with_bridge(|env, class, _context| {
+            env.call_static_method(class, jni_str!("releaseAgentWork"), jni_sig!("()V"), &[])?;
             Ok(())
         }) {
             eprintln!("release Android work reservation: {error}");
@@ -95,21 +119,18 @@ pub fn on_run_event(record: &phi_kernel::event_bus::EventRecord) {
     let Some((id, active)) = crate::run_lifetime::transition(&record.payload) else {
         return;
     };
-    {
-        let mut state = ACTIVE_RUNS
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        let runs = state.get_or_insert_with(HashSet::new);
-        if active {
-            runs.insert(id.to_string());
-        } else {
-            runs.remove(id);
-        }
+    // Keep the state change and JNI notification ordered against reservations.
+    // With no opted-in work, events must not touch the optional Java bridge.
+    let mut state = ACTIVE_RUNS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if !state.update(id, active) {
+        return;
     }
-    if let Err(error) = with_activity(|env, activity| {
+    if let Err(error) = with_bridge(|env, class, _context| {
         let id = env.new_string(id)?;
-        env.call_method(
-            activity,
+        env.call_static_method(
+            class,
             jni_str!("setAgentRun"),
             jni_sig!("(Ljava/lang/String;Z)V"),
             &[JValue::from(&id), JValue::from(active)],
@@ -134,9 +155,7 @@ pub extern "system" fn Java_com_sukirya_phi_AgentRunService_cancelAgentRuns(
         let ids: Vec<String> = ACTIVE_RUNS
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .as_ref()
-            .map(|runs| runs.iter().cloned().collect())
-            .unwrap_or_default();
+            .ids();
         for id in ids {
             node.cancel_run(&id);
         }

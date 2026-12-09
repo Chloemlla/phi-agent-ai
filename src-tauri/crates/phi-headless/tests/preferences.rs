@@ -34,6 +34,9 @@ fn preferences_default_and_persist_across_restarts() {
         assert_eq!(initial.theme, "system");
         assert_eq!(initial.send_key, "enter");
         assert_eq!(initial.approval_mode, "standard");
+        assert!(!initial.android_background_enabled);
+        node.set_android_background_enabled(true)
+            .expect("enable background");
 
         node.set_theme("dark").expect("set theme");
         node.set_send_key("mod_enter").expect("set send key");
@@ -51,6 +54,13 @@ fn preferences_default_and_persist_across_restarts() {
         assert_eq!(restored.theme, "dark");
         assert_eq!(restored.send_key, "mod_enter");
         assert_eq!(restored.approval_mode, "full_access");
+        assert!(restored.android_background_enabled);
+        node.set_android_background_enabled(false)
+            .expect("disable background");
+    }
+    {
+        let node = compose(config(&root)).expect("recompose after disable");
+        assert!(!node.preferences().android_background_enabled);
     }
 
     // The node keeps file handles open on Windows; the OS temp directory

@@ -23,6 +23,8 @@ pub struct AppConfig {
     /// Tool approval behavior: `standard` or `full_access`. Missing means
     /// `standard`; full access skips approval prompts for `ask` decisions.
     pub approval_mode: Option<String>,
+    /// Experimental Android foreground service; opt-in only.
+    pub android_background_enabled: bool,
 }
 
 pub struct ConfigStore {

@@ -6,6 +6,7 @@ import {
   FieldRow,
   InfoRow,
   ListGroup,
+  SwitchRow,
   NavRow,
   TextField,
   confirmDialog,
@@ -17,6 +18,7 @@ import { useEditGuard } from "../../core/settings/editGuard";
 import { env } from "../../app/env";
 import { prefs, setPref, type Prefs, type MotionPref } from "../../app/prefs";
 import {
+  setAndroidBackgroundEnabled,
   setApprovalMode as setNodeApprovalMode,
   setLanguage as setNodeLanguage,
   setSendKey as setNodeSendKey,
@@ -110,6 +112,26 @@ export function GeneralSection(props: { page: Page; index?: boolean }) {
     ] as const satisfies readonly { value: SendKeyPreference; label: string }[];
 
   const [savingPreference, setSavingPreference] = createSignal(false);
+  const [pendingBackground, setPendingBackground] = createSignal<boolean | null>(null);
+  const backgroundEnabled = () =>
+    pendingBackground() ?? chat.boot()?.preferences.androidBackgroundEnabled ?? false;
+
+  async function chooseBackground(enabled: boolean) {
+    if (savingPreference()) return;
+    const previous = backgroundEnabled();
+    setSavingPreference(true);
+    setPendingBackground(enabled);
+    try {
+      const saved = await setAndroidBackgroundEnabled(enabled);
+      setPendingBackground(saved.androidBackgroundEnabled);
+    } catch (error) {
+      setPendingBackground(previous);
+      toast(errorText(error), "danger");
+    } finally {
+      setSavingPreference(false);
+    }
+    await chat.refresh().catch(() => undefined);
+  }
 
   const approvalMode = () => normalizeApprovalMode(chat.boot()?.preferences.approvalMode);
   const [pendingApprovalMode, setPendingApprovalMode] = createSignal<ApprovalModePreference | null>(
@@ -260,6 +282,18 @@ export function GeneralSection(props: { page: Page; index?: boolean }) {
           />
         </Show>
       </ListGroup>
+
+      <Show when={env.platform() === "android"}>
+        <ListGroup title={t("settings.androidBackgroundGroup")}>
+          <SwitchRow
+            title={t("settings.androidBackground")}
+            description={t("settings.androidBackgroundHint")}
+            checked={backgroundEnabled()}
+            disabled={savingPreference()}
+            onChange={(value) => void chooseBackground(value)}
+          />
+        </ListGroup>
+      </Show>
 
       <ListGroup
         title={t("settings.approvals")}

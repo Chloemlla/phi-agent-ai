@@ -10,6 +10,7 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    AgentBridge.attach(this)
     // The v1 UI is light-only. Edge-to-edge leaves the bars transparent, so the
     // icon appearance must be pinned to light regardless of the system theme.
     window.statusBarColor = Color.TRANSPARENT
@@ -20,13 +21,12 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  // JNI entry points; R8 keep rules preserve their names.
+  // Called through AgentBridge; only the bridge is addressed by JNI name.
   fun backgroundAgentApp() {
     runOnUiThread { moveTaskToBack(true) }
   }
 
-  fun prepareAgentWork(channel: String, text: String, stop: String) {
-    AgentWork.prepare(this, channel, text, stop)
+  fun requestAgentNotifications() {
     // Notification permission is not required to run an FGS, but without it
     // Android 13+ hides the drawer notification and its stop action.
     runOnUiThread {
@@ -42,12 +42,9 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  fun releaseAgentWork() {
-    AgentWork.release()
-  }
-
-  fun setAgentRun(id: String, active: Boolean) {
-    AgentWork.setRun(id, active)
+  override fun onDestroy() {
+    AgentBridge.detach(this)
+    super.onDestroy()
   }
 
   override fun onResume() {

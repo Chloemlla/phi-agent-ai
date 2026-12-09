@@ -358,6 +358,12 @@ export const messages = {
     "Keyboard shortcut used to submit messages.",
     "发送消息所使用的快捷键。",
   ],
+  "settings.androidBackground": ["Enable background running (Beta)", "启用后台运行模式（Beta）"],
+  "settings.androidBackgroundHint": [
+    "Off by default. Uses an Android foreground service for new tasks; may increase battery use and cannot guarantee execution while locked. If sending fails, turn this off. Existing protected tasks keep their service until they finish.",
+    "默认关闭。为新任务启用 Android 前台服务，可能增加耗电，不能保证锁屏后持续运行。若发送失败，请关闭此项。已受保护的任务会保留服务直到结束。",
+  ],
+  "settings.androidBackgroundGroup": ["Android background running", "Android 后台运行"],
   "settings.title": ["Settings", "设置"],
   "settings.unsavedChanges": [
     "Unsaved changes — swipe-back is locked until saved or discarded.",

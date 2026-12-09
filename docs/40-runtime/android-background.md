@@ -3,10 +3,11 @@
 ## 本次范围
 
 - 根页面的 Android 返回键/返回手势调用 `background_app`，由 Activity 执行 `moveTaskToBack(true)`，不再调用 `exit(0)`。页面返回和弹层关闭行为不变。
-- 用户发送消息时，Rust 在调度运行前通过 JNI 申请前台服务预留；调度失败或结束后由 RAII 释放预留。服务启动被系统拒绝时发送失败，不假装后台执行已受保护。
+- 设置 → 通用新增「启用后台运行模式（Beta）」，仅 Android 显示，持久化为 `config.json` 的 `androidBackgroundEnabled`，缺省为 `false`，升级不自动开启。关闭且无既有受保护任务时，发送和运行事件都不访问后台 JNI 桥接。
+- 仅启用后，Rust 才在调度运行前通过 JNI 申请前台服务预留；调度失败或结束后由 RAII 释放预留。服务启动被系统拒绝时发送失败，不假装后台执行已受保护；用户可关闭开关恢复普通发送。关闭不会取消任务或中途撤销已有服务保护，已有服务跟踪重叠任务直到全部结束。
 - 原生事件接收器按 journal 发布顺序维护全部活动 run，覆盖主代理、多会话和子任务。等待审批仍属活动任务。最后一个运行终结且无发送预留时停止服务。
 - 服务只提高现有 Rust 进程的重要性，不另起 Node；使用 `START_NOT_STICKY`，不在进程死亡后自动重跑任务。通知提供打开应用和停止当前任务的入口，停止走 Rust 的正常取消流程，不杀进程。
-- Android 13+ 首次发送时请求通知权限；拒绝不阻止前台服务启动，但系统可能不在通知抽屉显示通知和停止按钮，仍可在应用内取消。
+- Android 13+ 首次启用后台模式并发送时请求通知权限；拒绝不阻止前台服务启动，但系统可能不在通知抽屉显示通知和停止按钮，仍可在应用内取消。
 - 界面重新可见、获得焦点或 pageshow 时合并触发 bootstrap/session 快照刷新；卸载时注销监听。补齐 `RunInterrupted` 的前端终态识别。
 - 可重试模型请求最多尝试五次，退避为 2/4/8/16 秒；等待可取消。30 秒只是累计退避，不是请求总时限。不重试工具副作用；进程死亡仍保留人工核对规则。
 
@@ -20,7 +21,15 @@
 
 所有用户可见通知与错误文本由 Rust i18n 提供。JNI 方法和服务 callback 有 R8 keep 规则。`PhiLifecycle` 日志记录前后台和 PID，`PhiAgentWork` 记录发送预留与归零；不记录提示词、密钥或工具内容。
 
+## JNI 接收对象修复
+
+锁定依赖 Tao 0.37.2 在 `ndk_glue.rs` 中把 `getApplicationContext()` 的全局引用传入 `ndk_context::initialize_android_context`。旧实现误将该对象当作 `MainActivity`，因而在每次发送前抛出 `Method not found: prepareAgentWork`，已有 Activity keep 规则无法修复接收对象错误。
+
+现通过 Application 的 ClassLoader 加载 `AgentBridge`，调用带 `@JvmStatic` 的方法；服务操作使用 Application Context，不依赖 Activity 存活。仅移到后台和通知权限请求需要 Activity，由桥接持有弱引用，Activity 创建/销毁时注册/解绑，避免重建泄漏。R8 保留桥接类及方法。TLS 和 content URI 读取仍使用正确的 Application Context，不改为 Activity。
+
 ## 真机验收（尚待执行）
+
+先验证默认关闭时正常发送、无后台服务通知；开启后发送、重启后开关持久化、运行中关闭后通知最终消失，再验证下列场景。模拟服务启动失败时，关闭开关后应可正常发送且草稿未丢失。
 
 请使用实际签名 release APK，覆盖 R8/JNI 路径；至少测试 Android 13 和 Android 14+，以及问题发生的原设备。
 

@@ -58,6 +58,10 @@ export function setSendKey(sendKey: string): Promise<UiPreferences> {
   return invoke<UiPreferences>("set_send_key", { sendKey });
 }
 
+export function setAndroidBackgroundEnabled(enabled: boolean): Promise<UiPreferences> {
+  return invoke<UiPreferences>("set_android_background_enabled", { enabled });
+}
+
 export function setApprovalMode(mode: string): Promise<UiPreferences> {
   return invoke<UiPreferences>("set_approval_mode", { mode });
 }

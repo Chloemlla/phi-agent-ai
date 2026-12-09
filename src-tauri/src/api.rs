@@ -97,6 +97,17 @@ pub async fn set_send_key(
 }
 
 #[tauri::command]
+pub async fn set_android_background_enabled(
+    state: State<'_, AppStateHandle>,
+    enabled: bool,
+) -> Result<UiPreferences, String> {
+    blocking(&state, move |node| {
+        node.set_android_background_enabled(enabled)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn set_approval_mode(
     state: State<'_, AppStateHandle>,
     mode: String,
@@ -150,7 +161,11 @@ pub async fn send_message(
 ) -> Result<SendResult, String> {
     let run_id = blocking(&state, move |node| {
         #[cfg(target_os = "android")]
-        let _work = crate::android::WorkReservation::acquire()?;
+        let _work = if node.preferences().android_background_enabled {
+            Some(crate::android::WorkReservation::acquire()?)
+        } else {
+            None
+        };
         node.send_message_with_fusion(
             &session_id,
             &text,

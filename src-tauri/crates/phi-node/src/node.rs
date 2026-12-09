@@ -127,6 +127,7 @@ pub struct UiPreferences {
     /// `standard` or `full_access`; full access skips approval prompts for
     /// actions the policy would otherwise ask about.
     pub approval_mode: String,
+    pub android_background_enabled: bool,
 }
 
 impl Default for UiPreferences {
@@ -135,6 +136,7 @@ impl Default for UiPreferences {
             theme: "system".to_string(),
             send_key: "enter".to_string(),
             approval_mode: "standard".to_string(),
+            android_background_enabled: false,
         }
     }
 }
@@ -729,7 +731,15 @@ impl Node {
                 _ => "standard",
             }
             .to_string(),
+            android_background_enabled: config.android_background_enabled,
         }
+    }
+
+    pub fn set_android_background_enabled(&self, enabled: bool) -> Result<UiPreferences, String> {
+        self.require_writable()?;
+        self.config
+            .update(|config| config.android_background_enabled = enabled)?;
+        Ok(self.preferences())
     }
 
     pub fn set_theme(&self, theme: &str) -> Result<UiPreferences, String> {

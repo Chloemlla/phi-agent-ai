@@ -18,4 +18,4 @@ sendKey: string,
  * `standard` or `full_access`; full access skips approval prompts for
  * actions the policy would otherwise ask about.
  */
-approvalMode: string, };
+approvalMode: string, androidBackgroundEnabled: boolean, };

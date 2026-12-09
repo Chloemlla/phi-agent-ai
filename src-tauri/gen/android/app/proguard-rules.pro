@@ -24,11 +24,6 @@
 # cannot see the usage and would strip it from release builds.
 -keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
 
-# Rust calls these Activity methods by name; the service exposes a JNI callback.
--keepclassmembers class com.sukirya.phi.MainActivity {
-    public void backgroundAgentApp();
-    public void prepareAgentWork(java.lang.String, java.lang.String, java.lang.String);
-    public void releaseAgentWork();
-    public void setAgentRun(java.lang.String, boolean);
-}
+# Rust loads this bridge by name through the Application class loader.
+-keep class com.sukirya.phi.AgentBridge { *; }
 -keep class com.sukirya.phi.AgentRunService { *; }
