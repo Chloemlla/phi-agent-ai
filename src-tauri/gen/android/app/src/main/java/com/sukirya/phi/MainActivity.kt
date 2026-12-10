@@ -5,6 +5,9 @@ import android.os.Bundle
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsAnimationCompat
 
 class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,12 +60,62 @@ class MainActivity : TauriActivity() {
     super.onStop()
   }
 
+  override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (requestCode == RecentPhotos.REQUEST) {
+      galleryWebView?.evaluateJavascript("window.dispatchEvent(new Event('phi-photos'));", null)
+    }
+  }
+
+  private var galleryWebView: WebView? = null
+
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    galleryWebView = webView
     // The app is a fixed workspace, not a document: pinch zooming only
     // misaligns the shell. Accessibility text scaling is unaffected.
     webView.settings.setSupportZoom(false)
     webView.settings.builtInZoomControls = false
     webView.settings.displayZoomControls = false
+    fun publishViewport(insets: WindowInsetsCompat) {
+      val location = IntArray(2)
+      webView.getLocationOnScreen(location)
+      val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+      val keyboard = ime > 0
+      // Window metrics include the IME area even with adjustResize. Using an
+      // already-resized decor height here would subtract the keyboard twice.
+      val windowHeight = if (android.os.Build.VERSION.SDK_INT >= 30)
+        windowManager.currentWindowMetrics.bounds.height() else {
+          val metrics = android.util.DisplayMetrics()
+          @Suppress("DEPRECATION")
+          windowManager.defaultDisplay.getRealMetrics(metrics)
+          metrics.heightPixels
+        }
+      val bottom = if (keyboard) windowHeight - ime else windowHeight
+      val height = (minOf(webView.height, bottom - location[1]).coerceAtLeast(1) /
+        webView.resources.displayMetrics.density)
+      if (webView.url == null) return
+      webView.evaluateJavascript(
+        "window.__PHI_VIEWPORT__={height:$height,keyboard:$keyboard};" +
+          "window.dispatchEvent(new Event('phi-viewport'));", null)
+    }
+    // Keep Tao's own insets listener intact: observe the WebView instead of
+    // replacing the root listener. Progress updates track the IME animation.
+    ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
+      publishViewport(insets)
+      insets
+    }
+    ViewCompat.setWindowInsetsAnimationCallback(webView,
+      object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+        override fun onProgress(insets: WindowInsetsCompat,
+          runningAnimations: MutableList<WindowInsetsAnimationCompat>): WindowInsetsCompat {
+          publishViewport(insets)
+          return insets
+        }
+      })
+    webView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+      ViewCompat.getRootWindowInsets(webView)?.let { publishViewport(it) }
+    }
+    ViewCompat.requestApplyInsets(webView)
   }
 }

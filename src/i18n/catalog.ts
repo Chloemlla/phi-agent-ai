@@ -147,6 +147,13 @@ export const messages = {
     "The model cannot be changed while a run is active.",
     "运行进行中，无法切换模型。",
   ],
+  "composer.recentPhotos": ["Recent photos", "最近照片"],
+  "composer.allowPhotos": ["Allow access to recent photos", "允许访问最近照片"],
+  "composer.selectPhoto": ["Select or deselect photo", "选择或取消选择照片"],
+  "composer.noRecentPhotos": [
+    "No accessible photos. Choose photos below.",
+    "没有可访问的照片，请点击下方相册选择。",
+  ],
   "composer.noModel": ["No model", "无模型"],
   "composer.noProviderConfigured": [
     "No model provider is configured. Add one in Settings.",

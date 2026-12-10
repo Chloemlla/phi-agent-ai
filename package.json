@@ -13,6 +13,7 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"tests/**/*.ts\" \"tests/visual/**/*.mjs\" \"eslint.config.js\" \".prettierrc.json\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.ts\" \"tests/visual/**/*.mjs\" \"eslint.config.js\" \".prettierrc.json\"",
     "types:generate": "cargo run --manifest-path src-tauri/Cargo.toml -p phi-node --bin export-types",
+    "test:mobile": "node --conditions=browser --import ./tests/node-ts-loader.mjs --test ./tests/mobile-regressions.test.mjs",
     "test": "bun --conditions=browser test --preload ./tests/dom.setup.ts ./tests",
     "check": "bun run typecheck && bun run build",
     "visual": "bun tests/visual/shots.mjs",

@@ -59,6 +59,24 @@ fn with_bridge(
     })
 }
 
+pub fn recent_photos(request: bool) -> Result<String, String> {
+    let mut json = String::new();
+    with_bridge(|env, class, _| {
+        let value = env
+            .call_static_method(
+                class,
+                jni_str!("recentPhotos"),
+                jni_sig!("(Z)Ljava/lang/String;"),
+                &[JValue::Bool(request as jni::sys::jboolean)],
+            )?
+            .l()?;
+        let value = env.cast_local::<JString>(value)?;
+        json = value.mutf8_chars(&*env)?.to_str().to_string();
+        Ok(())
+    })?;
+    Ok(json)
+}
+
 pub fn background_app() -> Result<(), String> {
     with_bridge(|env, class, _context| {
         env.call_static_method(class, jni_str!("backgroundAgentApp"), jni_sig!("()V"), &[])?;

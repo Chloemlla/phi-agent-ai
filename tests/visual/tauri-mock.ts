@@ -19,6 +19,7 @@ export function installTauriMock() {
     describe_models: ({ modelIds }) => fixtures.describeModels(modelIds as string[]),
     read_artifact: ({ path }) => fixtures.artifact(String(path)),
     settle_auxiliary: () => null,
+    recent_photos: () => JSON.stringify({ authorized: false, photos: [] }),
   };
 
   async function invoke(cmd: string, args: Args = {}) {

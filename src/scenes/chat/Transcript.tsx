@@ -3,7 +3,16 @@
 // inline HTML blocks), compressed activity groups, approvals, artifacts, and
 // run notices.
 
-import { Index, Show, createEffect, createMemo, createSignal, on, type Accessor } from "solid-js";
+import {
+  For,
+  Index,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  type Accessor,
+} from "solid-js";
 import { env } from "../../app/env";
 import { nav } from "../../app/nav";
 import { type ToolResultInfo } from "../../components/artifact";
@@ -30,7 +39,6 @@ import { ApprovalCard } from "./ApprovalCard";
 import {
   createTranscriptProjection,
   estimateTranscriptRow,
-  isFailedRun,
   isRunActive,
   userText,
   type TranscriptRow,
@@ -52,15 +60,29 @@ function firstRender(row: object): boolean {
   return true;
 }
 
-function RunNoticeRow(props: { run: Run }) {
+function RunNoticeRow(props: { run: Run; now: number }) {
+  const retrying = () => isRunActive(props.run) && Boolean(props.run.retryError);
+  const title = () => (retrying() ? t("chat.retryError") : stateLabel(props.run.state));
   const tone = () => (runTone(props.run.state) === "danger" ? "danger" : "warning");
   const details = () =>
-    [props.run.error, props.run.stopConfirmation]
+    [props.run.error, props.run.retryError, props.run.stopConfirmation]
       .map((value) => value?.trim())
       .filter((value): value is string => Boolean(value))
       .join("\n\n");
-  const summary = () =>
-    firstLine(props.run.error) || firstLine(props.run.stopConfirmation) || t("chat.noDetails");
+  const summary = () => {
+    if (retrying()) {
+      const seconds = Math.max(
+        0,
+        Math.ceil((Date.parse(props.run.retryAt ?? "") - props.now) / 1000),
+      );
+      return seconds > 0
+        ? t("chat.retryCountdown", { seconds, attempt: props.run.retryAttempt ?? 1 })
+        : t("chat.retryWaiting");
+    }
+    return (
+      firstLine(props.run.error) || firstLine(props.run.stopConfirmation) || t("chat.noDetails")
+    );
+  };
 
   return (
     <div class="row-notice" data-tone={tone()} role={tone() === "danger" ? "alert" : "status"}>
@@ -69,7 +91,7 @@ function RunNoticeRow(props: { run: Run }) {
         fallback={
           <div class="notice-line">
             <span class="notice-dot" aria-hidden="true" />
-            <span class="notice-title">{stateLabel(props.run.state)}</span>
+            <span class="notice-title">{title()}</span>
             <span class="notice-preview">{summary()}</span>
           </div>
         }
@@ -77,7 +99,7 @@ function RunNoticeRow(props: { run: Run }) {
         <details class="notice-details">
           <summary class="notice-line">
             <span class="notice-dot" aria-hidden="true" />
-            <span class="notice-title">{stateLabel(props.run.state)}</span>
+            <span class="notice-title">{title()}</span>
             <span class="notice-preview">{summary()}</span>
             <span class="notice-toggle">
               <span>{t("common.details")}</span>
@@ -169,7 +191,6 @@ export function Transcript(props: TranscriptProps) {
   const streamSegments = createMemo(() => splitter.update(coalescedText()));
 
   const run = () => chat.currentRun();
-  const failedRun = () => (isFailedRun(run()) ? run() : null);
   const runActive = () => isRunActive(run());
 
   const toolResults = createMemo(() => {
@@ -193,7 +214,6 @@ export function Transcript(props: TranscriptProps) {
     return projection.rows(detail, {
       streamVisible: streamVisible(),
       runActive: runActive(),
-      failedRun: failedRun() !== null,
     });
   });
 
@@ -239,9 +259,24 @@ export function Transcript(props: TranscriptProps) {
       case "user":
         return (
           <div class="row-user" data-fresh={firstRender(row) || undefined}>
-            <div class="user-bubble" title={formatFullTime(row.message.ts)}>
-              {userText(row.message)}
-            </div>
+            <Show when={userText(row.message)}>
+              <div class="user-bubble" title={formatFullTime(row.message.ts)}>
+                {userText(row.message)}
+              </div>
+            </Show>
+            <Show when={row.message.blocks.some((block) => block.type === "image")}>
+              <div class="user-image-strip" aria-label={t("composer.attachedImages")}>
+                <For each={row.message.blocks.filter((block) => block.type === "image")}>
+                  {(block) => (
+                    <MessageImage
+                      assetId={block.asset_id}
+                      alt={t("image.attached")}
+                      variant="thumbnail"
+                    />
+                  )}
+                </For>
+              </div>
+            </Show>
             <time class="user-time tabular" dateTime={row.message.ts}>
               {formatClock(row.message.ts)}
             </time>
@@ -331,7 +366,7 @@ export function Transcript(props: TranscriptProps) {
           </div>
         );
       case "run":
-        return <Show when={failedRun()}>{(r) => <RunNoticeRow run={r()} />}</Show>;
+        return <RunNoticeRow run={row.run} now={chat.now()} />;
       default:
         return null;
     }
@@ -362,25 +397,6 @@ export function Transcript(props: TranscriptProps) {
         </div>
       </div>
 
-      <Show when={runActive() && run()?.retryError}>
-        <div class="row-notice" data-tone="warning" role="status">
-          <details class="notice-details">
-            <summary class="notice-line">
-              <span class="notice-title">{t("chat.retryError")}</span>
-              <span class="notice-preview">
-                {Math.max(0, Math.ceil((Date.parse(run()?.retryAt ?? "") - chat.now()) / 1000)) > 0
-                  ? t("chat.retryCountdown", {
-                      seconds: Math.ceil((Date.parse(run()!.retryAt!) - chat.now()) / 1000),
-                      attempt: run()?.retryAttempt ?? 1,
-                    })
-                  : t("chat.retryWaiting")}
-              </span>
-              <IconChevronRight />
-            </summary>
-            <pre class="notice-pre mono">{run()?.retryError}</pre>
-          </details>
-        </div>
-      </Show>
       <button
         type="button"
         class="scroll-bottom-btn"

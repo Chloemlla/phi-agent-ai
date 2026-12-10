@@ -10,6 +10,7 @@ import { nav, type Page } from "../app/nav";
 import { t } from "../i18n";
 import { SessionList } from "../scenes/sessions/SessionList";
 import { Stack } from "./Stack";
+import { ownsHorizontalGesture } from "./touchOwnership";
 import { createScrollMotion, ENTER_MS, EXIT_MS } from "./scrollMotion";
 
 export function StackFrame(props: {
@@ -86,26 +87,55 @@ export function StackFrame(props: {
     // Own horizontal drawer drags once their direction is clear. Native
     // inertia has distance-dependent duration; mixing it with a JS settle
     // races on Android. Vertical transcript scrolling remains native.
-    let gesture: { x: number; y: number; left: number; dragging: boolean } | null = null;
+    let gesture: {
+      x: number;
+      y: number;
+      left: number;
+      lastX: number;
+      lastTime: number;
+      velocityX: number;
+      dragging: boolean;
+    } | null = null;
     const touchStart = (event: TouchEvent) => {
       motion.cancel();
+      gesture = null;
       if (drawerLocked() || event.touches.length !== 1) return;
       const target = event.target as HTMLElement;
+      // A gesture starting in horizontal content belongs to that surface for
+      // its entire lifetime, including at either scroll boundary.
+      if (ownsHorizontalGesture(target, scroller)) return;
       if (target.closest('input, textarea, button, a, [role="slider"], .composer-additions'))
         return;
       const touch = event.touches[0];
-      gesture = { x: touch.clientX, y: touch.clientY, left: scroller.scrollLeft, dragging: false };
+      gesture = {
+        x: touch.clientX,
+        y: touch.clientY,
+        left: scroller.scrollLeft,
+        lastX: touch.clientX,
+        lastTime: performance.now(),
+        velocityX: 0,
+        dragging: false,
+      };
     };
     const touchMove = (event: TouchEvent) => {
       if (!gesture || event.touches.length !== 1) return;
       const dx = event.touches[0].clientX - gesture.x;
       const dy = event.touches[0].clientY - gesture.y;
+      const touch = event.touches[0];
+      const now = performance.now();
+      const elapsed = now - gesture.lastTime;
+      if (elapsed > 0) {
+        const instantVelocity = (touch.clientX - gesture.lastX) / elapsed;
+        gesture.velocityX = gesture.velocityX * 0.35 + instantVelocity * 0.65;
+      }
+      gesture.lastX = touch.clientX;
+      gesture.lastTime = now;
       if (!gesture.dragging) {
-        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) {
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 5) {
           gesture = null;
           return;
         }
-        if (Math.abs(dx) <= 8) return;
+        if (Math.abs(dx) <= 4) return;
         if (!event.cancelable) {
           gesture = null;
           return;
@@ -118,14 +148,27 @@ export function StackFrame(props: {
       onScroll();
     };
     const touchEnd = () => {
-      const dragged = gesture?.dragging;
+      const current = gesture;
       gesture = null;
-      if (!dragged) return;
-      scroller.style.scrollSnapType = "";
-      const opening = scroller.scrollLeft < drawerPane.offsetWidth / 2;
+      if (!current?.dragging) return;
+      const width = drawerPane.offsetWidth;
+      const delta = current.left - scroller.scrollLeft;
+      const velocityX = performance.now() - current.lastTime < 100 ? current.velocityX : 0;
+      const threshold = Math.min(48, width * 0.16);
+      const opening =
+        Math.abs(velocityX) > 0.3 && Math.abs(delta) > 8
+          ? velocityX > 0
+          : Math.abs(delta) > threshold
+            ? delta > 0
+            : scroller.scrollLeft < width / 2;
+      // Keep snapping disabled until the settle finishes; restoring it here
+      // races a native snap against our bounded animation on Android.
       motion.to(
         opening ? 0 : drawerPane.offsetWidth,
         env.motion() === "reduced" ? 0 : opening ? ENTER_MS : EXIT_MS,
+        () => {
+          scroller.style.scrollSnapType = "";
+        },
       );
     };
     scroller.addEventListener("touchstart", touchStart, { passive: true });

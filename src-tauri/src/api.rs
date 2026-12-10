@@ -52,6 +52,19 @@ where
 }
 
 #[tauri::command]
+pub async fn recent_photos(request: bool) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    return tauri::async_runtime::spawn_blocking(move || crate::android::recent_photos(request))
+        .await
+        .map_err(|error| error.to_string())?;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = request;
+        Ok("{\"authorized\":false,\"photos\":[]}".to_string())
+    }
+}
+
+#[tauri::command]
 pub async fn background_app() -> Result<(), String> {
     #[cfg(target_os = "android")]
     return crate::android::background_app();

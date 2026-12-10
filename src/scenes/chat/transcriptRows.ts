@@ -25,16 +25,16 @@ export type TranscriptRow =
       approval: Accessor<PendingApproval>;
       update: (approval: PendingApproval) => void;
     }
-  | { key: string; kind: "run" }
+  | { key: string; kind: "run"; run: Run }
   | ActivityItemRow;
 
 type UserRow = Extract<TranscriptRow, { kind: "user" }>;
 type GroupRow = Extract<TranscriptRow, { kind: "group" }>;
 type ApprovalRow = Extract<TranscriptRow, { kind: "approval" }>;
+type RunRow = Extract<TranscriptRow, { kind: "run" }>;
 
 const STREAM_ROW: TranscriptRow = { key: "stream", kind: "stream" };
 const PENDING_ROW: TranscriptRow = { key: "pending", kind: "pending" };
-const RUN_ROW: TranscriptRow = { key: "run", kind: "run" };
 const FAILED_STATES = new Set(["AwaitingReconciliation", "Failed", "Aborted"]);
 
 const userRows = new WeakMap<Message, UserRow>();
@@ -118,7 +118,7 @@ function isActivityItemRow(row: TranscriptRow): row is ActivityItemRow {
 export function estimateTranscriptRow(row: TranscriptRow): number {
   switch (row.kind) {
     case "user":
-      return 58;
+      return row.message.blocks.some((block) => block.type === "image") ? 158 : 58;
     case "generated":
     case "image":
       return 220;
@@ -147,7 +147,6 @@ export function estimateTranscriptRow(row: TranscriptRow): number {
 export interface ProjectionOptions {
   streamVisible: boolean;
   runActive: boolean;
-  failedRun: boolean;
 }
 
 export function createTranscriptProjection() {
@@ -156,6 +155,29 @@ export function createTranscriptProjection() {
     { row: GroupRow; update: (items: ActivityItemRow[]) => void }
   >();
   const approvalRows = new Map<string, ApprovalRow>();
+  const runRows = new Map<string, { row: RunRow; update: (run: Run) => void }>();
+
+  function runRow(run: Run): RunRow {
+    let cached = runRows.get(run.id);
+    if (!cached) {
+      const [value, update] = createSignal(run);
+      cached = {
+        row: {
+          key: `run:${run.id}`,
+          kind: "run",
+          get run() {
+            return value();
+          },
+        },
+        update,
+      };
+      runRows.set(run.id, cached);
+    } else {
+      const update = cached.update;
+      untrack(() => update(run));
+    }
+    return cached.row;
+  }
 
   function approvalRow(approval: PendingApproval): ApprovalRow {
     const existing = approvalRows.get(approval.id);
@@ -197,6 +219,26 @@ export function createTranscriptProjection() {
       }
 
       const raw: TranscriptRow[] = [];
+      const notices = (detail.session.runs ?? []).filter(
+        (run) =>
+          (!run.threadId || run.threadId === "main") &&
+          (isFailedRun(run) || (isRunActive(run) && Boolean(run.retryError))),
+      );
+      const lastMessage = new Map<string, Message>();
+      for (const message of messages) {
+        if (message.turnId && (!message.threadId || message.threadId === "main"))
+          lastMessage.set(message.turnId, message);
+      }
+      const noticesAt = new Map<Message, Run[]>();
+      const unmatched: Run[] = [];
+      for (const run of notices) {
+        const anchor = lastMessage.get(run.turnId);
+        if (anchor) noticesAt.set(anchor, [...(noticesAt.get(anchor) ?? []), run]);
+        else unmatched.push(run);
+      }
+      const appendNotices = (message: Message) => {
+        for (const run of noticesAt.get(message) ?? []) raw.push(runRow(run));
+      };
       let previousTs: number | null = null;
       for (const message of messages) {
         const messageTs = Date.parse(message.ts);
@@ -207,14 +249,14 @@ export function createTranscriptProjection() {
         if (Number.isFinite(messageTs)) previousTs = messageTs;
 
         if (message.role === "user") {
-          if (userText(message)) raw.push(userRow(message));
+          if (userText(message) || message.blocks.some((block) => block.type === "image"))
+            raw.push(userRow(message));
           for (const [index, block] of message.blocks.entries()) {
-            if (block.type === "image") {
-              raw.push(...rowsForBlock(message, block, index));
-            } else if (block.type === "tool_result" && !toolUseIds.has(block.tool_use_id)) {
+            if (block.type === "tool_result" && !toolUseIds.has(block.tool_use_id)) {
               raw.push(...rowsForBlock(message, block, index));
             }
           }
+          appendNotices(message);
           continue;
         }
 
@@ -224,6 +266,12 @@ export function createTranscriptProjection() {
           raw.push(...rowsForBlock(message, block, index, durationAssigned ? 0 : delta));
           if (block.type === "thinking") durationAssigned = true;
         }
+        appendNotices(message);
+      }
+      for (const run of unmatched) raw.push(runRow(run));
+      const liveRuns = new Set(notices.map((run) => run.id));
+      for (const id of runRows.keys()) {
+        if (!liveRuns.has(id)) runRows.delete(id);
       }
 
       // Keep the group and its keyed items stable while results arrive or
@@ -285,7 +333,6 @@ export function createTranscriptProjection() {
       if (options.runActive && !options.streamVisible && !runningTool && liveApprovals.size === 0)
         compressed.push(PENDING_ROW);
 
-      if (options.failedRun) compressed.push(RUN_ROW);
       return compressed;
     },
   };

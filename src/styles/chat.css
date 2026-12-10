@@ -686,6 +686,29 @@
     opacity: 1;
   }
 
+  .user-image-strip {
+    display: flex;
+    gap: 8px;
+    width: max-content;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding-block: 4px;
+  }
+  .user-image-strip .message-image--thumbnail,
+  .composer-gallery .message-image--thumbnail {
+    width: 88px;
+    height: 88px;
+    flex-shrink: 0;
+    border-radius: 16px;
+  }
+  /* Native scroll chaining must not turn a code or gallery swipe into navigation. */
+  pre,
+  .composer-gallery,
+  .composer-attachments {
+    overscroll-behavior-x: contain;
+  }
+
   .message-image {
     display: inline-flex;
     overflow: hidden;
@@ -1022,7 +1045,8 @@
     transform: rotate(90deg);
   }
 
-  .activity::details-content {
+  .activity::details-content,
+  .notice-details::details-content {
     block-size: 0;
     opacity: 0;
     overflow: hidden;
@@ -1031,11 +1055,13 @@
     transition-timing-function: var(--ease-out);
     transition-behavior: allow-discrete;
   }
-  .activity[open]::details-content {
+  .activity[open]::details-content,
+  .notice-details[open]::details-content {
     block-size: auto;
     opacity: 1;
   }
-  :root[data-motion="reduced"] .activity::details-content {
+  :root[data-motion="reduced"] .activity::details-content,
+  :root[data-motion="reduced"] .notice-details::details-content {
     transition-property: opacity, content-visibility;
     transition-duration: 160ms;
   }
@@ -1632,6 +1658,73 @@
       0 6px 18px -6px var(--shadow-tint);
   }
 
+  .composer-additions-reveal {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    max-width: var(--chat-max);
+    margin: 0 auto;
+    transition:
+      grid-template-rows var(--dur-enter) var(--ease-out),
+      opacity var(--dur-enter) var(--ease-out);
+  }
+  .composer-additions-reveal[data-open] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .composer-additions-inner {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .composer-gallery {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 16px 0 4px;
+    min-height: 108px;
+  }
+  .gallery-photo {
+    position: relative;
+    flex: 0 0 88px;
+    height: 88px;
+    overflow: hidden;
+    border-radius: 16px;
+    border: 2px solid transparent;
+    padding: 0;
+  }
+  .gallery-photo[aria-pressed="true"] {
+    border-color: var(--accent);
+  }
+  .gallery-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .gallery-check {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 20px;
+    height: 20px;
+    border: 2px solid white;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.3);
+    color: white;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+  }
+  .gallery-photo[aria-pressed="true"] .gallery-check {
+    background: var(--accent);
+  }
+  .gallery-empty {
+    align-self: center;
+    font-size: var(--text-sm);
+    color: var(--text-3);
+  }
+  :root[data-motion="reduced"] .composer-additions-reveal {
+    transition: opacity 160ms var(--ease-out);
+  }
   .composer-additions {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1664,19 +1757,15 @@
     width: 20px;
     height: 20px;
   }
-  .transcript-shell > .row-notice {
-    flex-shrink: 0;
-    margin: 4px var(--gutter);
-    max-height: 30%;
-    overflow: auto;
-  }
   .composer-attachments {
     display: flex;
-    flex-wrap: wrap;
+    overflow-x: auto;
+    flex-wrap: nowrap;
     gap: 8px;
     padding: 2px 4px 4px;
   }
   .attach-thumb {
+    flex-shrink: 0;
     position: relative;
     display: inline-flex;
   }

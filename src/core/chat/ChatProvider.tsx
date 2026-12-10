@@ -74,6 +74,7 @@ export interface ChatStore {
   fusion: Accessor<boolean>;
   setFusion: (enabled: boolean) => void;
   updateSelection: (selection: ModelSelection) => void;
+  attachPhoto: (path: string) => Promise<string | null>;
   currentRun: Accessor<Run | null>;
   isRunning: Accessor<boolean>;
   modeOk: Accessor<boolean>;
@@ -220,6 +221,25 @@ export function ChatProvider(props: { children: JSX.Element }) {
     if (!provider()) return t("composer.noProviderConfigured");
     return t("composer.chooseModelFirst");
   };
+
+  async function attachPhoto(path: string): Promise<string | null> {
+    const id = currentId();
+    if (!id || attaching() || composerDisabled()) return null;
+    setAttaching(true);
+    try {
+      const asset = await addImageAttachment(id, path);
+      if (!drafts[id]) return null;
+      setDrafts(id, "attachments", (prev) =>
+        prev.some((item) => item.assetId === asset.assetId) ? prev : [...prev, asset],
+      );
+      return asset.assetId;
+    } catch (error) {
+      notifyError(error);
+      return null;
+    } finally {
+      setAttaching(false);
+    }
+  }
 
   async function attachImages() {
     if (attaching()) return;
@@ -524,6 +544,7 @@ export function ChatProvider(props: { children: JSX.Element }) {
     removeFile,
     attaching,
     attachImages,
+    attachPhoto,
     removeAttachment,
     creatingSession,
     deletingSession,

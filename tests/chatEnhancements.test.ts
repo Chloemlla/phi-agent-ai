@@ -48,7 +48,7 @@ test("Mermaid source stays visible while awaiting a safe render", () => {
 
 test("appending calls preserves both group and tool disclosure DOM", () => {
   const projection = createTranscriptProjection();
-  const options = { runActive: true, streamVisible: false, failedRun: false };
+  const options = { runActive: true, streamVisible: false };
   const detail = (count: number) =>
     ({
       session: {

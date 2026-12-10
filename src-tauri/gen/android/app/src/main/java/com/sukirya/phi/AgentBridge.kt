@@ -19,6 +19,13 @@ object AgentBridge {
 
   @JvmStatic
   @Synchronized
+  fun recentPhotos(request: Boolean): String {
+    val current = activity.get() ?: return "{\"authorized\":false,\"photos\":[]}"
+    return RecentPhotos.read(current, request)
+  }
+
+  @JvmStatic
+  @Synchronized
   fun backgroundAgentApp() {
     checkNotNull(activity.get()) { "No active Android Activity" }.backgroundAgentApp()
   }

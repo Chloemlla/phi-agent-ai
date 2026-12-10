@@ -28,7 +28,14 @@ function ignoreFailure(promise: Promise<unknown>): void {
   void promise.catch(() => undefined);
 }
 
+export type RecentPhoto = { uri: string; thumbnail: string };
+export type RecentPhotos = { authorized: boolean; photos: RecentPhoto[] };
+
 export const platform = {
+  async recentPhotos(request = false): Promise<RecentPhotos> {
+    if (!isNativeDesktop()) return { authorized: false, photos: [] };
+    return JSON.parse(await invoke<string>("recent_photos", { request })) as RecentPhotos;
+  },
   minimizeWindow(): void {
     const handle = windowHandle();
     if (handle) ignoreFailure(handle.minimize());
